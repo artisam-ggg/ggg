@@ -10,7 +10,7 @@ Prepare a public demo video, integration guide, and a Testnet transaction-hash l
 
 | Required validation artifact | Final evidence |
 | --- | --- |
-| Public demo video | [Edited full-flow recording](https://drive.google.com/file/d/1NvTigSXywA8Uk5PpIhEwdjDpWx_DfKmd/view?usp=sharing) · [Focused 3–5 minute backup recording](https://drive.google.com/file/d/1JZzdBZbKMkwqt4xU2s-6N3WKPCHwFAge/view?usp=sharing) ([#347](https://github.com/webnxt-2030/ggg/issues/347)) |
+| Public demo video | [Edited full-flow recording](https://drive.google.com/file/d/1NvTigSXywA8Uk5PpIhEwdjDpWx_DfKmd/view?usp=sharing) · [Focused 3–5 minute backup recording](https://drive.google.com/file/d/1JZzdBZbKMkwqt4xU2s-6N3WKPCHwFAge/view?usp=sharing) · [Additional Week 4 demo recording](https://drive.google.com/file/d/1KJklB8o_YOKf98LEtSEnTHq_HrEPHpUa/view?usp=sharing) ([#347](https://github.com/webnxt-2030/ggg/issues/347)) |
 | Public integration guide | [Escrow SDK integration guide](../guides/sdk-integration.md) |
 | Package and source | [npm `0.1.0`](https://www.npmjs.com/package/@goodgameguild/escrow-sdk/v/0.1.0) · [immutable source tag](https://github.com/artisam-ggg/ggg/tree/goodgameguild-escrow-sdk-v0.1.0/packages/escrow-sdk) |
 | Contract IDs and transaction list | [Focused backup recording trail](../reference/evidence.md#focused-backup-recording) · [final release evidence index](../reference/evidence.md#final-sdk-backed-release-run) |
