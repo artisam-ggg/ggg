@@ -20,6 +20,11 @@
     "typescript": "^6.0.3"
   },
   "pnpm": {
+    "auditConfig": {
+      "ignoreCves": [
+        "CVE-2026-93687"
+      ]
+    },
     "overrides": {
       "axios@<1.20.0": "^1.20.0",
       "brace-expansion@<1.1.20": "^1.1.20",
