@@ -11,7 +11,8 @@ export default async function SettlePage({ params }: SettlePageProps) {
   const { id } = await params;
   const t = await getTournamentDetail(id);
 
-  if (!t || t.status !== "ACTIVE" || t.contractVersion !== "CURRENT") notFound();
+  if (!t || t.status !== "ACTIVE" || t.contractVersion !== "CURRENT" || t.refundsClaimable)
+    notFound();
 
   return (
     <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12 md:px-(--spacing-margin-desktop)">
@@ -22,6 +23,7 @@ export default async function SettlePage({ params }: SettlePageProps) {
         distributionBps={t.distributionBps}
         pool={t.pool}
         asset={t.asset}
+        settlementDeadline={t.settlementDeadline}
         passphrase={env.NETWORK_PASSPHRASE}
       />
     </main>

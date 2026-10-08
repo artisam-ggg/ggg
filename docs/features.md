@@ -337,3 +337,9 @@ and focus management that returns people to the control that opened the modal.
 ## Issue #362 - Organizer preparation, preview, and post-create guidance
 
 Tournament creation now includes payout-rank presets backed by the existing distribution calculations and a pre-deployment review of the public title, game, entry fee, deadline, referee, payout ranks, and cover status. Browser draft guidance makes clear that only non-wallet public fields are restored; organizer and referee wallets, uploaded covers, and secret data are not persisted. After deployment confirmation, organizers receive a concise checklist and safe links to the public tournament and organizer dashboard instead of being redirected before they can review the next steps.
+
+## Issue #388 — Referee-assisted random winners
+
+The referee settlement console offers secure browser sampling without replacement for 1–10 distinct confirmed participants. Rejection sampling avoids modulo bias. An existing selection is replaced only after explicit confirmation; manual editing remains available and labels the selection manual. Drawing and the new ranked-address/share/amount review never broadcast a transaction. Signing uses the reviewed ordered addresses, and a rejected or retried signature retains that list. The SDK revalidates the referee, confirmed on-chain players, payout count, deadline, and lifecycle before preparing finalization; the contract remains the authority for settlement.
+
+This is a referee-assisted draw, not independently verifiable raffle randomness. The referee can redraw or manually edit before review. A settled receipt is still reconciled from on-chain results. No contract ABI change is required. Rollback restores manual selection using the existing settlement API.

@@ -68,9 +68,9 @@ const tournamentResult = {
   distribution_bps: [10000],
   entry_fee: 1n,
   finished: false,
-  organizer: key.publicKey(),
+  organizer: other.publicKey(),
   player_count: 0,
-  referee: other.publicKey(),
+  referee: key.publicKey(),
   settlement_deadline: 1_800_000_000n,
   token: contract,
   winners: [],
@@ -115,7 +115,7 @@ beforeEach(() => {
   fakes.tournament.mockResolvedValue({ result: tournamentResult });
   fakes.pool.mockResolvedValue({ result: 123n });
   fakes.reward.mockResolvedValue({ result: 5n });
-  fakes.players.mockResolvedValue({ result: [key.publicKey()] });
+  fakes.players.mockResolvedValue({ result: [key.publicKey(), other.publicKey()] });
   fakes.finished.mockResolvedValue({ result: false });
   fakes.deadline.mockResolvedValue({ result: 1_800_000_000n });
 });
@@ -233,6 +233,7 @@ describe("configuration and validation", () => {
   it("accepts ten winners when the on-chain distribution has ten entries", async () => {
     const sdk = new EscrowSdk(config);
     const winners = Array.from({ length: 10 }, () => Keypair.random().publicKey());
+    fakes.players.mockResolvedValue({ result: winners });
     fakes.tournament.mockResolvedValue({
       result: { ...tournamentResult, distribution_bps: Array(10).fill(1000) },
     });
@@ -247,6 +248,26 @@ describe("configuration and validation", () => {
 });
 
 describe("public transaction and read paths", () => {
+  it("revalidates referee and on-chain participant eligibility before settling", async () => {
+    const sdk = new EscrowSdk(config);
+    await expect(sdk.buildFinalize(other.publicKey(), [key.publicKey()])).rejects.toThrow(
+      /configured referee/,
+    );
+    fakes.players.mockResolvedValue({ result: [] });
+    await expect(sdk.buildFinalize(key.publicKey(), [other.publicKey()])).rejects.toThrow(
+      /confirmed registered/,
+    );
+    expect(fakes.finalize).not.toHaveBeenCalled();
+  });
+  it("rejects stale settlement eligibility after the deadline", async () => {
+    fakes.tournament.mockResolvedValue({
+      result: { ...tournamentResult, settlement_deadline: 1n },
+    });
+    await expect(
+      new EscrowSdk(config).buildFinalize(key.publicKey(), [other.publicKey()]),
+    ).rejects.toThrow(/not available for settlement/);
+    expect(fakes.finalize).not.toHaveBeenCalled();
+  });
   it("builds each transaction through the finalized binding and simulates it", async () => {
     const sdk = new EscrowSdk(config);
     const terms = {
@@ -320,7 +341,7 @@ describe("public transaction and read paths", () => {
     const sdk = new EscrowSdk(config);
     expect(await sdk.readPool(key.publicKey())).toBe(123n);
     expect(await sdk.readReward(key.publicKey(), other.publicKey())).toBe(5n);
-    expect(await sdk.readPlayers(key.publicKey())).toEqual([key.publicKey()]);
+    expect(await sdk.readPlayers(key.publicKey())).toEqual([key.publicKey(), other.publicKey()]);
     expect(await sdk.readFinished(key.publicKey())).toBe(false);
     expect(await sdk.readSettlementDeadline(key.publicKey())).toBe(1_800_000_000n);
     expect((await sdk.readTournament(key.publicKey())).distribution_bps).toEqual([10000]);

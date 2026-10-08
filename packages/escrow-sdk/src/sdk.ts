@@ -308,6 +308,18 @@ export class EscrowSdk {
     input(new Set(winners).size === winners.length, "Winners must be distinct");
     try {
       const tournament = await this.read(() => client.get_tournament(), tournamentSchema);
+      input(tournament.referee === referee, "Only the configured referee can settle");
+      input(
+        !tournament.finished &&
+          !tournament.cancelled &&
+          tournament.settlement_deadline > BigInt(Math.floor(Date.now() / 1000)),
+        "Tournament is not available for settlement",
+      );
+      const participants = await this.read(() => client.get_players(), z.array(publicKeySchema));
+      input(
+        winners.every((winner) => participants.includes(winner)),
+        "Winners must be confirmed registered participants",
+      );
       input(
         winners.length === tournament.distribution_bps.length,
         "Winner count must match the contract distribution",
