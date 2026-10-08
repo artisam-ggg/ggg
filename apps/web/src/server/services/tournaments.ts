@@ -25,6 +25,7 @@ export type TournamentDisplayStatus =
   | "DRAFT"
   | "ACTIVE"
   | "FULL"
+  | "EXPIRED"
   | "REFUNDS_OPEN"
   | "REFUNDED"
   | "CANCELLED"
@@ -40,6 +41,7 @@ export function getTournamentDisplayStatus(
     participantAddresses: string[];
     refundClaimedPlayers: string[];
     maxParticipants?: number | null;
+    entryFee?: bigint;
     confirmedParticipantCount?: number;
   },
   now = Date.now(),
@@ -49,6 +51,7 @@ export function getTournamentDisplayStatus(
     tournament.participantAddresses.length > 0 &&
     tournament.participantAddresses.every((player) => claimedPlayers.has(player));
   if (tournament.status === "CANCELLED") {
+    if (tournament.entryFee === 0n) return "CANCELLED";
     if (tournament.participantAddresses.length === 0) return "CANCELLED";
     return allRefunded ? "REFUNDED" : "REFUNDS_OPEN";
   }
@@ -64,7 +67,23 @@ export function getTournamentDisplayStatus(
       ? "FULL"
       : "ACTIVE";
   }
+  if (tournament.entryFee === 0n) return "EXPIRED";
   return allRefunded ? "REFUNDED" : "REFUNDS_OPEN";
+}
+
+export function sponsorshipTotals(events: { type?: string; payload: unknown }[]) {
+  let funded = 0n;
+  let returned = 0n;
+  for (const event of events) {
+    if (event.type !== "PRIZE_FUNDED" && event.type !== "SPONSOR_REFUNDED") continue;
+    const payload = event.payload;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) continue;
+    const amount = (payload as Record<string, unknown>).amount;
+    if (typeof amount !== "string" || !/^[1-9]\d*$/.test(amount)) continue;
+    if (event.type === "PRIZE_FUNDED") funded += BigInt(amount);
+    else returned += BigInt(amount);
+  }
+  return { funded, returned };
 }
 
 function parseRefundClaims(events: { payload: unknown }[]) {
@@ -104,6 +123,7 @@ export async function createTournament(
       asset: input.asset,
       entryFee: input.entryFee,
       maxParticipants: input.maxParticipants,
+      sponsoredPrize: input.sponsoredPrize,
       distributionBps: input.distributionBps,
       organizerId: userId,
       organizerAddr: input.organizerAddress,
@@ -122,6 +142,7 @@ export async function createTournament(
     distributionBps: input.distributionBps,
     settlementDeadline: BigInt(input.settlementDeadline),
     maxParticipants: input.maxParticipants,
+    sponsoredPrize: input.sponsoredPrize,
     salt: deploymentSalt(tournament.id),
   });
   const { unsignedXdr } = await savePrepared(tournament.id, built);
@@ -167,7 +188,7 @@ export async function submitTournamentTx(
 
   // Deploy and cancel are organiser-scoped (IDOR guard).
   if (
-    (input.intent === "deploy" || input.intent === "cancel") &&
+    ["deploy", "cancel", "fund_prize", "claim_sponsorship_refund"].includes(input.intent) &&
     tournament.organizerId !== userId
   ) {
     throw Object.assign(new Error("Forbidden"), { status: 403 });
@@ -180,6 +201,14 @@ export async function submitTournamentTx(
         ? await requireCurrentEscrow(tournament.contractId)
         : escrowSdk();
   const built = await findPrepared(id, input.signedXdr, input.intent);
+  if (
+    ["fund_prize", "claim_sponsorship_refund"].includes(input.intent) &&
+    built.source !== tournament.organizerAddr
+  ) {
+    throw Object.assign(new Error("Only the organizer wallet can manage sponsorship"), {
+      status: 403,
+    });
+  }
   sdk.validateSignedXdr(input.signedXdr, built, env.NETWORK_PASSPHRASE);
   let recoveredDeployment: ConfirmedEscrowTransaction | null = null;
   if (input.intent === "deploy") {
@@ -408,8 +437,8 @@ export async function listTournaments(userId: string, q: ListQueryInput) {
       participants: { select: { playerAddr: true } },
       payouts: { select: { amount: true } },
       events: {
-        where: { type: "REFUND_CLAIMED" },
-        select: { payload: true },
+        where: { type: { in: ["REFUND_CLAIMED", "PRIZE_FUNDED", "SPONSOR_REFUNDED"] } },
+        select: { type: true, payload: true },
       },
     },
     orderBy: { createdAt: "desc" },
@@ -421,14 +450,18 @@ export async function listTournaments(userId: string, q: ListQueryInput) {
     const participantAddresses = (t.participants ?? []).map(
       (participant) => participant.playerAddr,
     );
-    const refundClaims = parseRefundClaims(t.events ?? []);
+    const refundClaims = parseRefundClaims(
+      (t.events ?? []).filter((e) => !e.type || e.type === "REFUND_CLAIMED"),
+    );
+    const sponsorship = sponsorshipTotals(t.events ?? []);
     const refundClaimedPlayers = [...new Set(refundClaims.map((claim) => claim.player))];
     const participants = new Set(participantAddresses);
     const totalCollected = t.entryFee * BigInt(t._count.participants);
     const totalPaidOut = (t.payouts ?? []).reduce((total, payout) => total + payout.amount, 0n);
     const totalRefunded = sumRefundClaims(refundClaims);
-    const distributed = totalPaidOut + totalRefunded;
-    const pool = totalCollected > distributed ? totalCollected - distributed : 0n;
+    const distributed = totalPaidOut + totalRefunded + sponsorship.returned;
+    const collected = totalCollected + sponsorship.funded;
+    const pool = collected > distributed ? collected - distributed : 0n;
 
     return {
       id: t.id,
@@ -442,11 +475,14 @@ export async function listTournaments(userId: string, q: ListQueryInput) {
         participantAddresses,
         refundClaimedPlayers,
         maxParticipants: t.maxParticipants,
+        entryFee: t.entryFee,
       }),
       asset: t.asset,
       entryFee: t.entryFee.toString(),
       pool: pool.toString(),
       totalCollected: totalCollected.toString(),
+      totalSponsored: sponsorship.funded.toString(),
+      sponsorReturned: sponsorship.returned.toString(),
       totalPaidOut: totalPaidOut.toString(),
       totalRefunded: totalRefunded.toString(),
       participantCount: t._count.participants,
@@ -489,12 +525,13 @@ export async function listPlayerParticipations(playerAddress: string) {
       tournament.payouts.find((candidate) => candidate.playerAddr === playerAddress) ?? null;
     const displayStatus = getTournamentDisplayStatus({
       status: tournament.status,
+      entryFee: tournament.entryFee,
       settlementDeadline: tournament.settlementDeadline,
       deadlineConfirmedAt: tournament.deadlineConfirmedAt,
       participantAddresses: tournament.participants.map((participant) => participant.playerAddr),
       refundClaimedPlayers: [...new Set(refundClaims.map((claim) => claim.player))],
     });
-    const refundAvailable = displayStatus === "REFUNDS_OPEN" && !refund;
+    const refundAvailable = tournament.entryFee > 0n && displayStatus === "REFUNDS_OPEN" && !refund;
     const state = refund
       ? "REFUNDED"
       : payout
@@ -578,6 +615,8 @@ export async function buildRefundClaim(
 ): Promise<{ unsignedXdr: string; network: string }> {
   const t = await prisma.tournament.findUnique({ where: { id } });
   if (!t) throw Object.assign(new Error("Tournament not found"), { status: 404 });
+  if (t.entryFee === 0n)
+    throw Object.assign(new Error("Free entrants have no entry fee to refund"), { status: 409 });
   const deadlineReached =
     t.deadlineConfirmedAt != null &&
     t.settlementDeadline != null &&
@@ -648,6 +687,25 @@ export async function buildCancel(
   return savePrepared(id, await sdk.buildCancel(t.organizerAddr));
 }
 
+export async function buildSponsorship(
+  id: string,
+  userId: string,
+  action: { action: "FUND"; amount: bigint } | { action: "REFUND" },
+) {
+  const t = await prisma.tournament.findUnique({ where: { id } });
+  if (!t) throw Object.assign(new Error("Tournament not found"), { status: 404 });
+  if (t.organizerId !== userId)
+    throw Object.assign(new Error("Only the organizer can manage sponsorship"), { status: 403 });
+  if (!t.contractId)
+    throw Object.assign(new Error("Tournament has not been deployed"), { status: 409 });
+  const sdk = await requireCurrentEscrow(t.contractId);
+  const built =
+    action.action === "FUND"
+      ? await sdk.buildFundPrize(t.organizerAddr, action.amount)
+      : await sdk.buildSponsorshipRefund(t.organizerAddr);
+  return savePrepared(id, built);
+}
+
 export async function getTournamentDetail(id: string) {
   const t = await prisma.tournament.findUnique({
     where: { id },
@@ -655,24 +713,31 @@ export async function getTournamentDetail(id: string) {
       participants: { orderBy: { joinedAt: "asc" } },
       payouts: { orderBy: { rank: "asc" } },
       events: {
-        where: { type: "REFUND_CLAIMED" },
-        select: { payload: true },
+        where: { type: { in: ["REFUND_CLAIMED", "PRIZE_FUNDED", "SPONSOR_REFUNDED"] } },
+        select: { type: true, payload: true },
       },
     },
   });
 
   if (!t) return null;
 
-  const refundClaims = parseRefundClaims(t.events);
+  const refundClaims = parseRefundClaims(
+    t.events.filter((e) => !e.type || e.type === "REFUND_CLAIMED"),
+  );
+  const sponsorship = sponsorshipTotals(t.events);
   const refundClaimedPlayers = [...new Set(refundClaims.map((claim) => claim.player))];
   const refunded = sumRefundClaims(refundClaims);
   const paidOut = t.payouts.reduce((total, payout) => total + payout.amount, 0n);
-  const grossPool = t.entryFee * BigInt(t.participants.length);
-  const distributed = paidOut + refunded;
-  const pool = (grossPool > distributed ? grossPool - distributed : 0n).toString();
+  const grossPool = t.entryFee * BigInt(t.participants.length) + sponsorship.funded;
+  const distributed = paidOut + refunded + sponsorship.returned;
+  let pool = (grossPool > distributed ? grossPool - distributed : 0n).toString();
   const now = Date.now();
   let contractVersion: "CURRENT" | "UNSUPPORTED" | "UNAVAILABLE" | "PENDING" = "PENDING";
   let onChainDeadline: number | null = null;
+  let totalSponsored = sponsorship.funded.toString();
+  let sponsorReturned = sponsorship.returned.toString();
+  let lifecycleClosed = t.status !== "ACTIVE";
+  let sponsorshipReturnAvailable = false;
   let confirmedCap: number | null = null;
   let confirmedParticipantCount = t.participants.length;
   if (t.contractId) {
@@ -680,6 +745,21 @@ export async function getTournamentDetail(id: string) {
       contractVersion = await escrowVersion(t.contractId);
       if (contractVersion === "CURRENT") {
         const state = await escrowSdk(t.contractId).readTournament(t.organizerAddr);
+        const sdk = escrowSdk(t.contractId);
+        pool = (await sdk.readPool(t.organizerAddr)).toString();
+        totalSponsored = (state.sponsored_amount ?? sponsorship.funded).toString();
+        sponsorReturned = state.sponsorship_returned
+          ? totalSponsored
+          : sponsorship.returned.toString();
+        lifecycleClosed =
+          state.finished ||
+          state.cancelled ||
+          state.settlement_deadline <= BigInt(Math.floor(now / 1000));
+        sponsorshipReturnAvailable =
+          !state.finished &&
+          lifecycleClosed &&
+          state.sponsored_amount > 0n &&
+          !state.sponsorship_returned;
         confirmedCap = state.max_participants ?? null;
         confirmedParticipantCount = state.player_count ?? t.participants.length;
         const deadline = state.settlement_deadline;
@@ -708,6 +788,7 @@ export async function getTournamentDetail(id: string) {
         refundClaimedPlayers,
         maxParticipants: contractVersion === "CURRENT" ? confirmedCap : null,
         confirmedParticipantCount,
+        entryFee: t.entryFee,
       },
       now,
     ),
@@ -725,6 +806,11 @@ export async function getTournamentDetail(id: string) {
     organizerAddr: t.organizerAddr,
     refereeAddr: t.refereeAddr,
     pool,
+    totalSponsored,
+    sponsorReturned,
+    totalEntryFees: (t.entryFee * BigInt(confirmedParticipantCount)).toString(),
+    lifecycleClosed,
+    sponsorshipReturnAvailable,
     refundClaimedPlayers,
     participants: t.participants.map((p) => ({
       playerAddr: p.playerAddr,
@@ -739,10 +825,11 @@ export async function getTournamentDetail(id: string) {
       explorerUrl: p.txHash ? explorerTxUrl(p.txHash) : null,
     })),
     refundsClaimable:
-      t.status === "CANCELLED" ||
-      (t.status === "ACTIVE" &&
-        t.deadlineConfirmedAt != null &&
-        t.settlementDeadline != null &&
-        t.settlementDeadline.getTime() <= now),
+      t.entryFee > 0n &&
+      (t.status === "CANCELLED" ||
+        (t.status === "ACTIVE" &&
+          t.deadlineConfirmedAt != null &&
+          t.settlementDeadline != null &&
+          t.settlementDeadline.getTime() <= now)),
   };
 }

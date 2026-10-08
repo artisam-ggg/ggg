@@ -11,6 +11,7 @@ fn capped_escrow<'a>(env: &'a Env, token: &Address, cap: u32) -> EscrowClient<'a
             Vec::from_array(env, [10_000u32]),
             valid_deadline(env),
             cap,
+            0i128,
         ),
     );
     EscrowClient::new(env, &id)
@@ -91,6 +92,7 @@ fn constructor_rejects_caps_outside_ceiling_or_below_rank_count() {
                     bps(&env),
                     valid_deadline(&env),
                     cap,
+                    0i128,
                 ),
             );
         }));

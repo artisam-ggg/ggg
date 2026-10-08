@@ -1414,4 +1414,61 @@ describe("stale authenticated form", () => {
     expect(signAndSubmit).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
+  it("creates free entry with an exact organizer prize and restores both draft settings", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: true,
+              data: { tournamentId: "free-cup", unsignedXdr: "AAAA", network: "testnet" },
+            }),
+          ),
+      ),
+    );
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    await fillValidTournament();
+    fireEvent.change(screen.getByLabelText("Entry type"), { target: { value: "FREE" } });
+    fireEvent.change(screen.getByLabelText(/optional organizer prize/i), {
+      target: { value: "100.0000001" },
+    });
+    expect(screen.getByLabelText(/entry fee/i)).toBeDisabled();
+    expect(screen.getByLabelText(/entry fee/i)).toHaveValue("0");
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem("ggg:tournament-create-draft")!)).toMatchObject({
+        entryMode: "FREE",
+        sponsoredPrize: "100.0000001",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /deploy soroban contract/i }));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    const [, init] = vi.mocked(fetch).mock.calls[0]!;
+    expect(JSON.parse(init!.body as string)).toMatchObject({
+      entryMode: "FREE",
+      entryFee: "0",
+      sponsoredPrize: "1000000001",
+    });
+    vi.unstubAllGlobals();
+  });
+  it("restores a free-entry draft without requiring a paid fee", async () => {
+    localStorage.setItem(
+      "ggg:tournament-create-draft",
+      JSON.stringify({
+        name: "Free Cup",
+        gameTitle: "Game",
+        entryMode: "FREE",
+        sponsoredPrize: "100",
+        entryFee: "",
+        asset: "XLM",
+        settlementDeadline: "",
+        splits: [100],
+      }),
+    );
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    expect(await screen.findByDisplayValue("Free Cup")).toBeInTheDocument();
+    expect(screen.getByLabelText("Entry type")).toHaveValue("FREE");
+    expect(screen.getByLabelText(/optional organizer prize/i)).toHaveValue("100");
+    expect(screen.getByLabelText(/entry fee/i)).toBeDisabled();
+  });
 });

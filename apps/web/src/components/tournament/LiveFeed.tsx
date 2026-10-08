@@ -10,13 +10,18 @@ function gloss(ev: LiveEvent): string {
   if (ev.type === "REGISTERED") {
     return `${trunc(String(ev.data.player))} joined`;
   }
+  if (ev.type === "PRIZE_FUNDED") return `Organizer funded ${formatStroops(ev.data.amount)}`;
+  if (ev.type === "SPONSOR_REFUNDED")
+    return `Organizer reclaimed ${formatStroops(ev.data.amount)} sponsored principal`;
+  if (ev.type === "FINALIZED" && ev.data.winners)
+    return `Results confirmed: ${ev.data.winners.map((winner, i) => `${i + 1}: ${trunc(winner)}`).join(", ")}`;
   if (ev.type === "FINALIZED") {
     return `Payouts sent: 1st → ${trunc(String(ev.data.first))}, 2nd → ${trunc(
       String(ev.data.second),
     )}, 3rd → ${trunc(String(ev.data.third))}`;
   }
   if (ev.type === "CANCELLED") {
-    return `Tournament cancelled — ${String(ev.data.claimableCount)} refunds available to claim`;
+    return `Tournament cancelled — ${String(ev.data.claimableCount)} registrations closed`;
   }
   return `${trunc(String(ev.data.player))} claimed ${formatStroops(String(ev.data.amount))}`;
 }

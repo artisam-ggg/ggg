@@ -111,6 +111,7 @@ vi.mock("@/lib/stellar/escrow-sdk", () => {
     })),
     validateSignedXdr: mocks.validate,
     readTournament: mocks.readTournament,
+    readPool: vi.fn(async () => 50n),
     submit: mocks.submit,
     lookup: mocks.lookup,
   };

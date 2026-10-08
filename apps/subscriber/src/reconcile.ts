@@ -1,8 +1,18 @@
 import { Prisma } from "web/src/generated/prisma/client";
-import { refundClaimPayloadSchema } from "web/src/lib/validation/refund-claim";
+import { z } from "zod";
+import {
+  stellarAddressSchema,
+  refundClaimPayloadSchema,
+} from "web/src/lib/validation/refund-claim";
 import { prisma } from "./db";
 
-export type EventType = "REGISTERED" | "FINALIZED" | "CANCELLED" | "REFUND_CLAIMED";
+export type EventType =
+  | "REGISTERED"
+  | "FINALIZED"
+  | "CANCELLED"
+  | "REFUND_CLAIMED"
+  | "PRIZE_FUNDED"
+  | "SPONSOR_REFUNDED";
 
 export interface DecodedEvent {
   /** Stable Soroban RPC event identity; combined with txHash for safe replay. */
@@ -37,6 +47,14 @@ export async function applyEvent(
 ): Promise<Change | null> {
   if (evt.type === "REFUND_CLAIMED" && !isRefundClaim(evt.data)) return null;
 
+  if (evt.type === "PRIZE_FUNDED" || evt.type === "SPONSOR_REFUNDED") {
+    const schema = z.object({
+      organizer: stellarAddressSchema,
+      amount: z.string().regex(/^[1-9]\d*$/),
+      ...(evt.type === "PRIZE_FUNDED" ? { poolAfter: z.string().regex(/^\d+$/) } : {}),
+    });
+    if (!schema.safeParse(evt.data).success) return null;
+  }
   return prisma.$transaction(async (tx) => {
     // Idempotency: Soroban's stable event id distinguishes same-type events in one tx.
     const existing = await tx.contractEvent.findUnique({

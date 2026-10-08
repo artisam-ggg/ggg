@@ -29,6 +29,8 @@ enum EventType {
   FINALIZED
   CANCELLED
   REFUND_CLAIMED
+  PRIZE_FUNDED
+  SPONSOR_REFUNDED
 }
 
 model User {
@@ -49,6 +51,8 @@ model Tournament {
   entryFee           BigInt
   // Null for legacy rows: their contract has no configurable cap.
   maxParticipants    Int?
+  // Planned initial sponsorship; confirmed funding is reconciled separately.
+  sponsoredPrize     BigInt           @default(0)
   distributionBps    Int[]
   organizer          User             @relation("organizer", fields: [organizerId], references: [id])
   organizerId        String

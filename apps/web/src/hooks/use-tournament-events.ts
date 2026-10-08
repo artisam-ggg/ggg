@@ -13,12 +13,20 @@ const liveEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("FINALIZED"),
     txHash: z.string().nullable(),
-    data: z.object({
-      first: playerSchema,
-      second: playerSchema,
-      third: playerSchema,
-      amounts: z.array(amountSchema).length(3),
-    }),
+    data: z
+      .object({
+        first: playerSchema.optional(),
+        second: playerSchema.optional(),
+        third: playerSchema.optional(),
+        winners: z.array(playerSchema).min(1).max(10).optional(),
+        amounts: z.array(amountSchema).min(1).max(10),
+      })
+      .refine((data) =>
+        data.winners
+          ? data.winners.length === data.amounts.length &&
+            new Set(data.winners).size === data.winners.length
+          : Boolean(data.first && data.second && data.third && data.amounts.length === 3),
+      ),
   }),
   z.object({
     type: z.literal("CANCELLED"),
@@ -29,6 +37,16 @@ const liveEventSchema = z.discriminatedUnion("type", [
     type: z.literal("REFUND_CLAIMED"),
     txHash: z.string().nullable(),
     data: z.object({ player: playerSchema, amount: amountSchema }),
+  }),
+  z.object({
+    type: z.literal("PRIZE_FUNDED"),
+    txHash: z.string().nullable(),
+    data: z.object({ organizer: playerSchema, amount: amountSchema, poolAfter: amountSchema }),
+  }),
+  z.object({
+    type: z.literal("SPONSOR_REFUNDED"),
+    txHash: z.string().nullable(),
+    data: z.object({ organizer: playerSchema, amount: amountSchema }),
   }),
 ]);
 

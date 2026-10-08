@@ -3,6 +3,7 @@ import type { TournamentDisplayStatus } from "@/server/services/tournaments";
 export const lifecycleLabels: Record<TournamentDisplayStatus, string> = {
   DRAFT: "PREPARING",
   ACTIVE: "OPEN FOR JOINING",
+  EXPIRED: "DEADLINE PASSED",
   FULL: "FULL — REGISTRATION CLOSED",
   REFUNDS_OPEN: "REFUNDS AVAILABLE",
   REFUNDED: "REFUNDS COMPLETE",
@@ -31,6 +32,9 @@ export function getTournamentLifecyclePresentation({
 
   if (status === "DRAFT") {
     detail = "Contract deployment is not confirmed yet. Joining and settlement are unavailable.";
+  } else if (displayStatus === "EXPIRED") {
+    detail =
+      "The deadline passed without settlement. Free entrants have no entry fee to refund; sponsored principal can only be reclaimed by the organizer.";
   } else if (displayStatus === "REFUNDED") {
     detail = "Every registered player has a confirmed refund. No further claim is available.";
   } else if (displayStatus === "REFUNDS_OPEN") {
@@ -39,7 +43,8 @@ export function getTournamentLifecyclePresentation({
         ? "The tournament was cancelled. Registered players can claim one refund each."
         : "The settlement deadline passed without final results. Registered players can claim one refund each.";
   } else if (status === "CANCELLED") {
-    detail = "The tournament was cancelled before any player needed a refund. Joining is closed.";
+    detail =
+      "The tournament was cancelled. Joining is closed; free entrants have no entry fee to refund.";
   } else if (status === "FINISHED") {
     if (!hasConfirmedPayouts) {
       title = "PAYOUT CONFIRMATION PENDING";

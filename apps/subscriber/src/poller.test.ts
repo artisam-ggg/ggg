@@ -219,3 +219,41 @@ describe("pollTournament", () => {
     ]);
   });
 });
+
+it.each(["prize_funded", "sponsor_refunded"])(
+  "decodes organizer sponsorship event %s",
+  async (symbol) => {
+    getEvents.mockResolvedValue({
+      latestLedger: 300,
+      events: [
+        {
+          eventId: "fund-event",
+          type: "contract",
+          ledger: 105,
+          txHash: "fund-tx",
+          topic: ["FUND", "ORG"],
+          value: "AMOUNTS",
+        },
+      ],
+    });
+    decodeScVal.mockImplementation((key: string) =>
+      key === "FUND"
+        ? symbol
+        : key === "ORG"
+          ? PLAYER
+          : { amount: 100n, ...(symbol === "prize_funded" ? { pool_after: 100n } : {}) },
+    );
+    await pollTournament(tournament);
+    expect(applyEvent).toHaveBeenCalledWith(
+      tournament,
+      expect.objectContaining({
+        type: symbol === "prize_funded" ? "PRIZE_FUNDED" : "SPONSOR_REFUNDED",
+        data: {
+          organizer: PLAYER,
+          amount: "100",
+          ...(symbol === "prize_funded" ? { poolAfter: "100" } : {}),
+        },
+      }),
+    );
+  },
+);

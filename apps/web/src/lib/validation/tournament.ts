@@ -32,7 +32,7 @@ export type TournamentStatusValue = z.infer<typeof statusSchema>;
 
 // --- Coercing amount: JSON sends strings; BigInt end-to-end ---
 
-const i128AmountFromString = z
+export const i128AmountFromString = z
   .string()
   .min(1, "Amount required")
   .transform((s, ctx) => {
@@ -45,6 +45,19 @@ const i128AmountFromString = z
   })
   .pipe(i128Amount);
 
+const nonnegativeAmountFromString = z
+  .string()
+  .regex(/^\d{1,19}$/, "Amount must be an unsigned integer in token units")
+  .transform((s) => BigInt(s))
+  .pipe(z.bigint().min(0n).max(9_223_372_036_854_775_807n));
+export const fundPrizeSchema = z.object({
+  amount: nonnegativeAmountFromString.pipe(z.bigint().positive()),
+});
+export const sponsorshipActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("FUND"), amount: fundPrizeSchema.shape.amount }),
+  z.object({ action: z.literal("REFUND") }),
+]);
+
 // --- createTournamentSchema ---
 
 export const coverImageKeySchema = z
@@ -55,7 +68,9 @@ export const createTournamentSchema = z
   .object({
     name: z.string().min(1).max(120),
     gameTitle: z.string().min(1).max(120),
-    entryFee: i128AmountFromString,
+    entryMode: z.enum(["PAID", "FREE"]).default("PAID"),
+    entryFee: nonnegativeAmountFromString,
+    sponsoredPrize: nonnegativeAmountFromString.default(0n),
     maxParticipants: z.number().int().min(1).max(100).default(100),
     asset: assetSchema,
     refereeAddress: stellarPublicKey,
@@ -72,6 +87,16 @@ export const createTournamentSchema = z
     path: ["refereeAddress"],
   })
   .superRefine((v, ctx) => {
+    if (
+      (v.entryMode === "FREE" && v.entryFee !== 0n) ||
+      (v.entryMode === "PAID" && v.entryFee <= 0n)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["entryFee"],
+        message: "Free entry requires zero; paid entry requires a positive fee",
+      });
+    }
     if (v.maxParticipants < v.distributionBps.length) {
       ctx.addIssue({
         code: "custom",
@@ -107,7 +132,15 @@ export type CreateTournamentInput = z.infer<typeof createTournamentSchema>;
 
 export const submitSchema = z.object({
   signedXdr,
-  intent: z.enum(["deploy", "join", "claim_refund", "finalize", "cancel"]),
+  intent: z.enum([
+    "deploy",
+    "join",
+    "claim_refund",
+    "finalize",
+    "cancel",
+    "fund_prize",
+    "claim_sponsorship_refund",
+  ]),
 });
 export type SubmitInput = z.infer<typeof submitSchema>;
 

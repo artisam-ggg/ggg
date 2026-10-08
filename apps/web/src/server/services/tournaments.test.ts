@@ -104,3 +104,18 @@ describe("listPendingJoinSubmissions", () => {
     });
   });
 });
+
+it("free entrants never receive a refund entitlement after cancellation or expiry", async () => {
+  findMany.mockResolvedValue([
+    participation("free_cancel", { entryFee: 0n, status: "CANCELLED" }),
+    participation("free_expired", { entryFee: 0n, settlementDeadline: new Date(0) }),
+  ]);
+  const items = await listPlayerParticipations(PLAYER);
+  expect(items.map((item) => item.displayStatus)).toEqual(["CANCELLED", "EXPIRED"]);
+  expect(
+    items.every(
+      (item) =>
+        item.refundReason === null && item.refund === null && item.state !== "REFUND_AVAILABLE",
+    ),
+  ).toBe(true);
+});

@@ -23,8 +23,16 @@ export function PrizePoolCounter({
   initialRefundPlayers = EMPTY_PLAYERS,
   distributionBps,
   confirmedPayouts,
+  authoritativeSnapshot = false,
+  totalSponsored,
+  totalEntryFees,
+  sponsorReturned,
 }: {
   initialPool: string;
+  authoritativeSnapshot?: boolean;
+  totalSponsored?: string;
+  totalEntryFees?: string;
+  sponsorReturned?: string;
   asset: "XLM" | "USDC";
   participantCount: number;
   entryFee: string;
@@ -63,7 +71,7 @@ export function PrizePoolCounter({
         }
 
         refundedPlayers.add(playerAddr);
-        p -= BigInt(amount);
+        if (!authoritativeSnapshot) p -= BigInt(amount);
         continue;
       }
 
@@ -85,11 +93,11 @@ export function PrizePoolCounter({
       c += 1;
       const next = BigInt(after);
       if (next > p) b += 1;
-      p = next;
+      if (!authoritativeSnapshot) p = next;
     }
 
     return { pool: p, count: c, bumps: b };
-  }, [events, initialPool, participantCount, initialSet, initialRefundSet]);
+  }, [events, initialPool, participantCount, initialSet, initialRefundSet, authoritativeSnapshot]);
 
   return (
     <div className="kinetic-glass h-full rounded-2xl p-6">
@@ -108,10 +116,24 @@ export function PrizePoolCounter({
       </p>
       <div className="data-mono mt-4 flex gap-6 text-on-surface-variant">
         <span>{count} players</span>
-        <span>
-          entry {formatStroops(entryFee)} {asset}
-        </span>
+        <span>{entryFee === "0" ? "Free entry" : `entry ${formatStroops(entryFee)} ${asset}`}</span>
       </div>
+      {totalSponsored !== undefined && (
+        <dl className="mt-4 text-sm text-on-surface-variant">
+          <dt>Confirmed organizer funding</dt>
+          <dd>
+            {formatStroops(totalSponsored)} {asset}
+          </dd>
+          <dt>Participant entry fees</dt>
+          <dd>
+            {formatStroops(totalEntryFees ?? "0")} {asset}
+          </dd>
+          <dt>Sponsored principal returned</dt>
+          <dd>
+            {formatStroops(sponsorReturned ?? "0")} {asset}
+          </dd>
+        </dl>
+      )}
       {distributionBps && (
         <div className="mt-6">
           <PrizeBreakdown

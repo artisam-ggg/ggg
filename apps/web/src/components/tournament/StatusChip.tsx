@@ -5,6 +5,7 @@ import { lifecycleLabels } from "./TournamentLifecycle";
 const styles: Record<TournamentDisplayStatus, string> = {
   DRAFT: "border-outline-variant text-on-surface-variant",
   ACTIVE: "border-acid-yellow text-acid-yellow",
+  EXPIRED: "border-error text-error",
   FULL: "border-outline-variant text-on-surface-variant",
   REFUNDS_OPEN: "border-error text-error",
   REFUNDED: "border-outline-variant text-on-surface-variant",

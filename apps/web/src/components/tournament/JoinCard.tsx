@@ -339,7 +339,9 @@ export function JoinCard(props: JoinCardProps) {
             Registration confirmed
           </h2>
           <p className="data-mono mt-2 text-sm text-on-surface" role="status">
-            {formatStroops(props.entryFee)} {props.asset} secured in tournament escrow.
+            {props.entryFee === "0"
+              ? "Free entry confirmed. No entry fee was transferred."
+              : `${formatStroops(props.entryFee)} ${props.asset} secured in tournament escrow.`}
           </p>
           <p className="mt-2 text-xs text-on-surface-variant">
             Next expected deadline: <SettlementDeadline seconds={props.settlementDeadline} />
@@ -393,6 +395,10 @@ export function JoinCard(props: JoinCardProps) {
         </a>
       )}
 
+      <p className="mt-2 text-xs text-on-surface-variant">
+        {props.entryFee === "0" ? "Free entry: no tournament entry fee. " : ""}Stellar network
+        transaction fees and a supported wallet still apply.
+      </p>
       <SubmitStateModal
         open={submitting || phase === "success"}
         phase={phase === "awaitingConfirmation" ? "idle" : phase}

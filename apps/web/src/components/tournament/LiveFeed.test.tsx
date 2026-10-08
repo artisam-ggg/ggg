@@ -54,7 +54,7 @@ describe("LiveFeed", () => {
       ],
     });
     render(<LiveFeed />);
-    expect(screen.getByText(/refunds available to claim/i)).toBeInTheDocument();
+    expect(screen.getByText(/registrations closed/i)).toBeInTheDocument();
     expect(screen.getByText(/claimed 1\.0000000/i)).toBeInTheDocument();
   });
 });

@@ -69,4 +69,25 @@ describe("useTournamentEvents", () => {
     });
     expect(onReconnect).toHaveBeenCalledOnce();
   });
+  it("accepts confirmed sponsorship and ranked vector results, rejecting mismatched payout lengths", () => {
+    const { result } = renderHook(() => useTournamentEvents("t1"));
+    act(() => {
+      FakeES.instances[0]!.emit({
+        type: "PRIZE_FUNDED",
+        txHash: "fund",
+        data: { organizer: "GORG", amount: "100", poolAfter: "100" },
+      });
+      FakeES.instances[0]!.emit({
+        type: "FINALIZED",
+        txHash: "settle",
+        data: { winners: ["GA", "GB"], amounts: ["60", "40"] },
+      });
+      FakeES.instances[0]!.emit({
+        type: "FINALIZED",
+        txHash: "invalid",
+        data: { winners: ["GA"], amounts: ["60", "40"] },
+      });
+    });
+    expect(result.current.events.map((event) => event.txHash)).toEqual(["fund", "settle"]);
+  });
 });

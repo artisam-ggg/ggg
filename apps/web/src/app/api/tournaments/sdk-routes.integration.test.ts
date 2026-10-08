@@ -20,6 +20,7 @@ import { POST as buildFinalizeRoute } from "./[id]/finalize/route";
 import { POST as buildCancelRoute } from "./[id]/cancel/route";
 import { POST as buildRefundRoute } from "./[id]/refund/route";
 import { POST as submitRoute } from "./[id]/submit/route";
+import { POST as sponsorshipRoute } from "./[id]/sponsorship/route";
 import { POST as createRoute } from "./route";
 
 const session = vi.hoisted(() => ({ current: null as unknown }));
@@ -166,7 +167,7 @@ beforeEach(async () => {
       op?.type === "invokeHostFunction" && op.func.type === "hostFunctionTypeInvokeContract"
         ? op.func.invokeContract.functionName.toString()
         : "";
-    let retval = xdr.ScVal.scvVoid();
+    let retval: xdr.ScVal = xdr.ScVal.scvVoid();
     if (method === "get_tournament" || method === "get_players") {
       const t = await prisma.tournament.findUniqueOrThrow({
         where: { id: tournamentId },
@@ -183,6 +184,8 @@ beforeEach(async () => {
               distribution_bps: t.distributionBps,
               settlement_deadline: BigInt(Math.floor(t.settlementDeadline!.getTime() / 1000)),
               max_participants: 100,
+              sponsored_amount: 0n,
+              sponsorship_returned: false,
               player_count: t.participants.length,
               finished: t.status === "FINISHED",
               cancelled: t.status === "CANCELLED",
@@ -391,6 +394,8 @@ describe("SDK-backed tournament route integration", () => {
       organizer: organizer.publicKey(),
       player_count: count,
       max_participants: 100,
+      sponsored_amount: 0n,
+      sponsorship_returned: false,
       referee: referee.publicKey(),
       settlement_deadline: BigInt(Math.floor(Date.now() / 1000) + 7200),
       token: contractId,
@@ -503,5 +508,61 @@ describe("SDK-backed tournament route integration", () => {
         },
       }),
     ).toMatchObject({ status: "DRAFT", contractId: null, pendingDeployTxHash: hash });
+  });
+  it("registers a free entrant using the real generated ABI", async () => {
+    await prisma.tournament.update({ where: { id: tournamentId }, data: { entryFee: 0n } });
+    const built = await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), {
+      params: Promise.resolve({ id: tournamentId }),
+    });
+    expect(built.status).toBe(200);
+    const signed = signedXdr((await built.json()).data.unsignedXdr, player);
+    confirm(signed.hash);
+    expect((await submit("join", signed.xdr)).status).toBe(200);
+    expect(await prisma.participant.count({ where: { tournamentId } })).toBe(1);
+  });
+  it("prepares and confirms organizer funding without optimistically recording funded principal", async () => {
+    await prisma.tournament.update({
+      where: { id: tournamentId },
+      data: { entryFee: 0n, sponsoredPrize: 100n },
+    });
+    const built = await sponsorshipRoute(
+      request("sponsorship", { action: "FUND", amount: "1000000000" }),
+      { params: Promise.resolve({ id: tournamentId }) },
+    );
+    expect(built.status, JSON.stringify(await built.clone().json())).toBe(200);
+    expect(
+      await prisma.contractEvent.count({ where: { tournamentId, type: "PRIZE_FUNDED" } }),
+    ).toBe(0);
+    const signed = signedXdr((await built.json()).data.unsignedXdr, organizer);
+    confirm(signed.hash);
+    expect((await submit("fund_prize", signed.xdr)).status).toBe(200);
+    expect(
+      await prisma.contractEvent.count({ where: { tournamentId, type: "PRIZE_FUNDED" } }),
+    ).toBe(0);
+    expect(await prisma.participant.count({ where: { tournamentId } })).toBe(0);
+  });
+  it("rejects sponsorship preparation and submission for another organizer's tournament", async () => {
+    await prisma.tournament.update({
+      where: { id: tournamentId },
+      data: {
+        organizerId: (
+          await prisma.user.create({
+            data: {
+              username: `${username}_other`,
+              passwordHash: "integration-only",
+              role: "ORGANIZER",
+            },
+          })
+        ).id,
+      },
+    });
+    const response = await sponsorshipRoute(
+      request("sponsorship", { action: "FUND", amount: "100" }),
+      { params: Promise.resolve({ id: tournamentId }) },
+    );
+    expect(response.status).toBe(403);
+    expect((await submit("fund_prize", "AAAA")).status).toBe(403);
+    await prisma.tournament.update({ where: { id: tournamentId }, data: { organizerId: userId } });
+    await prisma.user.delete({ where: { username: `${username}_other` } });
   });
 });

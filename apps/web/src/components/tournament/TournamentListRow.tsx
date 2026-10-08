@@ -12,6 +12,8 @@ export type ListItem = {
   entryFee: string;
   pool: string;
   totalCollected: string;
+  totalSponsored?: string;
+  sponsorReturned?: string;
   totalPaidOut: string;
   totalRefunded: string;
   participantCount: number;
@@ -29,10 +31,11 @@ function formatAmount(stroops: string) {
 
 export function TournamentListRow({ t, featured = false }: { t: ListItem; featured?: boolean }) {
   const hasRefundActivity =
-    t.displayStatus === "REFUNDS_OPEN" ||
-    t.displayStatus === "REFUNDED" ||
-    t.displayStatus === "CANCELLED" ||
-    t.totalRefunded !== "0";
+    t.entryFee !== "0" &&
+    (t.displayStatus === "REFUNDS_OPEN" ||
+      t.displayStatus === "REFUNDED" ||
+      t.displayStatus === "CANCELLED" ||
+      t.totalRefunded !== "0");
   const coreMetrics = [
     ["pool", "Pool remaining", t.pool],
     ["collected", "Total collected", t.totalCollected],
@@ -75,6 +78,15 @@ export function TournamentListRow({ t, featured = false }: { t: ListItem; featur
             <StatusChip status={t.displayStatus} />
           </div>
         </div>
+        <p className="mt-2 text-sm text-on-surface-variant">
+          {t.entryFee === "0" ? "Free entry" : `Entry fee ${formatAmount(t.entryFee)} ${t.asset}`}
+        </p>
+        {t.totalSponsored !== undefined && (
+          <p className="mt-2 text-sm text-on-surface-variant">
+            Confirmed organizer funding: {formatAmount(t.totalSponsored)} {t.asset}; returned:{" "}
+            {formatAmount(t.sponsorReturned ?? "0")} {t.asset}
+          </p>
+        )}
         <div role="group" aria-label="Tournament summary" className="mt-8 flex flex-1 flex-col">
           <div className="grid grid-cols-2 gap-x-4 gap-y-6">
             {coreMetrics.map(([slot, label, amount]) => (

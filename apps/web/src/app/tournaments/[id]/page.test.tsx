@@ -63,6 +63,10 @@ const ACTIVE_TOURNAMENT = {
   settlementDeadline: 1_800_000_000,
   refundsClaimable: false,
   pool: "30000000",
+  totalSponsored: "0",
+  sponsorReturned: "0",
+  totalEntryFees: "30000000",
+  lifecycleClosed: false,
   refundClaimedPlayers: [],
   participants: [
     {
@@ -79,6 +83,7 @@ const FINISHED_TOURNAMENT = {
   id: "t_2",
   name: "Winter Cup",
   status: "FINISHED" as const,
+  lifecycleClosed: true,
   displayStatus: "FINISHED" as const,
   winners: [
     {
@@ -368,7 +373,7 @@ describe("/tournaments/[id] — public detail page", () => {
       expect(screen.getByTestId("tournament-tools-rail")).toHaveClass("self-start", "gap-4");
       expect(screen.getByTestId("tournament-tools-rail")).toContainElement(organiserActions);
       expect(organiserActions).not.toHaveClass("mt-auto");
-      expect(screen.getByText(/make player refunds available/i)).toBeInTheDocument();
+      expect(screen.getByText(/paid entrants can reclaim their entry fees/i)).toBeInTheDocument();
     });
 
     it("does NOT render CancelButton for a non-organiser viewing an ACTIVE tournament", async () => {

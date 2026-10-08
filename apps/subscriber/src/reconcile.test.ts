@@ -281,3 +281,36 @@ describe("applyEvent", () => {
     expect(events).toHaveLength(0);
   });
 });
+
+it("reconciles confirmed sponsorship once without creating participant or payout records", async () => {
+  const organizer = "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI";
+  const tournament = { id: "t1", contractId: "CABC" };
+  const event = {
+    eventId: "fund-event",
+    type: "PRIZE_FUNDED" as const,
+    ledger: 120,
+    txHash: "fund-tx",
+    data: { organizer, amount: "100", poolAfter: "100" },
+  };
+  expect(await applyEvent(tournament, event)).toMatchObject({ type: "PRIZE_FUNDED" });
+  expect(await applyEvent(tournament, event)).toBeNull();
+  expect(participants).toHaveLength(0);
+  expect(payouts).toHaveLength(0);
+  expect(
+    await applyEvent(tournament, {
+      ...event,
+      eventId: "invalid-fund",
+      txHash: "invalid-fund",
+      data: { ...event.data, amount: "-1" },
+    }),
+  ).toBeNull();
+  const returned = {
+    ...event,
+    type: "SPONSOR_REFUNDED" as const,
+    eventId: "return-event",
+    txHash: "return-tx",
+    data: { organizer, amount: "100" },
+  };
+  expect(await applyEvent(tournament, returned)).toMatchObject({ type: "SPONSOR_REFUNDED" });
+  expect(await applyEvent(tournament, returned)).toBeNull();
+});

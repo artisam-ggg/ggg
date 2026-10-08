@@ -39,6 +39,8 @@ pub struct TournamentInfo {
     pub settlement_deadline: u64,
     pub player_count: u32,
     pub max_participants: u32,
+    pub sponsored_amount: i128,
+    pub sponsorship_returned: bool,
     pub finished: bool,
     pub cancelled: bool,
     pub winners: Vec<Address>,
@@ -61,6 +63,8 @@ pub enum DataKey {
     Registered(Address),
     RefundClaimed(Address),
     MaxParticipants,
+    SponsoredAmount,
+    SponsorshipReturned,
 }
 
 #[contracterror]
@@ -90,6 +94,9 @@ pub enum Error {
     InvalidDistributionBps = 21,
     InvalidPool = 22,
     InvalidParticipantCap = 23,
+    InvalidSponsorship = 24,
+    SponsorshipAlreadyReturned = 25,
+    NoEntryFeeRefund = 26,
 }
 
 /// Stable for #216: topics are ("refund_claimed", player); data is { amount }.
@@ -97,6 +104,21 @@ pub enum Error {
 pub struct RefundClaimed {
     #[topic]
     pub player: Address,
+    pub amount: i128,
+}
+
+#[contractevent]
+pub struct PrizeFunded {
+    #[topic]
+    pub organizer: Address,
+    pub amount: i128,
+    pub pool_after: i128,
+}
+
+#[contractevent]
+pub struct SponsorRefunded {
+    #[topic]
+    pub organizer: Address,
     pub amount: i128,
 }
 
@@ -162,6 +184,7 @@ impl Escrow {
         distribution_bps: Vec<u32>,
         settlement_deadline: u64,
         max_participants: u32,
+        sponsored_prize: i128,
     ) {
         organizer.require_auth();
 
@@ -184,8 +207,11 @@ impl Escrow {
         {
             panic_with_error!(&env, Error::InvalidParticipantCap);
         }
-        if entry_fee <= 0 {
+        if entry_fee < 0 {
             panic_with_error!(&env, Error::NonPositiveEntryFee);
+        }
+        if sponsored_prize < 0 {
+            panic_with_error!(&env, Error::InvalidSponsorship);
         }
         if organizer == referee {
             panic_with_error!(&env, Error::OrganizerIsReferee);
@@ -209,6 +235,23 @@ impl Escrow {
         storage.set(&DataKey::Cancelled, &false);
         storage.set(&DataKey::SettlementDeadline, &settlement_deadline);
         storage.set(&DataKey::MaxParticipants, &max_participants);
+        storage.set(&DataKey::SponsoredAmount, &0i128);
+        storage.set(&DataKey::SponsorshipReturned, &false);
+        if sponsored_prize > 0 {
+            let client = token::TokenClient::new(&env, &token);
+            client.transfer(
+                &organizer,
+                &env.current_contract_address(),
+                &sponsored_prize,
+            );
+            storage.set(&DataKey::SponsoredAmount, &sponsored_prize);
+            PrizeFunded {
+                organizer,
+                amount: sponsored_prize,
+                pool_after: client.balance(&env.current_contract_address()),
+            }
+            .publish(&env);
+        }
         extend_instance_ttl(&env);
     }
 
@@ -242,6 +285,8 @@ impl Escrow {
             distribution_bps: storage.get(&DataKey::DistributionBps).unwrap(),
             settlement_deadline: storage.get(&DataKey::SettlementDeadline).unwrap(),
             player_count: players.len(),
+            sponsored_amount: storage.get(&DataKey::SponsoredAmount).unwrap_or(0),
+            sponsorship_returned: storage.get(&DataKey::SponsorshipReturned).unwrap_or(false),
             max_participants: storage
                 .get(&DataKey::MaxParticipants)
                 .unwrap_or(MAX_PLAYERS),
@@ -312,16 +357,16 @@ impl Escrow {
         let entry_fee: i128 = storage.get(&DataKey::EntryFee).unwrap();
 
         let client = token::TokenClient::new(&env, &token);
-        client.transfer(&player, &env.current_contract_address(), &entry_fee);
+        if entry_fee > 0 {
+            client.transfer(&player, &env.current_contract_address(), &entry_fee);
+        }
 
         players.push_back(player.clone());
         storage.set(&DataKey::Registered(player.clone()), &true);
         storage.set(&DataKey::Players, &players);
         extend_instance_ttl(&env);
 
-        let pool_after = (players.len() as i128)
-            .checked_mul(entry_fee)
-            .expect("pool overflow");
+        let pool_after = client.balance(&env.current_contract_address());
         env.events()
             .publish((Symbol::new(&env, "registered"), player), pool_after);
     }
@@ -383,6 +428,73 @@ impl Escrow {
             .publish((symbol_short!("finalized"),), (winners, amounts));
     }
 
+    /// Organizer-only funding. Sponsored principal is locked during active play.
+    pub fn fund_prize(env: Env, amount: i128) {
+        let storage = env.storage().instance();
+        let organizer: Address = storage
+            .get(&DataKey::Organizer)
+            .unwrap_or_else(|| panic_with_error!(&env, Error::NotInitialized));
+        organizer.require_auth();
+        if amount <= 0 {
+            panic_with_error!(&env, Error::InvalidSponsorship);
+        }
+        if storage.get(&DataKey::Finished).unwrap_or(false) {
+            panic_with_error!(&env, Error::AlreadyFinished);
+        }
+        if storage.get(&DataKey::Cancelled).unwrap_or(false) {
+            panic_with_error!(&env, Error::AlreadyCancelled);
+        }
+        require_before_deadline(&env, storage.get(&DataKey::SettlementDeadline).unwrap());
+        let sponsored: i128 = storage.get(&DataKey::SponsoredAmount).unwrap_or(0);
+        let total = sponsored
+            .checked_add(amount)
+            .unwrap_or_else(|| panic_with_error!(&env, Error::InvalidSponsorship));
+        let token: Address = storage.get(&DataKey::Token).unwrap();
+        let client = token::TokenClient::new(&env, &token);
+        client.transfer(&organizer, &env.current_contract_address(), &amount);
+        storage.set(&DataKey::SponsoredAmount, &total);
+        extend_instance_ttl(&env);
+        PrizeFunded {
+            organizer,
+            amount,
+            pool_after: client.balance(&env.current_contract_address()),
+        }
+        .publish(&env);
+    }
+
+    /// Return sponsored principal once, only to its organizer after cancellation/expiry.
+    pub fn claim_sponsorship_refund(env: Env) {
+        let storage = env.storage().instance();
+        let organizer: Address = storage
+            .get(&DataKey::Organizer)
+            .unwrap_or_else(|| panic_with_error!(&env, Error::NotInitialized));
+        organizer.require_auth();
+        if storage.get(&DataKey::Finished).unwrap_or(false) {
+            panic_with_error!(&env, Error::AlreadyFinished);
+        }
+        if storage.get(&DataKey::SponsorshipReturned).unwrap_or(false) {
+            panic_with_error!(&env, Error::SponsorshipAlreadyReturned);
+        }
+        let cancelled: bool = storage.get(&DataKey::Cancelled).unwrap_or(false);
+        if !cancelled && !deadline_reached(&env, storage.get(&DataKey::SettlementDeadline).unwrap())
+        {
+            panic_with_error!(&env, Error::DeadlineNotReached);
+        }
+        let amount: i128 = storage.get(&DataKey::SponsoredAmount).unwrap_or(0);
+        if amount <= 0 {
+            panic_with_error!(&env, Error::InvalidSponsorship);
+        }
+        let token: Address = storage.get(&DataKey::Token).unwrap();
+        token::TokenClient::new(&env, &token).transfer(
+            &env.current_contract_address(),
+            &organizer,
+            &amount,
+        );
+        storage.set(&DataKey::SponsorshipReturned, &true);
+        extend_instance_ttl(&env);
+        SponsorRefunded { organizer, amount }.publish(&env);
+    }
+
     pub fn cancel_tournament(env: Env) {
         let storage = env.storage().instance();
         if !storage.has(&DataKey::Organizer) {
@@ -435,6 +547,9 @@ impl Escrow {
 
         let token: Address = storage.get(&DataKey::Token).unwrap();
         let entry_fee: i128 = storage.get(&DataKey::EntryFee).unwrap();
+        if entry_fee == 0 {
+            panic_with_error!(&env, Error::NoEntryFeeRefund);
+        }
         token::TokenClient::new(&env, &token).transfer(
             &env.current_contract_address(),
             &player,
