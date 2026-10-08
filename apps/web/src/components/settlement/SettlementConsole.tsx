@@ -316,7 +316,7 @@ export function SettlementConsole({
               <p className="mt-2 text-sm text-on-surface-variant">
                 {selectionKind === "random" ? "Randomly selected" : "Manually selected"}. Signing
                 pays these exact ranked wallets. Amounts are estimates from the confirmed pool and
-                may change if new entries arrive before settlement.
+                may change if new entries or prize funding arrive before settlement.
               </p>
               <ol className="mt-3 space-y-2">
                 {reviewedWinners.map((winner, i) => {

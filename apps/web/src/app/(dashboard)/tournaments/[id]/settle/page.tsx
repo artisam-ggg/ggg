@@ -11,7 +11,13 @@ export default async function SettlePage({ params }: SettlePageProps) {
   const { id } = await params;
   const t = await getTournamentDetail(id);
 
-  if (!t || t.status !== "ACTIVE" || t.contractVersion !== "CURRENT" || t.refundsClaimable || t.lifecycleClosed)
+  if (
+    !t ||
+    t.status !== "ACTIVE" ||
+    t.contractVersion !== "CURRENT" ||
+    t.refundsClaimable ||
+    t.lifecycleClosed
+  )
     notFound();
 
   return (

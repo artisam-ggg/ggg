@@ -481,7 +481,11 @@ describe("signed transaction submission", () => {
 });
 
 describe("free entry and organizer sponsorship", () => {
-  const sponsoredResult = { ...tournamentResult, organizer: key.publicKey(), referee: other.publicKey() };
+  const sponsoredResult = {
+    ...tournamentResult,
+    organizer: key.publicKey(),
+    referee: other.publicKey(),
+  };
   beforeEach(() => fakes.tournament.mockResolvedValue({ result: sponsoredResult }));
   it("deploys a zero-fee tournament and atomically supplies its optional prize", async () => {
     const sdk = new EscrowSdk(config);
