@@ -72,12 +72,12 @@ const tournamentResult = {
   distribution_bps: [10000],
   entry_fee: 1n,
   finished: false,
-  organizer: key.publicKey(),
+  organizer: other.publicKey(),
   player_count: 0,
   max_participants: 100,
   sponsored_amount: 0n,
   sponsorship_returned: false,
-  referee: other.publicKey(),
+  referee: key.publicKey(),
   settlement_deadline: 1_800_000_000n,
   token: contract,
   winners: [],
@@ -124,7 +124,7 @@ beforeEach(() => {
   fakes.tournament.mockResolvedValue({ result: tournamentResult });
   fakes.pool.mockResolvedValue({ result: 123n });
   fakes.reward.mockResolvedValue({ result: 5n });
-  fakes.players.mockResolvedValue({ result: [key.publicKey()] });
+  fakes.players.mockResolvedValue({ result: [key.publicKey(), other.publicKey()] });
   fakes.finished.mockResolvedValue({ result: false });
   fakes.deadline.mockResolvedValue({ result: 1_800_000_000n });
 });
@@ -242,6 +242,7 @@ describe("configuration and validation", () => {
   it("accepts ten winners when the on-chain distribution has ten entries", async () => {
     const sdk = new EscrowSdk(config);
     const winners = Array.from({ length: 10 }, () => Keypair.random().publicKey());
+    fakes.players.mockResolvedValue({ result: winners });
     fakes.tournament.mockResolvedValue({
       result: { ...tournamentResult, distribution_bps: Array(10).fill(1000) },
     });
@@ -282,6 +283,26 @@ describe("public transaction and read paths", () => {
       expect(fakes.deploy).not.toHaveBeenCalled();
     },
   );
+  it("revalidates referee and on-chain participant eligibility before settling", async () => {
+    const sdk = new EscrowSdk(config);
+    await expect(sdk.buildFinalize(other.publicKey(), [key.publicKey()])).rejects.toThrow(
+      /configured referee/,
+    );
+    fakes.players.mockResolvedValue({ result: [] });
+    await expect(sdk.buildFinalize(key.publicKey(), [other.publicKey()])).rejects.toThrow(
+      /confirmed registered/,
+    );
+    expect(fakes.finalize).not.toHaveBeenCalled();
+  });
+  it("rejects stale settlement eligibility after the deadline", async () => {
+    fakes.tournament.mockResolvedValue({
+      result: { ...tournamentResult, settlement_deadline: 1n },
+    });
+    await expect(
+      new EscrowSdk(config).buildFinalize(key.publicKey(), [other.publicKey()]),
+    ).rejects.toThrow(/not available for settlement/);
+    expect(fakes.finalize).not.toHaveBeenCalled();
+  });
   it("builds each transaction through the finalized binding and simulates it", async () => {
     const sdk = new EscrowSdk(config);
     const terms = {
@@ -359,7 +380,7 @@ describe("public transaction and read paths", () => {
     const sdk = new EscrowSdk(config);
     expect(await sdk.readPool(key.publicKey())).toBe(123n);
     expect(await sdk.readReward(key.publicKey(), other.publicKey())).toBe(5n);
-    expect(await sdk.readPlayers(key.publicKey())).toEqual([key.publicKey()]);
+    expect(await sdk.readPlayers(key.publicKey())).toEqual([key.publicKey(), other.publicKey()]);
     expect(await sdk.readFinished(key.publicKey())).toBe(false);
     expect(await sdk.readSettlementDeadline(key.publicKey())).toBe(1_800_000_000n);
     expect((await sdk.readTournament(key.publicKey())).distribution_bps).toEqual([10000]);
@@ -460,6 +481,8 @@ describe("signed transaction submission", () => {
 });
 
 describe("free entry and organizer sponsorship", () => {
+  const sponsoredResult = { ...tournamentResult, organizer: key.publicKey(), referee: other.publicKey() };
+  beforeEach(() => fakes.tournament.mockResolvedValue({ result: sponsoredResult }));
   it("deploys a zero-fee tournament and atomically supplies its optional prize", async () => {
     const sdk = new EscrowSdk(config);
     await sdk.buildDeploy(key.publicKey(), {
@@ -475,7 +498,7 @@ describe("free entry and organizer sponsorship", () => {
       expect.objectContaining({ entry_fee: 0n, sponsored_prize: 100n }),
       expect.anything(),
     );
-    fakes.tournament.mockResolvedValue({ result: { ...tournamentResult, entry_fee: 0n } });
+    fakes.tournament.mockResolvedValue({ result: { ...sponsoredResult, entry_fee: 0n } });
     await expect(sdk.buildJoin(key.publicKey())).resolves.toMatchObject({ intent: "join" });
   });
   it("builds organizer-authenticated positive top-ups and validates the prepared amount", async () => {
@@ -499,7 +522,7 @@ describe("free entry and organizer sponsorship", () => {
       code: "INVALID_INPUT",
     });
     fakes.tournament.mockResolvedValue({
-      result: { ...tournamentResult, sponsored_amount: 100n, cancelled: true },
+      result: { ...sponsoredResult, sponsored_amount: 100n, cancelled: true },
     });
     await expect(sdk.buildSponsorshipRefund(other.publicKey())).rejects.toMatchObject({
       code: "INVALID_INPUT",
@@ -512,7 +535,7 @@ describe("free entry and organizer sponsorship", () => {
     });
     fakes.tournament.mockResolvedValue({
       result: {
-        ...tournamentResult,
+        ...sponsoredResult,
         sponsored_amount: 100n,
         cancelled: true,
         sponsorship_returned: true,

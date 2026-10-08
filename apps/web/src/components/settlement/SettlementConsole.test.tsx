@@ -58,6 +58,70 @@ describe("SettlementConsole", () => {
     push.mockReset();
   });
 
+  it("draws distinct winners and reviews them without broadcasting", async () => {
+    const request = vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          JSON.stringify({ ok: true, data: { unsignedXdr: "FU", network: "testnet" } }),
+          { status: 200 },
+        ),
+    );
+    vi.stubGlobal("fetch", request);
+    render(
+      <SettlementConsole
+        tournamentId="t_1"
+        refereeAddr={REF}
+        participants={players}
+        passphrase="P"
+        pool="10000000"
+      />,
+    );
+    const draw = screen.getByRole("button", { name: /randomly select winners/i });
+    expect(draw).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
+    await screen.findByText(/GREFRE…REFRE/i);
+    fireEvent.click(draw);
+    expect(request).not.toHaveBeenCalled();
+    expect(signAndSubmit).not.toHaveBeenCalled();
+    fireEvent.click(draw);
+    expect(screen.getByRole("button", { name: /replace current selection/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /keep current selection/i }));
+    fireEvent.click(screen.getByRole("button", { name: /finalize payouts/i }));
+    expect(screen.getByRole("heading", { name: /review settlement/i })).toBeInTheDocument();
+    expect(request).not.toHaveBeenCalled();
+    for (const p of players) expect(screen.getByText(new RegExp(p.playerAddr))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /sign reviewed payouts/i }));
+    await waitFor(() => expect(signAndSubmit).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
+    expect(new Set(body.winners)).toEqual(new Set(players.map((p) => p.playerAddr)));
+  });
+
+  it("disables drawing with insufficient participants or an expired deadline", async () => {
+    const { rerender } = render(
+      <SettlementConsole
+        tournamentId="t_1"
+        refereeAddr={REF}
+        participants={players.slice(0, 2)}
+        passphrase="P"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
+    await screen.findByText(/GREFRE…REFRE/i);
+    expect(screen.getByRole("button", { name: /randomly select winners/i })).toBeDisabled();
+    expect(screen.getByText(/need at least 3/i)).toBeInTheDocument();
+    rerender(
+      <SettlementConsole
+        tournamentId="t_1"
+        refereeAddr={REF}
+        participants={players}
+        passphrase="P"
+        settlementDeadline={1}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /randomly select winners/i })).toBeDisabled();
+    expect(screen.getByText(/settlement deadline has passed/i)).toBeInTheDocument();
+  });
+
   it("links Back to the tournament detail page", () => {
     render(
       <SettlementConsole
@@ -120,6 +184,7 @@ describe("SettlementConsole", () => {
     expect(finalizeBtn).not.toBeDisabled();
 
     fireEvent.click(finalizeBtn);
+    fireEvent.click(screen.getByRole("button", { name: /sign reviewed payouts/i }));
 
     await waitFor(() =>
       expect(signAndSubmit).toHaveBeenCalledWith(
@@ -196,6 +261,7 @@ describe("SettlementConsole", () => {
     dropOnto("slot-3", ADDR_C);
 
     fireEvent.click(screen.getByRole("button", { name: /finalize payouts/i }));
+    fireEvent.click(screen.getByRole("button", { name: /sign reviewed payouts/i }));
 
     await waitFor(() => expect(mockFetch).toHaveBeenCalled());
     const [url, init] = mockFetch.mock.calls[0] as unknown as [string, RequestInit];
@@ -211,10 +277,16 @@ describe("SettlementConsole", () => {
       "fetch",
       vi.fn(
         async () =>
-          new Response(JSON.stringify({ ok: false, error: "Only the referee can finalize" }), {
-            status: 403,
-            headers: { "content-type": "application/json" },
-          }),
+          new Response(
+            JSON.stringify({
+              ok: false,
+              error: { code: "FORBIDDEN", message: "Only the referee can finalize" },
+            }),
+            {
+              status: 403,
+              headers: { "content-type": "application/json" },
+            },
+          ),
       ),
     );
 
@@ -235,6 +307,7 @@ describe("SettlementConsole", () => {
     dropOnto("slot-3", ADDR_C);
 
     fireEvent.click(screen.getByRole("button", { name: /finalize payouts/i }));
+    fireEvent.click(screen.getByRole("button", { name: /sign reviewed payouts/i }));
 
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Only the referee can finalize"),
@@ -293,6 +366,7 @@ describe("SettlementConsole", () => {
     dropOnto("slot-3", ADDR_C);
 
     fireEvent.click(screen.getByRole("button", { name: /finalize payouts/i }));
+    fireEvent.click(screen.getByRole("button", { name: /sign reviewed payouts/i }));
 
     // Modal should appear while fetch is in-flight
     await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
@@ -337,6 +411,7 @@ describe("SettlementConsole", () => {
     await prepareFinalization();
     const finalize = screen.getByRole("button", { name: /finalize payouts/i });
     fireEvent.click(finalize);
+    fireEvent.click(screen.getByRole("button", { name: /sign reviewed payouts/i }));
 
     expect(await screen.findByText(/do not resubmit/i)).toBeInTheDocument();
     expect(finalize).toBeDisabled();
@@ -378,6 +453,7 @@ describe("SettlementConsole", () => {
     );
     await prepareFinalization();
     fireEvent.click(screen.getByRole("button", { name: /finalize payouts/i }));
+    fireEvent.click(screen.getByRole("button", { name: /sign reviewed payouts/i }));
     fireEvent.click(await screen.findByRole("button", { name: /check settlement status/i }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/tournaments/t_1"));
