@@ -166,7 +166,7 @@ beforeEach(async () => {
       op?.type === "invokeHostFunction" && op.func.type === "hostFunctionTypeInvokeContract"
         ? op.func.invokeContract.functionName.toString()
         : "";
-    let retval = xdr.ScVal.scvVoid();
+    let retval: xdr.ScVal = xdr.ScVal.scvVoid();
     if (method === "get_tournament" || method === "get_players") {
       const t = await prisma.tournament.findUniqueOrThrow({
         where: { id: tournamentId },
