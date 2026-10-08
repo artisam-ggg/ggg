@@ -6,6 +6,7 @@ import {
   escrowToken,
   escrowVersion,
   requireCurrentEscrow,
+  requireRefundEscrow,
   savePrepared,
   findPrepared,
   forgetPrepared,
@@ -198,7 +199,9 @@ export async function submitTournamentTx(
     input.intent === "deploy"
       ? escrowSdk()
       : tournament.contractId
-        ? await requireCurrentEscrow(tournament.contractId)
+        ? input.intent === "claim_refund"
+          ? await requireRefundEscrow(tournament.contractId)
+          : await requireCurrentEscrow(tournament.contractId)
         : escrowSdk();
   const built = await findPrepared(id, input.signedXdr, input.intent);
   if (
@@ -626,7 +629,7 @@ export async function buildRefundClaim(
       status: 409,
     });
   }
-  const sdk = await requireCurrentEscrow(t.contractId);
+  const sdk = await requireRefundEscrow(t.contractId);
   return savePrepared(id, await sdk.buildClaimRefund(submitterAddress, playerAddress));
 }
 
@@ -740,9 +743,33 @@ export async function getTournamentDetail(id: string) {
   let sponsorshipReturnAvailable = false;
   let confirmedCap: number | null = null;
   let confirmedParticipantCount = t.participants.length;
+  let refundsSupported = false;
+  let refundStateFinished = t.status === "FINISHED";
   if (t.contractId) {
     try {
       contractVersion = await escrowVersion(t.contractId);
+      const refundSdk = await requireRefundEscrow(t.contractId).catch((error: unknown) => {
+        if ((error as { status?: number }).status === 409) return null;
+        throw error;
+      });
+      if (refundSdk) {
+        const [claims, balance, deadline, finished] = await Promise.all([
+          refundSdk.readRefundClaimedPlayers(),
+          refundSdk.readPool(t.organizerAddr),
+          refundSdk.readSettlementDeadline(t.organizerAddr),
+          refundSdk.readFinished(t.organizerAddr),
+        ]);
+        if (deadline === undefined || deadline <= 0n || deadline > 8_640_000_000_000n)
+          throw new Error("Escrow deadline is outside the supported Date range");
+        for (const player of claims)
+          if (!refundClaimedPlayers.includes(player)) refundClaimedPlayers.push(player);
+        pool = balance.toString();
+        onChainDeadline = Number(deadline);
+        refundStateFinished = finished;
+        lifecycleClosed =
+          finished || t.status === "CANCELLED" || deadline <= BigInt(Math.floor(now / 1000));
+        refundsSupported = true;
+      }
       if (contractVersion === "CURRENT") {
         const state = await escrowSdk(t.contractId).readTournament(t.organizerAddr);
         const sdk = escrowSdk(t.contractId);
@@ -770,6 +797,8 @@ export async function getTournamentDetail(id: string) {
       }
     } catch {
       contractVersion = "UNAVAILABLE";
+      refundsSupported = false;
+      onChainDeadline = null;
     }
   }
 
@@ -812,6 +841,7 @@ export async function getTournamentDetail(id: string) {
     lifecycleClosed,
     sponsorshipReturnAvailable,
     refundClaimedPlayers,
+    refundsSupported,
     participants: t.participants.map((p) => ({
       playerAddr: p.playerAddr,
       joinedAt: p.joinedAt.toISOString(),
@@ -826,6 +856,7 @@ export async function getTournamentDetail(id: string) {
     })),
     refundsClaimable:
       t.entryFee > 0n &&
+      !refundStateFinished &&
       (t.status === "CANCELLED" ||
         (t.status === "ACTIVE" &&
           t.deadlineConfirmedAt != null &&

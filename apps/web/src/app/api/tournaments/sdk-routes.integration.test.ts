@@ -7,6 +7,7 @@ import {
   StrKey,
   TransactionBuilder,
   contract,
+  nativeToScVal,
   rpc,
   xdr,
 } from "@stellar/stellar-sdk";
@@ -370,6 +371,70 @@ describe("SDK-backed tournament route integration", () => {
     const { xdr, hash } = signedXdr((await built.json()).data.unsignedXdr, otherPlayer);
     confirm(hash);
     expect((await submit("claim_refund", xdr)).status).toBe(200);
+  });
+
+  it("refunds an expired older escrow without winners, rejects paid claims, and keeps other actions restricted", async () => {
+    await prisma.tournament.update({
+      where: { id: tournamentId },
+      data: {
+        settlementDeadline: new Date(Date.now() - 60_000),
+      },
+    });
+    vi.mocked(rpc.Server.prototype.getLedgerEntries).mockResolvedValue({
+      entries: [
+        {
+          val: {
+            type: "contractData",
+            contractData: {
+              val: {
+                type: "scvContractInstance",
+                instance: {
+                  executable: {
+                    type: "contractExecutableWasm",
+                    wasmHash: {
+                      value: Buffer.from(
+                        "b704f577f1715d965f9ba24f2cebf49df52735d42c9a4cd2a93781d612a46dd9",
+                        "hex",
+                      ),
+                    },
+                  },
+                  storage: [
+                    {
+                      key: nativeToScVal(["RefundClaimed", otherPlayer.publicKey()]),
+                      val: nativeToScVal(true),
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      ],
+    } as never);
+    const ctx = { params: Promise.resolve({ id: tournamentId }) };
+    const duplicate = await buildRefundRoute(
+      request("refund", {
+        playerAddress: otherPlayer.publicKey(),
+        submitterAddress: player.publicKey(),
+      }),
+      ctx,
+    );
+    expect(duplicate.status).toBe(409);
+    expect((await duplicate.json()).error.code).toBe("REFUND_ALREADY_CLAIMED");
+    const built = await buildRefundRoute(
+      request("refund", {
+        playerAddress: player.publicKey(),
+        submitterAddress: player.publicKey(),
+      }),
+      ctx,
+    );
+    expect(built.status).toBe(200);
+    const { xdr, hash } = signedXdr((await built.json()).data.unsignedXdr, player);
+    confirm(hash);
+    expect((await submit("claim_refund", xdr)).status).toBe(200);
+    expect(
+      (await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), ctx)).status,
+    ).toBe(409);
   });
 
   it.each([1, 2])("finalizes with %i registered winner(s) after confirmation", async (count) => {

@@ -140,16 +140,18 @@ export default async function TournamentDetailPage({
             asset={t.asset}
             claimedPlayers={t.refundClaimedPlayers}
           />
-          {t.contractId && t.contractVersion === "CURRENT" && hasUnclaimedRefunds && (
-            <ClaimRefundButton
-              tournamentId={t.id}
-              passphrase={passphrase}
-              entryFee={t.entryFee}
-              asset={t.asset}
-              confirmedParticipantAddresses={participantAddresses}
-              confirmedClaimedPlayers={t.refundClaimedPlayers}
-            />
-          )}
+          {t.contractId &&
+            (t.contractVersion === "CURRENT" || t.refundsSupported) &&
+            hasUnclaimedRefunds && (
+              <ClaimRefundButton
+                tournamentId={t.id}
+                passphrase={passphrase}
+                entryFee={t.entryFee}
+                asset={t.asset}
+                confirmedParticipantAddresses={participantAddresses}
+                confirmedClaimedPlayers={t.refundClaimedPlayers}
+              />
+            )}
         </section>
       )}
 
@@ -175,7 +177,7 @@ export default async function TournamentDetailPage({
           <div className="lg:col-span-8">
             <PrizePoolCounter
               initialPool={t.pool}
-              authoritativeSnapshot={t.contractVersion === "CURRENT"}
+              authoritativeSnapshot={t.contractVersion === "CURRENT" || t.refundsSupported}
               totalSponsored={t.totalSponsored}
               totalEntryFees={t.totalEntryFees}
               sponsorReturned={t.sponsorReturned}

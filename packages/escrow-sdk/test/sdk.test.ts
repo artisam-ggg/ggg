@@ -84,6 +84,29 @@ const tournamentResult = {
 };
 const rpcCalls = { simulate: vi.fn(), send: vi.fn(), get: vi.fn() };
 
+function refundLedger(players: string[] = []) {
+  return {
+    entries: [
+      {
+        val: {
+          type: "contractData",
+          contractData: {
+            val: {
+              type: "scvContractInstance",
+              instance: {
+                storage: players.map((player) => ({
+                  key: nativeToScVal(["RefundClaimed", player]),
+                  val: nativeToScVal(true),
+                })),
+              },
+            },
+          },
+        },
+      },
+    ],
+  };
+}
+
 function tx(method: string, args: ReturnType<Address["toScVal"]>[] = []) {
   return new TransactionBuilder(new Account(key.publicKey(), "1"), {
     fee: "100",
@@ -109,6 +132,7 @@ beforeEach(() => {
   vi.spyOn(rpc.Server.prototype, "simulateTransaction").mockImplementation(rpcCalls.simulate);
   vi.spyOn(rpc.Server.prototype, "sendTransaction").mockImplementation(rpcCalls.send);
   vi.spyOn(rpc.Server.prototype, "getTransaction").mockImplementation(rpcCalls.get);
+  vi.spyOn(rpc.Server.prototype, "getLedgerEntries").mockResolvedValue(refundLedger() as never);
   rpcCalls.simulate.mockResolvedValue({ result: { retval: {}, auth: [] }, minResourceFee: "100" });
   fakes.join.mockResolvedValue(
     assembled("join_tournament", [Address.fromString(key.publicKey()).toScVal()]),
@@ -130,6 +154,35 @@ beforeEach(() => {
 });
 
 describe("configuration and validation", () => {
+  it("rejects a confirmed duplicate refund before simulation even without event records", async () => {
+    vi.mocked(rpc.Server.prototype.getLedgerEntries).mockResolvedValueOnce(
+      refundLedger([other.publicKey()]) as never,
+    );
+    await expect(
+      new EscrowSdk(config).buildClaimRefund(key.publicKey(), other.publicKey()),
+    ).rejects.toMatchObject({
+      code: "REFUND_ALREADY_CLAIMED",
+    });
+    expect(fakes.refund).not.toHaveBeenCalled();
+    expect(rpcCalls.simulate).not.toHaveBeenCalled();
+  });
+
+  it("reads confirmed refund keys and fails closed when instance state is unavailable", async () => {
+    vi.mocked(rpc.Server.prototype.getLedgerEntries).mockResolvedValueOnce(
+      refundLedger([other.publicKey()]) as never,
+    );
+    await expect(new EscrowSdk(config).readRefundClaimedPlayers()).resolves.toEqual([
+      other.publicKey(),
+    ]);
+    vi.mocked(rpc.Server.prototype.getLedgerEntries).mockResolvedValueOnce({
+      entries: [],
+    } as never);
+    await expect(
+      new EscrowSdk(config).buildClaimRefund(key.publicKey(), other.publicKey()),
+    ).rejects.toMatchObject({ code: "CONFIRMATION_FAILED" });
+    expect(fakes.refund).not.toHaveBeenCalled();
+  });
+
   it("reads the instance executable hash before selecting an ABI", async () => {
     const hash = Buffer.from("ab".repeat(32), "hex");
     vi.spyOn(rpc.Server.prototype, "getLedgerEntries").mockResolvedValue({

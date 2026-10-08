@@ -28,6 +28,7 @@ export type EscrowIntent =
   | "fund_prize"
   | "claim_sponsorship_refund";
 export type EscrowErrorCode =
+  | "REFUND_ALREADY_CLAIMED"
   | "TOURNAMENT_FULL"
   | "INVALID_INPUT"
   | "NETWORK_MISMATCH"
@@ -379,6 +380,11 @@ export class EscrowSdk {
     const client = this.client(source);
     publicKey(player);
     try {
+      if ((await this.readRefundClaimedPlayers()).includes(player))
+        throw new EscrowSdkError(
+          "REFUND_ALREADY_CLAIMED",
+          "This player's refund has already been paid",
+        );
       return await this.prepare(
         await client.claim_refund({ player }),
         "claim_refund",
@@ -439,6 +445,29 @@ export class EscrowSdk {
   async readTournament(source: string): Promise<TournamentInfo> {
     const client = this.client(source);
     return this.read(() => client.get_tournament(), tournamentSchema);
+  }
+
+  /** Confirmed instance storage also covers claims missed by an event subscriber. */
+  async readRefundClaimedPlayers(): Promise<string[]> {
+    try {
+      const response = await this.server.getLedgerEntries(new Contract(this.id()).getFootprint());
+      input(response.entries.length === 1, "Expected one escrow instance");
+      const entry = response.entries[0]!.val;
+      input(entry.type === "contractData", "Expected contract data");
+      const value = entry.contractData.val;
+      input(value.type === "scvContractInstance", "Expected contract instance");
+      const claims: string[] = [];
+      for (const item of value.instance.storage ?? []) {
+        const key = scValToNative(item.key) as unknown;
+        if (!Array.isArray(key) || key[0] !== "RefundClaimed") continue;
+        const player = z.tuple([z.literal("RefundClaimed"), publicKeySchema]).parse(key)[1];
+        input(scValToNative(item.val) === true, "Invalid refund claim state");
+        claims.push(player);
+      }
+      return [...new Set(claims)];
+    } catch {
+      throw new EscrowSdkError("CONFIRMATION_FAILED", "Refund status could not be confirmed");
+    }
   }
   async readPool(source: string): Promise<bigint> {
     const client = this.client(source);

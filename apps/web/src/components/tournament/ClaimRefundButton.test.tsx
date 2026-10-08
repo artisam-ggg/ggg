@@ -36,6 +36,26 @@ const baseProps = {
 };
 
 describe("ClaimRefundButton", () => {
+  it("refreshes and disables another claim when the chain already paid this player", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ok: false,
+          error: {
+            code: "REFUND_ALREADY_CLAIMED",
+            message: "This player's refund has already been paid",
+          },
+        }),
+        { status: 409 },
+      ),
+    );
+    render(<ClaimRefundButton {...baseProps} />);
+    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
+    fireEvent.click(screen.getByRole("button", { name: /claim refund/i }));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(signAndSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /claim refund/i })).toBeDisabled();
+  });
   it("explains why the claim action starts disabled", () => {
     render(<ClaimRefundButton {...baseProps} />);
 
