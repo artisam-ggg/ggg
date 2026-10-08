@@ -63,6 +63,7 @@ const draftSchema = z.object({
   name: z.string().max(120),
   gameTitle: z.string().max(120),
   entryFee: z.string().max(32),
+  maxParticipants: z.string().max(3).default("100"),
   asset: z.enum(["XLM", "USDC"]),
   settlementDeadline: z.string().max(32),
   splits: z.array(z.number().min(0.01).max(100)).min(1).max(10),
@@ -75,6 +76,7 @@ const emptyDraft: TournamentDraft = {
   name: "",
   gameTitle: "",
   entryFee: "",
+  maxParticipants: "100",
   asset: "XLM",
   settlementDeadline: "",
   splits: [60, 20, 20],
@@ -162,6 +164,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
   const [name, setName] = useState("");
   const [gameTitle, setGameTitle] = useState("");
   const [entryFee, setEntryFee] = useState("");
+  const [maxParticipants, setMaxParticipants] = useState("100");
   const [asset, setAsset] = useState<"XLM" | "USDC">("XLM");
   const [refereeAddress, setRefereeAddress] = useState("");
   const [organizerAddress, setOrganizerAddress] = useState("");
@@ -188,6 +191,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     !!name ||
     !!gameTitle ||
     !!entryFee ||
+    maxParticipants !== "100" ||
     !!settlementDeadline ||
     asset !== "XLM" ||
     splits.join(",") !== "60,20,20" ||
@@ -199,6 +203,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     setName(draft.name);
     setGameTitle(draft.gameTitle);
     setEntryFee(draft.entryFee);
+    setMaxParticipants(draft.maxParticipants);
     setAsset(draft.asset);
     setSettlementDeadline(draft.settlementDeadline);
     setSplits(draft.splits);
@@ -214,6 +219,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
       name,
       gameTitle,
       entryFee,
+      maxParticipants,
       asset,
       settlementDeadline,
       splits,
@@ -232,6 +238,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     asset,
     distributionMode,
     entryFee,
+    maxParticipants,
     gameTitle,
     hasDraft,
     name,
@@ -279,6 +286,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     setName("");
     setGameTitle("");
     setEntryFee("");
+    setMaxParticipants("100");
     setAsset("XLM");
     setRefereeAddress("");
     setSettlementDeadline("");
@@ -516,6 +524,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
         name,
         gameTitle,
         entryFee: entryFeeStroops,
+        maxParticipants: /^\d+$/.test(maxParticipants) ? Number(maxParticipants) : Number.NaN,
         asset,
         refereeAddress,
         organizerAddress,
@@ -728,6 +737,27 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
                 <option value="USDC">USDC</option>
               </select>
             </div>
+          </div>
+
+          <div className="mt-6">
+            <label className={labelClass} htmlFor="maxParticipants">
+              Maximum participants
+            </label>
+            <input
+              id="maxParticipants"
+              type="number"
+              min={splits.length}
+              max={100}
+              step={1}
+              required
+              className={fieldClass}
+              value={maxParticipants}
+              onChange={(e) => setMaxParticipants(e.target.value)}
+              aria-describedby="participant-cap-help"
+            />
+            <p id="participant-cap-help" className="mt-1 text-xs text-on-surface-variant">
+              1–100 places, at least one for every payout rank. Registration closes when full.
+            </p>
           </div>
 
           {/* Referee Address */}
@@ -961,6 +991,14 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
               <div>
                 <dt className="text-sm font-medium text-on-surface-variant">Game</dt>
                 <dd className="mt-1 text-on-surface">{gameTitle || "Not set"}</dd>
+              </div>
+              <div>
+                <dt className="text-sm font-medium text-on-surface-variant">
+                  Maximum participants
+                </dt>
+                <dd className="data-mono text-sm text-on-surface">
+                  {maxParticipants} — registration closes when full
+                </dd>
               </div>
               <div>
                 <dt className="text-sm font-medium text-on-surface-variant">Entry fee</dt>

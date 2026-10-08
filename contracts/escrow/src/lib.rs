@@ -38,6 +38,7 @@ pub struct TournamentInfo {
     pub distribution_bps: Vec<u32>,
     pub settlement_deadline: u64,
     pub player_count: u32,
+    pub max_participants: u32,
     pub finished: bool,
     pub cancelled: bool,
     pub winners: Vec<Address>,
@@ -59,6 +60,7 @@ pub enum DataKey {
     SettlementDeadline,
     Registered(Address),
     RefundClaimed(Address),
+    MaxParticipants,
 }
 
 #[contracterror]
@@ -87,6 +89,7 @@ pub enum Error {
     WinnerCountMismatch = 20,
     InvalidDistributionBps = 21,
     InvalidPool = 22,
+    InvalidParticipantCap = 23,
 }
 
 /// Stable for #216: topics are ("refund_claimed", player); data is { amount }.
@@ -158,6 +161,7 @@ impl Escrow {
         entry_fee: i128,
         distribution_bps: Vec<u32>,
         settlement_deadline: u64,
+        max_participants: u32,
     ) {
         organizer.require_auth();
 
@@ -173,6 +177,12 @@ impl Escrow {
         }
         if sum != 10_000 {
             panic_with_error!(&env, Error::BadDistributionSum);
+        }
+        if max_participants == 0
+            || max_participants > MAX_PLAYERS
+            || max_participants < distribution_bps.len()
+        {
+            panic_with_error!(&env, Error::InvalidParticipantCap);
         }
         if entry_fee <= 0 {
             panic_with_error!(&env, Error::NonPositiveEntryFee);
@@ -198,6 +208,7 @@ impl Escrow {
         storage.set(&DataKey::Finished, &false);
         storage.set(&DataKey::Cancelled, &false);
         storage.set(&DataKey::SettlementDeadline, &settlement_deadline);
+        storage.set(&DataKey::MaxParticipants, &max_participants);
         extend_instance_ttl(&env);
     }
 
@@ -231,6 +242,9 @@ impl Escrow {
             distribution_bps: storage.get(&DataKey::DistributionBps).unwrap(),
             settlement_deadline: storage.get(&DataKey::SettlementDeadline).unwrap(),
             player_count: players.len(),
+            max_participants: storage
+                .get(&DataKey::MaxParticipants)
+                .unwrap_or(MAX_PLAYERS),
             finished: storage.get(&DataKey::Finished).unwrap_or(false),
             cancelled: storage.get(&DataKey::Cancelled).unwrap_or(false),
             winners: storage.get(&DataKey::Winners).unwrap_or(Vec::new(&env)),
@@ -286,7 +300,11 @@ impl Escrow {
         if players.contains(&player) {
             panic_with_error!(&env, Error::AlreadyJoined);
         }
-        if players.len() >= MAX_PLAYERS {
+        if players.len()
+            >= storage
+                .get(&DataKey::MaxParticipants)
+                .unwrap_or(MAX_PLAYERS)
+        {
             panic_with_error!(&env, Error::MaxPlayersReached);
         }
 

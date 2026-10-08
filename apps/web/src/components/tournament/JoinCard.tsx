@@ -28,6 +28,8 @@ interface JoinCardProps {
   /** Confirmed participant wallets and receipts from server/subscriber state. */
   confirmedParticipants: { playerAddress: string; txHash: string | null }[];
   settlementDeadline: number;
+  maxParticipants?: number | null;
+  confirmedParticipantCount?: number;
 }
 
 type Phase = "idle" | "signing" | "submitting" | "awaitingConfirmation" | "success" | "error";
@@ -79,6 +81,11 @@ export function JoinCard(props: JoinCardProps) {
   const statusRequest = useRef<AbortController | null>(null);
 
   const submitting = phase === "signing" || phase === "submitting";
+  const full =
+    props.maxParticipants != null &&
+    (props.confirmedParticipantCount ??
+      new Set(props.confirmedParticipants.map((p) => p.playerAddress)).size) >=
+      props.maxParticipants;
   const confirmedParticipant = player
     ? props.confirmedParticipants.find((participant) => participant.playerAddress === player)
     : undefined;
@@ -147,7 +154,14 @@ export function JoinCard(props: JoinCardProps) {
   }
 
   async function onJoin() {
-    if (!player || joinStatus !== "ready" || submitting || awaitingConfirmation || registered)
+    if (
+      !player ||
+      joinStatus !== "ready" ||
+      submitting ||
+      awaitingConfirmation ||
+      registered ||
+      full
+    )
       return;
     setErrorMsg(null);
     setRefreshAttempts(0);
@@ -245,6 +259,18 @@ export function JoinCard(props: JoinCardProps) {
         <QrTile value={props.joinUrl} />
 
         <ContractAddress value={props.contractId} />
+        {props.maxParticipants != null && (
+          <p role="status" className="data-mono text-sm text-on-surface">
+            {props.confirmedParticipantCount ?? props.confirmedParticipants.length}/
+            {props.maxParticipants} confirmed participants ·{" "}
+            {Math.max(
+              0,
+              props.maxParticipants -
+                (props.confirmedParticipantCount ?? props.confirmedParticipants.length),
+            )}{" "}
+            places remaining
+          </p>
+        )}
 
         <div className="flex flex-wrap items-center gap-3">
           <span className="data-mono text-xs text-on-surface-variant">
@@ -265,28 +291,32 @@ export function JoinCard(props: JoinCardProps) {
             <button
               type="button"
               onClick={onJoin}
-              disabled={!player || joinStatus !== "ready" || submitting || awaitingConfirmation}
+              disabled={
+                !player || joinStatus !== "ready" || submitting || awaitingConfirmation || full
+              }
               className="brutalist-border label-caps bg-electric-violet-strong px-6 py-3 italic text-background transition-transform hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
             >
-              Join Tournament
+              {full ? "Full — registration closed" : "Join Tournament"}
             </button>
           )}
         </div>
         {!registered && (
           <p aria-live="polite" className="text-sm text-on-surface-variant">
-            {!player
-              ? "Connect Freighter to enable Join Tournament."
-              : joinStatus === "loading"
-                ? "Checking this wallet for an earlier join submission."
-                : joinStatus === "error"
-                  ? "Prior join status could not be verified. Re-check the wallet before joining."
-                  : awaitingConfirmation
-                    ? refreshExhausted
-                      ? "Join submitted and still processing. Refresh the status; do not submit another transaction."
-                      : "Join submitted and awaiting confirmation. Do not submit another transaction."
-                    : submitting
-                      ? "Join transaction is waiting for wallet or network confirmation."
-                      : "Wallet connected. Join Tournament will request the entry-fee transaction."}
+            {full
+              ? "Full — registration closed. Results and receipts remain available."
+              : !player
+                ? "Connect Freighter to enable Join Tournament."
+                : joinStatus === "loading"
+                  ? "Checking this wallet for an earlier join submission."
+                  : joinStatus === "error"
+                    ? "Prior join status could not be verified. Re-check the wallet before joining."
+                    : awaitingConfirmation
+                      ? refreshExhausted
+                        ? "Join submitted and still processing. Refresh the status; do not submit another transaction."
+                        : "Join submitted and awaiting confirmation. Do not submit another transaction."
+                      : submitting
+                        ? "Join transaction is waiting for wallet or network confirmation."
+                        : "Wallet connected. Join Tournament will request the entry-fee transaction."}
           </p>
         )}
         {awaitingConfirmation && refreshExhausted && (

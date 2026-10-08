@@ -19,6 +19,8 @@ export type DecodedEvents = z.infer<typeof eventsResponseSchema>;
 export type DecodedEvent = z.infer<typeof eventSchema>;
 
 const VECTOR_WASM_HASHES = new Set([
+  // Keep reconciling previous SDK deployments after the capacity ABI upgrade.
+  "b704f577f1715d965f9ba24f2cebf49df52735d42c9a4cd2a93781d612a46dd9",
   "1356f43a70552178836e1028aab105c113f863a51a51dd72a094a6bf643d3e2d",
   "2dcfb4c3ed77863269a347308156021de08427f5e6aa77ba15a08d9476c03f77",
 ]);

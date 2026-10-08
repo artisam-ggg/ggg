@@ -70,6 +70,7 @@ const tournamentResult = {
   finished: false,
   organizer: key.publicKey(),
   player_count: 0,
+  max_participants: 100,
   referee: other.publicKey(),
   settlement_deadline: 1_800_000_000n,
   token: contract,
@@ -247,6 +248,32 @@ describe("configuration and validation", () => {
 });
 
 describe("public transaction and read paths", () => {
+  it("rejects a full escrow before preparing a join", async () => {
+    fakes.tournament.mockResolvedValue({
+      result: { ...tournamentResult, player_count: 32, max_participants: 32 },
+    });
+    await expect(new EscrowSdk(config).buildJoin(key.publicKey())).rejects.toThrow(
+      "Full — registration closed",
+    );
+    expect(fakes.join).not.toHaveBeenCalled();
+  });
+  it.each([0, 101, 1.5])(
+    "rejects invalid constructor cap %s before deployment",
+    async (maxParticipants) => {
+      await expect(
+        new EscrowSdk(config).buildDeploy(key.publicKey(), {
+          referee: other.publicKey(),
+          token: contract,
+          entryFee: 1n,
+          distributionBps: [10000],
+          settlementDeadline: 1_800_000_000n,
+          salt: new Uint8Array(32),
+          maxParticipants,
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+      expect(fakes.deploy).not.toHaveBeenCalled();
+    },
+  );
   it("builds each transaction through the finalized binding and simulates it", async () => {
     const sdk = new EscrowSdk(config);
     const terms = {
@@ -287,6 +314,7 @@ describe("public transaction and read paths", () => {
         nativeToScVal(1n, { type: "i128" }),
         xdr.ScVal.scvVec([nativeToScVal(10000, { type: "u32" })]),
         nativeToScVal(1_800_000_000n, { type: "u64" }),
+        nativeToScVal(100, { type: "u32" }),
       ],
     });
     const deployment = new TransactionBuilder(new Account(key.publicKey(), "1"), {

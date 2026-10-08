@@ -337,3 +337,9 @@ and focus management that returns people to the control that opened the modal.
 ## Issue #362 - Organizer preparation, preview, and post-create guidance
 
 Tournament creation now includes payout-rank presets backed by the existing distribution calculations and a pre-deployment review of the public title, game, entry fee, deadline, referee, payout ranks, and cover status. Browser draft guidance makes clear that only non-wallet public fields are restored; organizer and referee wallets, uploaded covers, and secret data are not persisted. After deployment confirmation, organizers receive a concise checklist and safe links to the public tournament and organizer dashboard instead of being redirected before they can review the next steps.
+
+## Issue #387 — Configurable tournament capacity
+
+New tournaments default to 100 places and accept a cap from the payout-rank count through 100. The cap is restored with public drafts, reviewed before signing, persisted in a forward migration, and signed into the escrow constructor. Contract registration checks capacity before collecting any fee; full tournaments still support settlement, cancellation, and deadline refunds. Confirmed SSE events refresh the public snapshot and unique roster; public and organizer views show confirmed count, cap, remaining places, and registration closure. Historical rows keep a null cap and unsupported contracts stay explicitly read-only.
+
+Bindings were regenerated from the locally built cap ABI (WASM hash `0cd46bf10a89710f85997f81297626af9efc0041a40b448d14f84296d6e85d27`). Uploading that artifact and changing a deployed environment are separate operations; no existing contract or deployment was changed. Apply the new database migration before rollout. Roll back app and contract configuration together; retain the additive nullable column.

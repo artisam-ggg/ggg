@@ -17,10 +17,11 @@ const I128_MAX = (1n << 127n) - 1n;
 const U64_MAX = (1n << 64n) - 1n;
 const HASH = /^[a-fA-F0-9]{64}$/;
 export const CURRENT_ESCROW_WASM_HASH =
-  "b704f577f1715d965f9ba24f2cebf49df52735d42c9a4cd2a93781d612a46dd9";
+  "0cd46bf10a89710f85997f81297626af9efc0041a40b448d14f84296d6e85d27";
 
 export type EscrowIntent = "deploy" | "join" | "finalize" | "cancel" | "claim_refund";
 export type EscrowErrorCode =
+  | "TOURNAMENT_FULL"
   | "INVALID_INPUT"
   | "NETWORK_MISMATCH"
   | "SIMULATION_FAILED"
@@ -86,6 +87,7 @@ const tournamentSchema: z.ZodType<TournamentInfo> = z.object({
   finished: z.boolean(),
   organizer: publicKeySchema,
   player_count: z.number().int().min(0).max(0xffffffff),
+  max_participants: z.number().int().min(1).max(100),
   referee: publicKeySchema,
   settlement_deadline: deadlineSchema,
   token: contractIdSchema,
@@ -245,6 +247,7 @@ export class EscrowSdk {
       entryFee: bigint;
       distributionBps: number[];
       settlementDeadline: bigint;
+      maxParticipants?: number;
       salt: Uint8Array;
     },
   ): Promise<BuiltEscrowTransaction> {
@@ -254,6 +257,13 @@ export class EscrowSdk {
     amount(terms.entryFee);
     deadline(terms.settlementDeadline);
     distribution(terms.distributionBps);
+    const maxParticipants = terms.maxParticipants ?? 100;
+    input(
+      Number.isInteger(maxParticipants) &&
+        maxParticipants >= terms.distributionBps.length &&
+        maxParticipants <= 100,
+      "Participant cap must be an integer within 1–100 and accommodate every payout rank",
+    );
     input(source !== terms.referee, "Organizer and referee must differ");
     input(
       terms.salt instanceof Uint8Array && terms.salt.length === 32,
@@ -269,6 +279,7 @@ export class EscrowSdk {
           entry_fee: terms.entryFee,
           distribution_bps: terms.distributionBps,
           settlement_deadline: terms.settlementDeadline,
+          max_participants: maxParticipants,
         },
         {
           wasmHash: this.config.wasmHash!,
@@ -287,6 +298,10 @@ export class EscrowSdk {
   async buildJoin(player: string): Promise<BuiltEscrowTransaction> {
     const client = this.client(player);
     try {
+      const tournament = await this.read(() => client.get_tournament(), tournamentSchema);
+      input(!tournament.finished && !tournament.cancelled, "Tournament is not open for joining");
+      if (tournament.player_count >= tournament.max_participants)
+        throw new EscrowSdkError("TOURNAMENT_FULL", "Full — registration closed");
       return await this.prepare(
         await client.join_tournament({ player }),
         "join",
@@ -443,7 +458,7 @@ export class EscrowSdk {
             deployment.executable.type === "contractExecutableWasm" &&
             Buffer.from(deployment.executable.wasmHash.value).toString("hex") ===
               this.config.wasmHash!.toLowerCase() &&
-            deployment.constructorArgs.length === 6 &&
+            deployment.constructorArgs.length === 7 &&
             scValToNative(deployment.constructorArgs[0]!) === built.source,
           "Unexpected escrow constructor terms or WASM",
         );

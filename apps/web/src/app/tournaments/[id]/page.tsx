@@ -193,6 +193,8 @@ export default async function TournamentDetailPage({
                       txHash: participant.joinTxHash,
                     }))}
                     settlementDeadline={t.settlementDeadline}
+                    maxParticipants={t.maxParticipants}
+                    confirmedParticipantCount={t.confirmedParticipantCount}
                   />
                 </div>
               )}
@@ -236,7 +238,10 @@ export default async function TournamentDetailPage({
 
           <div className="lg:col-span-12">
             <section aria-label="Participants" className="kinetic-glass h-full rounded-2xl p-6">
-              <LiveParticipantList participants={t.participants} />
+              <LiveParticipantList
+                maxParticipants={t.maxParticipants}
+                participants={t.participants}
+              />
             </section>
           </div>
         </div>

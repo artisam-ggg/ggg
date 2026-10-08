@@ -1,6 +1,9 @@
 #![cfg(test)]
 extern crate std;
 
+#[path = "cap_test.rs"]
+mod cap_test;
+
 use soroban_sdk::{
     symbol_short,
     testutils::{
@@ -50,6 +53,7 @@ fn create_escrow<'a>(
             entry_fee,
             distribution_bps,
             settlement_deadline,
+            &MAX_PLAYERS,
         ),
     );
     EscrowClient::new(env, &id)
@@ -428,6 +432,7 @@ fn failed_constructor_rolls_back_deployment() {
                 &0i128,
                 &bps(&env),
                 &valid_deadline(&env),
+                &MAX_PLAYERS,
             ),
         );
     }));
@@ -444,6 +449,7 @@ fn failed_constructor_rolls_back_deployment() {
             &1i128,
             &bps(&env),
             &valid_deadline(&env),
+            &MAX_PLAYERS,
         ),
     );
     assert_eq!(
@@ -570,6 +576,7 @@ fn constructor_records_exact_organizer_auth_tree() {
             1i128,
             bps(&env),
             valid_deadline(&env),
+            MAX_PLAYERS,
         )
             .into_val(&env),
     );

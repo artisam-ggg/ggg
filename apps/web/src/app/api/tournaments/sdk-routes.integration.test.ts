@@ -154,12 +154,49 @@ beforeEach(async () => {
   vi.spyOn(rpc.Server.prototype, "getAccount").mockImplementation(
     async (address) => new Account(address, "1") as never,
   );
-  vi.spyOn(rpc.Server.prototype, "simulateTransaction").mockResolvedValue({
-    _parsed: true,
-    transactionData: new SorobanDataBuilder(),
-    minResourceFee: "100",
-    result: { retval: xdr.ScVal.scvVoid(), auth: [] },
-  } as never);
+  vi.spyOn(rpc.Server.prototype, "simulateTransaction").mockImplementation(async (transaction) => {
+    const spec = new Client({
+      contractId,
+      publicKey: organizer.publicKey(),
+      rpcUrl: "https://rpc.example",
+      networkPassphrase: passphrase,
+    }).spec;
+    const op = transaction.operations[0];
+    const method =
+      op?.type === "invokeHostFunction" && op.func.type === "hostFunctionTypeInvokeContract"
+        ? op.func.invokeContract.functionName.toString()
+        : "";
+    let retval = xdr.ScVal.scvVoid();
+    if (method === "get_tournament" || method === "get_players") {
+      const t = await prisma.tournament.findUniqueOrThrow({
+        where: { id: tournamentId },
+        include: { participants: true },
+      });
+      const value =
+        method === "get_players"
+          ? t.participants.map((p) => p.playerAddr)
+          : {
+              organizer: t.organizerAddr,
+              referee: t.refereeAddr,
+              token: t.tokenAddr!,
+              entry_fee: t.entryFee,
+              distribution_bps: t.distributionBps,
+              settlement_deadline: BigInt(Math.floor(t.settlementDeadline!.getTime() / 1000)),
+              max_participants: 100,
+              player_count: t.participants.length,
+              finished: t.status === "FINISHED",
+              cancelled: t.status === "CANCELLED",
+              winners: [],
+            };
+      retval = spec.nativeToScVal(value, spec.getFunc(method).outputs[0]!);
+    }
+    return {
+      _parsed: true,
+      transactionData: new SorobanDataBuilder(),
+      minResourceFee: "100",
+      result: { retval, auth: [] },
+    } as never;
+  });
 });
 
 afterAll(async () => {
@@ -353,6 +390,7 @@ describe("SDK-backed tournament route integration", () => {
       finished: false,
       organizer: organizer.publicKey(),
       player_count: count,
+      max_participants: 100,
       referee: referee.publicKey(),
       settlement_deadline: BigInt(Math.floor(Date.now() / 1000) + 7200),
       token: contractId,
@@ -371,7 +409,9 @@ describe("SDK-backed tournament route integration", () => {
           retval:
             method === "get_tournament"
               ? spec.nativeToScVal(tournamentInfo, outputType)
-              : xdr.ScVal.scvVoid(),
+              : method === "get_players"
+                ? spec.nativeToScVal(winners, spec.getFunc("get_players").outputs[0]!)
+                : xdr.ScVal.scvVoid(),
           auth: [],
         },
       } as never;

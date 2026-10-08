@@ -24,6 +24,7 @@ import type {
 export type TournamentDisplayStatus =
   | "DRAFT"
   | "ACTIVE"
+  | "FULL"
   | "REFUNDS_OPEN"
   | "REFUNDED"
   | "CANCELLED"
@@ -38,6 +39,8 @@ export function getTournamentDisplayStatus(
     deadlineConfirmedAt: Date | null;
     participantAddresses: string[];
     refundClaimedPlayers: string[];
+    maxParticipants?: number | null;
+    confirmedParticipantCount?: number;
   },
   now = Date.now(),
 ): TournamentDisplayStatus {
@@ -55,7 +58,11 @@ export function getTournamentDisplayStatus(
     !tournament.settlementDeadline ||
     tournament.settlementDeadline.getTime() > now
   ) {
-    return "ACTIVE";
+    return tournament.maxParticipants != null &&
+      (tournament.confirmedParticipantCount ?? new Set(tournament.participantAddresses).size) >=
+        tournament.maxParticipants
+      ? "FULL"
+      : "ACTIVE";
   }
   return allRefunded ? "REFUNDED" : "REFUNDS_OPEN";
 }
@@ -96,6 +103,7 @@ export async function createTournament(
       gameTitle: input.gameTitle,
       asset: input.asset,
       entryFee: input.entryFee,
+      maxParticipants: input.maxParticipants,
       distributionBps: input.distributionBps,
       organizerId: userId,
       organizerAddr: input.organizerAddress,
@@ -113,6 +121,7 @@ export async function createTournament(
     entryFee: input.entryFee,
     distributionBps: input.distributionBps,
     settlementDeadline: BigInt(input.settlementDeadline),
+    maxParticipants: input.maxParticipants,
     salt: deploymentSalt(tournament.id),
   });
   const { unsignedXdr } = await savePrepared(tournament.id, built);
@@ -288,8 +297,18 @@ export async function submitTournamentTx(
       await prisma.tournament.update({ where: { id }, data: { pendingDeployTxHash: null } });
     }
     await forgetPrepared(built.hash);
+    let failureMessage = "Transaction failed on-chain";
+    if (input.intent === "join") {
+      try {
+        const state = await sdk.readTournament(built.source);
+        if (state.player_count >= state.max_participants)
+          failureMessage = "Full — registration closed";
+      } catch {
+        /* Preserve the confirmed failure even when a follow-up read is unavailable. */
+      }
+    }
     // Do NOT mutate tournament to any success state.
-    throw new StellarError("TX_FAILED", "Transaction failed on-chain", {
+    throw new StellarError("TX_FAILED", failureMessage, {
       txHash: result.hash,
       retryable: false,
     });
@@ -422,6 +441,7 @@ export async function listTournaments(userId: string, q: ListQueryInput) {
         deadlineConfirmedAt: t.deadlineConfirmedAt,
         participantAddresses,
         refundClaimedPlayers,
+        maxParticipants: t.maxParticipants,
       }),
       asset: t.asset,
       entryFee: t.entryFee.toString(),
@@ -430,6 +450,7 @@ export async function listTournaments(userId: string, q: ListQueryInput) {
       totalPaidOut: totalPaidOut.toString(),
       totalRefunded: totalRefunded.toString(),
       participantCount: t._count.participants,
+      maxParticipants: t.maxParticipants,
       refundClaimedCount: refundClaimedPlayers.filter((player) => participants.has(player)).length,
       coverImageUrl: t.coverImageKey ? `/api/tournaments/${encodeURIComponent(t.id)}/cover` : null,
     };
@@ -652,11 +673,15 @@ export async function getTournamentDetail(id: string) {
   const now = Date.now();
   let contractVersion: "CURRENT" | "UNSUPPORTED" | "UNAVAILABLE" | "PENDING" = "PENDING";
   let onChainDeadline: number | null = null;
+  let confirmedCap: number | null = null;
+  let confirmedParticipantCount = t.participants.length;
   if (t.contractId) {
     try {
       contractVersion = await escrowVersion(t.contractId);
       if (contractVersion === "CURRENT") {
         const state = await escrowSdk(t.contractId).readTournament(t.organizerAddr);
+        confirmedCap = state.max_participants ?? null;
+        confirmedParticipantCount = state.player_count ?? t.participants.length;
         const deadline = state.settlement_deadline;
         if (deadline <= 0n || deadline > 8_640_000_000_000n) {
           throw new Error("Escrow deadline is outside the supported Date range");
@@ -681,12 +706,16 @@ export async function getTournamentDetail(id: string) {
         deadlineConfirmedAt: t.deadlineConfirmedAt,
         participantAddresses: t.participants.map((participant) => participant.playerAddr),
         refundClaimedPlayers,
+        maxParticipants: contractVersion === "CURRENT" ? confirmedCap : null,
+        confirmedParticipantCount,
       },
       now,
     ),
     asset: t.asset,
     entryFee: t.entryFee.toString(),
     distributionBps: t.distributionBps,
+    maxParticipants: contractVersion === "CURRENT" ? confirmedCap : null,
+    confirmedParticipantCount,
     contractId: t.contractId,
     settlementDeadline: onChainDeadline,
     contractVersion,

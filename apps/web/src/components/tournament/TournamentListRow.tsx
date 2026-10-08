@@ -15,6 +15,7 @@ export type ListItem = {
   totalPaidOut: string;
   totalRefunded: string;
   participantCount: number;
+  maxParticipants?: number | null;
   refundClaimedCount: number;
   coverImageUrl?: string | null;
 };
@@ -96,8 +97,15 @@ export function TournamentListRow({ t, featured = false }: { t: ListItem; featur
                 className="data-mono mt-1 text-on-surface"
                 aria-label={`${t.participantCount} participants`}
               >
-                {t.participantCount}
+                {t.maxParticipants != null
+                  ? `${t.participantCount}/${t.maxParticipants}`
+                  : t.participantCount}
               </dd>
+              {t.maxParticipants != null && (
+                <dd className="mt-1 text-xs text-on-surface-variant">
+                  {Math.max(0, t.maxParticipants - t.participantCount)} places remaining
+                </dd>
+              )}
             </dl>
           </div>
 

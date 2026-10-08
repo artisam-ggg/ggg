@@ -14,6 +14,7 @@ it("forwards all constructor terms to the SDK deployment", async () => {
     entry_fee: 10n,
     distribution_bps: [6000, 3000, 1000],
     settlement_deadline: 1_800_000_000n,
+    max_participants: 100,
   };
   const options = {
     wasmHash: "01".repeat(32),
@@ -49,6 +50,7 @@ it("exports the finalized read, vector settlement, and refund ABI", () => {
     player_count: 4,
     referee: "G2",
     settlement_deadline: 1_800_000_000n,
+    max_participants: 100,
     token: "C1",
     winners: winners.winners,
   };

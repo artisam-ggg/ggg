@@ -56,6 +56,7 @@ export const createTournamentSchema = z
     name: z.string().min(1).max(120),
     gameTitle: z.string().min(1).max(120),
     entryFee: i128AmountFromString,
+    maxParticipants: z.number().int().min(1).max(100).default(100),
     asset: assetSchema,
     refereeAddress: stellarPublicKey,
     organizerAddress: stellarPublicKey,
@@ -71,6 +72,13 @@ export const createTournamentSchema = z
     path: ["refereeAddress"],
   })
   .superRefine((v, ctx) => {
+    if (v.maxParticipants < v.distributionBps.length) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Participant cap must accommodate every payout rank",
+        path: ["maxParticipants"],
+      });
+    }
     const now = Math.floor(Date.now() / 1000);
     if (v.settlementDeadline <= now) {
       ctx.addIssue({

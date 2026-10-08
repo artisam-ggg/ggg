@@ -47,6 +47,8 @@ model Tournament {
   gameTitle          String
   asset              Asset            @default(XLM)
   entryFee           BigInt
+  // Null for legacy rows: their contract has no configurable cap.
+  maxParticipants    Int?
   distributionBps    Int[]
   organizer          User             @relation("organizer", fields: [organizerId], references: [id])
   organizerId        String
