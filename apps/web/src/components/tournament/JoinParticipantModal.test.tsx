@@ -93,4 +93,55 @@ describe("JoinParticipantModal", () => {
     fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
     expect(handleClose).toHaveBeenCalledOnce();
   });
+
+  it("triggers onClose when Escape key is pressed", () => {
+    const handleClose = vi.fn();
+    render(
+      <JoinParticipantModal
+        open={true}
+        playerAddress="GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"
+        onClose={handleClose}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(handleClose).toHaveBeenCalledOnce();
+  });
+
+  it("triggers onClose when clicking the modal backdrop", () => {
+    const handleClose = vi.fn();
+    render(
+      <JoinParticipantModal
+        open={true}
+        playerAddress="GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"
+        onClose={handleClose}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    const dialogBackdrop = screen.getByRole("dialog");
+    fireEvent.click(dialogBackdrop);
+    expect(handleClose).toHaveBeenCalledOnce();
+  });
+
+  it("updates character counters when typing name and contact", () => {
+    render(
+      <JoinParticipantModal
+        open={true}
+        playerAddress="GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("0/50")).toBeInTheDocument();
+    expect(screen.getByText("0/30")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/participant name/i), { target: { value: "Apex" } });
+    expect(screen.getByText("4/50")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/contact number/i), { target: { value: "+12345" } });
+    expect(screen.getByText("6/30")).toBeInTheDocument();
+  });
 });

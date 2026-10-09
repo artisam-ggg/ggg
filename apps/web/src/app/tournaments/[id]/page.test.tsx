@@ -140,7 +140,7 @@ describe("/tournaments/[id] — public detail page", () => {
     expect(screen.queryByText(url)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Copy tournament link" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(url));
-    expect(screen.getByRole("status")).toHaveTextContent("Link copied");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Link copied"));
   });
 
   it("omits the copy action before a tournament has been deployed", async () => {
