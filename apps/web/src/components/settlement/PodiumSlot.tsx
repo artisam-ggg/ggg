@@ -45,12 +45,10 @@ export function PodiumSlot({ rank, addr, name, onAssign, onClear }: PodiumSlotPr
       <span className="label-caps italic text-acid-yellow">{label}</span>
       {addr ? (
         <div className="flex flex-col items-center gap-0.5">
-          {name && (
-            <span className="text-xs font-semibold text-on-surface">
-              {name}
-            </span>
-          )}
-          <span className={`data-mono ${name ? "text-xs text-on-surface-variant" : "text-sm text-on-surface"}`}>
+          {name && <span className="text-xs font-semibold text-on-surface">{name}</span>}
+          <span
+            className={`data-mono ${name ? "text-xs text-on-surface-variant" : "text-sm text-on-surface"}`}
+          >
             {addr.slice(0, 6)}…{addr.slice(-6)}
           </span>
           <button

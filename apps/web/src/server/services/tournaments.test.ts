@@ -168,4 +168,3 @@ describe("getOrganizerParticipants", () => {
     expect(result).toBeNull();
   });
 });
-

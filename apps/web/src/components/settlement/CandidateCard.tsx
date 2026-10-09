@@ -12,7 +12,13 @@ interface CandidateCardProps {
 
 const rankLabel = (rank: number) => ["1st", "2nd", "3rd"][rank - 1] ?? `rank ${rank}`;
 
-export function CandidateCard({ addr, name, used, ranks = [1, 2, 3], onAssign }: CandidateCardProps) {
+export function CandidateCard({
+  addr,
+  name,
+  used,
+  ranks = [1, 2, 3],
+  onAssign,
+}: CandidateCardProps) {
   const shortAddress = `${addr.slice(0, 6)}…${addr.slice(-6)}`;
   return (
     <div
@@ -29,7 +35,9 @@ export function CandidateCard({ addr, name, used, ranks = [1, 2, 3], onAssign }:
         <UserCircle className="h-5 w-5 shrink-0 text-on-surface-variant" aria-hidden="true" />
         <div className="flex flex-col">
           {name && <span className="text-xs font-semibold text-on-surface">{name}</span>}
-          <span className={`data-mono ${name ? "text-xs text-on-surface-variant" : "text-sm text-on-surface"}`}>
+          <span
+            className={`data-mono ${name ? "text-xs text-on-surface-variant" : "text-sm text-on-surface"}`}
+          >
             {shortAddress}
           </span>
         </div>

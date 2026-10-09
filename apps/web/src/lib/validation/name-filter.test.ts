@@ -123,4 +123,3 @@ describe("validateContactNumber", () => {
     expect(validateContactNumber("<script>123").valid).toBe(false);
   });
 });
-

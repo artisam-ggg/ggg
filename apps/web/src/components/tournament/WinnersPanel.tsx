@@ -58,11 +58,7 @@ export function WinnersPanel({ winners, asset }: { winners: Winner[]; asset: "XL
               </span>
 
               <div className="flex flex-col">
-                {w.name && (
-                  <span className="font-semibold text-sm text-on-surface">
-                    {w.name}
-                  </span>
-                )}
+                {w.name && <span className="font-semibold text-sm text-on-surface">{w.name}</span>}
                 <span
                   className={`data-mono whitespace-nowrap ${
                     w.name ? "text-xs text-on-surface-variant" : "text-sm text-on-surface"
