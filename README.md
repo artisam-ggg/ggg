@@ -31,7 +31,7 @@ For the Stellar ecosystem, GGG is a concrete use case for Soroban: it turns paid
 - **Version:** `0.0.0` (workspace manifests) · contract crate `ggg-escrow` `0.1.0`
 - **Status:** Live on Stellar Testnet at https://ggg.quest
 - **Default network:** Stellar Testnet (`STELLAR_NETWORK=testnet`)
-- **Current uploaded escrow WASM hash (#313):** `b704f577f1715d965f9ba24f2cebf49df52735d42c9a4cd2a93781d612a46dd9` (recorded in `apps/web/.env.example`). It includes the atomic constructor, 1–10 winner vectors, bounded TTL lifecycle, and the named deadline refund method. The app accepts this hash for new SDK-backed escrows; older instances are displayed read-only. See `docs/verification/issue-224-reference-consumer.md` before changing a deployed environment.
+- **Current uploaded escrow WASM hash (#389):** `769455b00dc273b8a9fcdcd7fedaf136738448e08eca90bd32d3371580259ae9` (recorded in `apps/web/.env.example`). It includes the atomic constructor, 1–10 winner vectors, bounded TTL lifecycle, configurable participant capacity, free entry, and organizer-sponsored prizes. The app accepts this hash for new SDK-backed escrows; older instances are displayed read-only. See `docs/verification/issue-224-reference-consumer.md` before changing a deployed environment.
 - **License:** Released under the MIT License. Copyright © 2026 Artisam Labs.
 
 ---
