@@ -11,7 +11,7 @@ const LEET_MAP: Record<string, string> = {
   "!": "i",
   "|": "i",
   "0": "o",
-  "$": "s",
+  $: "s",
   "5": "s",
   "7": "t",
   "+": "t",
@@ -82,13 +82,7 @@ const BOUNDED_PATTERNS = [
 /**
  * Safe words that might contain substrings of vulgarities (e.g., assassin, classic).
  */
-const SAFE_EXCEPTIONS = [
-  /assassin/gi,
-  /classic/gi,
-  /passionate/gi,
-  /scunthorpe/gi,
-  /knight/gi,
-];
+const SAFE_EXCEPTIONS = [/assassin/gi, /classic/gi, /passionate/gi, /scunthorpe/gi, /knight/gi];
 
 /**
  * Checks whether the given string contains offensive language, racial slurs, or profanity.
@@ -97,7 +91,7 @@ export function containsProfanityOrHateSpeech(raw: string): boolean {
   if (!raw || typeof raw !== "string") return false;
 
   let normalized = normalizeLeetspeak(raw);
-  
+
   // Strip out known safe exception words before checking for embedded substrings
   for (const safe of SAFE_EXCEPTIONS) {
     normalized = normalized.replace(safe, "");
@@ -120,14 +114,7 @@ export function containsProfanityOrHateSpeech(raw: string): boolean {
   }
 
   // 3. Check stripped against bounded words (e.g., "a_s_s_h_o_l_e" or "s-h-i-t")
-  const strippedBounded = [
-    /asshole/,
-    /bitch/,
-    /shit/,
-    /dickhead/,
-    /bastard/,
-    /cocksuck/,
-  ];
+  const strippedBounded = [/asshole/, /bitch/, /shit/, /dickhead/, /bastard/, /cocksuck/];
   for (const regex of strippedBounded) {
     if (regex.test(stripped)) {
       return true;
@@ -172,7 +159,8 @@ export function validateParticipantName(name: string): NameValidationResult {
   if (containsProfanityOrHateSpeech(trimmed)) {
     return {
       valid: false,
-      error: "Name contains prohibited or offensive language. Please choose a respectful display name.",
+      error:
+        "Name contains prohibited or offensive language. Please choose a respectful display name.",
     };
   }
 
@@ -211,4 +199,3 @@ export function validateContactNumber(contact: string): ContactValidationResult 
 
   return { valid: true };
 }
-

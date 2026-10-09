@@ -2,10 +2,7 @@
 
 import { useState, useId, useEffect } from "react";
 import { Lock, User, Phone, X, ShieldCheck } from "lucide-react";
-import {
-  validateParticipantName,
-  validateContactNumber,
-} from "@/lib/validation/name-filter";
+import { validateParticipantName, validateContactNumber } from "@/lib/validation/name-filter";
 
 interface JoinParticipantModalProps {
   open: boolean;
@@ -86,12 +83,18 @@ export function JoinParticipantModal({
                 Player Registration
               </span>
             </div>
-            <h2 id={titleId} className="text-lg sm:text-xl font-bold tracking-tight text-on-surface mt-0.5">
+            <h2
+              id={titleId}
+              className="text-lg sm:text-xl font-bold tracking-tight text-on-surface mt-0.5"
+            >
               Join Tournament
             </h2>
             <div className="mt-1.5 flex items-center gap-1.5">
               <span className="data-mono text-[11px] text-on-surface-variant flex items-center gap-1.5 rounded-md bg-surface-container-lowest px-2 py-0.5 border border-outline-variant/50">
-                <span className="h-1.5 w-1.5 rounded-full bg-acid-yellow animate-pulse" aria-hidden="true" />
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-acid-yellow animate-pulse"
+                  aria-hidden="true"
+                />
                 <span className="text-[10px] uppercase font-bold text-outline">Wallet:</span>
                 <span className="text-acid-yellow font-medium">{truncatedAddress}</span>
               </span>
@@ -113,8 +116,8 @@ export function JoinParticipantModal({
         <div className="mt-3 flex items-start gap-2 rounded-lg border border-outline-variant/50 bg-surface-container-low px-2.5 py-2 text-xs text-on-surface-variant">
           <Lock className="h-3.5 w-3.5 shrink-0 text-acid-yellow mt-0.5" aria-hidden="true" />
           <p className="text-[11px] leading-tight">
-            <strong className="font-semibold text-on-surface">Confidentiality Notice:</strong> Contact
-            number is private and visible only to the tournament organizer.
+            <strong className="font-semibold text-on-surface">Confidentiality Notice:</strong>{" "}
+            Contact number is private and visible only to the tournament organizer.
           </p>
         </div>
 
