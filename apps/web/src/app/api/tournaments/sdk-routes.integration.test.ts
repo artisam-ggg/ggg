@@ -216,9 +216,16 @@ afterAll(async () => {
 
 describe("SDK-backed tournament route integration", () => {
   it("builds a join through the real SDK and stores its prepared transaction", async () => {
-    const response = await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), {
-      params: Promise.resolve({ id: tournamentId }),
-    });
+    const response = await buildJoinRoute(
+      request("join", {
+        playerAddress: player.publicKey(),
+        name: "Pro Player",
+        contactNumber: "+1234567890",
+      }),
+      {
+        params: Promise.resolve({ id: tournamentId }),
+      },
+    );
     expect(response.status).toBe(200);
     const json = await response.json();
     const tx = TransactionBuilder.fromXDR(
@@ -229,9 +236,16 @@ describe("SDK-backed tournament route integration", () => {
   });
 
   it("submits a signed join and persists a participant only after RPC confirmation", async () => {
-    const built = await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), {
-      params: Promise.resolve({ id: tournamentId }),
-    });
+    const built = await buildJoinRoute(
+      request("join", {
+        playerAddress: player.publicKey(),
+        name: "Pro Player",
+        contactNumber: "+1234567890",
+      }),
+      {
+        params: Promise.resolve({ id: tournamentId }),
+      },
+    );
     expect(built.status).toBe(200);
     const { unsignedXdr } = (await built.json()).data;
     const { xdr, hash } = signedXdr(unsignedXdr, player);
@@ -242,13 +256,20 @@ describe("SDK-backed tournament route integration", () => {
       await prisma.participant.findUnique({
         where: { tournamentId_playerAddr: { tournamentId, playerAddr: player.publicKey() } },
       }),
-    ).toMatchObject({ joinTxHash: hash });
+    ).toMatchObject({ joinTxHash: hash, name: "Pro Player", contactNumber: "+1234567890" });
   });
 
   it("does not register a join when RPC confirmation fails", async () => {
-    const built = await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), {
-      params: Promise.resolve({ id: tournamentId }),
-    });
+    const built = await buildJoinRoute(
+      request("join", {
+        playerAddress: player.publicKey(),
+        name: "Pro Player",
+        contactNumber: "+1234567890",
+      }),
+      {
+        params: Promise.resolve({ id: tournamentId }),
+      },
+    );
     const { xdr, hash } = signedXdr((await built.json()).data.unsignedXdr, player);
     vi.spyOn(rpc.Server.prototype, "sendTransaction").mockResolvedValue({
       status: "PENDING",
@@ -262,9 +283,16 @@ describe("SDK-backed tournament route integration", () => {
   });
 
   it("rejects a signed transaction for a different contract before broadcast", async () => {
-    const built = await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), {
-      params: Promise.resolve({ id: tournamentId }),
-    });
+    const built = await buildJoinRoute(
+      request("join", {
+        playerAddress: player.publicKey(),
+        name: "Pro Player",
+        contactNumber: "+1234567890",
+      }),
+      {
+        params: Promise.resolve({ id: tournamentId }),
+      },
+    );
     const { xdr } = signedXdr((await built.json()).data.unsignedXdr, player);
     await prisma.tournament.update({
       where: { id: tournamentId },
@@ -296,9 +324,16 @@ describe("SDK-backed tournament route integration", () => {
         },
       ],
     } as never);
-    const result = await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), {
-      params: Promise.resolve({ id: tournamentId }),
-    });
+    const result = await buildJoinRoute(
+      request("join", {
+        playerAddress: player.publicKey(),
+        name: "Pro Player",
+        contactNumber: "+1234567890",
+      }),
+      {
+        params: Promise.resolve({ id: tournamentId }),
+      },
+    );
     expect(result.status).toBe(409);
     expect(await prisma.preparedEscrowTransaction.count({ where: { tournamentId } })).toBe(0);
   });
@@ -433,7 +468,16 @@ describe("SDK-backed tournament route integration", () => {
     confirm(hash);
     expect((await submit("claim_refund", xdr)).status).toBe(200);
     expect(
-      (await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), ctx)).status,
+      (
+        await buildJoinRoute(
+          request("join", {
+            playerAddress: player.publicKey(),
+            name: "Pro Player",
+            contactNumber: "+1234567890",
+          }),
+          ctx,
+        )
+      ).status,
     ).toBe(409);
   });
 
@@ -576,9 +620,16 @@ describe("SDK-backed tournament route integration", () => {
   });
   it("registers a free entrant using the real generated ABI", async () => {
     await prisma.tournament.update({ where: { id: tournamentId }, data: { entryFee: 0n } });
-    const built = await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), {
-      params: Promise.resolve({ id: tournamentId }),
-    });
+    const built = await buildJoinRoute(
+      request("join", {
+        playerAddress: player.publicKey(),
+        name: "Free Player",
+        contactNumber: "+1234567890",
+      }),
+      {
+        params: Promise.resolve({ id: tournamentId }),
+      },
+    );
     expect(built.status).toBe(200);
     const signed = signedXdr((await built.json()).data.unsignedXdr, player);
     confirm(signed.hash);

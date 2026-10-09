@@ -7,6 +7,7 @@ import { QrTile } from "./QrTile";
 import { WalletButton } from "./WalletButton";
 import { ContractAddress } from "./ContractAddress";
 import { SubmitStateModal } from "@/components/ui/SubmitStateModal";
+import { JoinParticipantModal } from "./JoinParticipantModal";
 import { Guidelines } from "@/components/ui/Guidelines";
 import { WalletActionNotice } from "./WalletActionNotice";
 import { SettlementDeadline } from "./SettlementDeadline";
@@ -72,6 +73,7 @@ type JoinTransaction = {
 export function JoinCard(props: JoinCardProps) {
   const router = useRouter();
   const [player, setPlayer] = useState<string | null>(null);
+  const [showJoinModal, setShowJoinModal] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [refreshAttempts, setRefreshAttempts] = useState(0);
@@ -117,6 +119,7 @@ export function JoinCard(props: JoinCardProps) {
   function handleConnected(nextPlayer: string | null) {
     statusRequest.current?.abort();
     if (nextPlayer !== player) {
+      setShowJoinModal(false);
       setPhase("idle");
       setErrorMsg(null);
       setRefreshAttempts(0);
@@ -153,7 +156,13 @@ export function JoinCard(props: JoinCardProps) {
       });
   }
 
-  async function onJoin() {
+  async function handleJoinSubmit({
+    name,
+    contactNumber,
+  }: {
+    name: string;
+    contactNumber: string;
+  }) {
     if (
       !player ||
       joinStatus !== "ready" ||
@@ -163,6 +172,7 @@ export function JoinCard(props: JoinCardProps) {
       full
     )
       return;
+    setShowJoinModal(false);
     setErrorMsg(null);
     setRefreshAttempts(0);
     setTransaction(null);
@@ -170,11 +180,11 @@ export function JoinCard(props: JoinCardProps) {
     let network: "testnet" | "public" | null = null;
 
     try {
-      // 1. Build unsigned XDR from the server.
+      // 1. Build unsigned XDR from the server with participant name and contact number.
       const buildRes = await fetch(`/api/tournaments/${props.tournamentId}/join`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ playerAddress: player }),
+        body: JSON.stringify({ playerAddress: player, name, contactNumber }),
       });
       const built = joinResponseSchema.safeParse(await buildRes.json());
       if (!built.success) throw new Error("Failed to build join transaction");
@@ -290,7 +300,7 @@ export function JoinCard(props: JoinCardProps) {
           {!registered && (
             <button
               type="button"
-              onClick={onJoin}
+              onClick={() => setShowJoinModal(true)}
               disabled={
                 !player || joinStatus !== "ready" || submitting || awaitingConfirmation || full
               }
@@ -405,6 +415,15 @@ export function JoinCard(props: JoinCardProps) {
         {...(phase === "success" ? { message: "Registration confirmed" } : {})}
         onClose={onModalClose}
       />
+      {player && (
+        <JoinParticipantModal
+          open={showJoinModal}
+          playerAddress={player}
+          onClose={() => setShowJoinModal(false)}
+          onSubmit={handleJoinSubmit}
+          isSubmitting={submitting}
+        />
+      )}
     </div>
   );
 }

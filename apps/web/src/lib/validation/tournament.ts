@@ -144,9 +144,39 @@ export const submitSchema = z.object({
 });
 export type SubmitInput = z.infer<typeof submitSchema>;
 
+import { validateParticipantName, validateContactNumber } from "./name-filter";
+
 // --- joinSchema ---
 
-export const joinSchema = z.object({ playerAddress: stellarPublicKey });
+export const participantNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Name must be at least 2 characters")
+  .max(50, "Name must be at most 50 characters")
+  .superRefine((val, ctx) => {
+    const res = validateParticipantName(val);
+    if (!res.valid) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: res.error ?? "Invalid name" });
+    }
+  });
+
+export const participantContactSchema = z
+  .string()
+  .trim()
+  .min(5, "Contact number must be at least 5 characters")
+  .max(30, "Contact number must be at most 30 characters")
+  .superRefine((val, ctx) => {
+    const res = validateContactNumber(val);
+    if (!res.valid) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: res.error ?? "Invalid contact number" });
+    }
+  });
+
+export const joinSchema = z.object({
+  playerAddress: stellarPublicKey,
+  name: participantNameSchema,
+  contactNumber: participantContactSchema,
+});
 export type JoinInput = z.infer<typeof joinSchema>;
 
 export const participationQuerySchema = z.object({ playerAddress: stellarPublicKey });

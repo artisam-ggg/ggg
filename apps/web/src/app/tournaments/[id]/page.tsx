@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { env } from "@/lib/env";
 import { getCurrentUser } from "@/lib/auth-guards";
-import { getTournamentDetail } from "@/server/services/tournaments";
+import { getTournamentDetail, getOrganizerParticipants } from "@/server/services/tournaments";
 import { StatusChip } from "@/components/tournament/StatusChip";
 import { TournamentCover } from "@/components/tournament/TournamentCover";
 import { SettlementDeadline } from "@/components/tournament/SettlementDeadline";
@@ -10,6 +10,7 @@ import { CopyTournamentLink } from "@/components/tournament/CopyTournamentLink";
 import { PrizePoolCounter } from "@/components/tournament/PrizePoolCounter";
 import { JoinCard } from "@/components/tournament/JoinCard";
 import { LiveParticipantList } from "@/components/tournament/LiveParticipantList";
+import { OrganizerParticipantRoster } from "@/components/tournament/OrganizerParticipantRoster";
 import { LiveFeed } from "@/components/tournament/LiveFeed";
 import { TournamentEventsProvider } from "@/components/tournament/TournamentEventsProvider";
 import { RefereePanel } from "@/components/tournament/RefereePanel";
@@ -42,6 +43,8 @@ export default async function TournamentDetailPage({
   const joinUrl = new URL(`/tournaments/${t.id}`, env.APP_URL).toString();
 
   const isOrganiser = currentUser?.id === t.organizerId;
+  const organizerParticipants =
+    isOrganiser && currentUser ? await getOrganizerParticipants(t.id, currentUser.id) : null;
   const canCancel =
     isOrganiser && t.status === "ACTIVE" && !t.lifecycleClosed && !t.refundsClaimable;
   const claimedPlayers = new Set(t.refundClaimedPlayers);
@@ -262,6 +265,12 @@ export default async function TournamentDetailPage({
           {t.status === "FINISHED" && t.winners.length === 0 && (
             <div className="lg:col-span-8">
               <SettlementSyncStatus contractUrl={t.contractUrl} />
+            </div>
+          )}
+
+          {isOrganiser && organizerParticipants && (
+            <div className="lg:col-span-12">
+              <OrganizerParticipantRoster participants={organizerParticipants} />
             </div>
           )}
 

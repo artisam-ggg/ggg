@@ -264,6 +264,8 @@ export async function submitTournamentTx(
   let joinPlayer: string | null = null;
   let joinTxHash: string | null = null;
   let joinSubmittedAt: Date | null = null;
+  let joinName: string | null = null;
+  let joinContactNumber: string | null = null;
   if (input.intent === "join") {
     if (tournament.status !== "ACTIVE" || !tournament.contractId) {
       throw Object.assign(new Error("Tournament is not open for joining"), { status: 409 });
@@ -281,6 +283,8 @@ export async function submitTournamentTx(
       update: {},
     });
     joinSubmittedAt = submission.submittedAt;
+    joinName = (submission as { name?: string | null }).name ?? null;
+    joinContactNumber = (submission as { contactNumber?: string | null }).contactNumber ?? null;
   }
 
   let result: ConfirmedEscrowTransaction;
@@ -404,10 +408,17 @@ export async function submitTournamentTx(
         create: {
           tournamentId: id,
           playerAddr: joinPlayer,
+          name: joinName,
+          contactNumber: joinContactNumber,
           joinTxHash: result.hash,
           joinedAt: joinSubmittedAt,
         },
-        update: { joinTxHash: result.hash, joinedAt: joinSubmittedAt },
+        update: {
+          joinTxHash: result.hash,
+          joinedAt: joinSubmittedAt,
+          ...(joinName ? { name: joinName } : {}),
+          ...(joinContactNumber ? { contactNumber: joinContactNumber } : {}),
+        },
       });
       await prisma.joinSubmission.deleteMany({ where: { txHash: joinTxHash } });
     } catch (error) {
@@ -591,6 +602,8 @@ export async function listPendingJoinSubmissions(playerAddress: string) {
 export async function buildJoin(
   id: string,
   playerAddress: string,
+  name?: string | null,
+  contactNumber?: string | null,
 ): Promise<{ unsignedXdr: string; network: string }> {
   const t = await prisma.tournament.findUnique({ where: { id } });
   if (!t) {
@@ -608,7 +621,28 @@ export async function buildJoin(
     });
   }
   const sdk = await requireCurrentEscrow(t.contractId);
-  return savePrepared(id, await sdk.buildJoin(playerAddress));
+  const prepared = await sdk.buildJoin(playerAddress);
+  const saved = await savePrepared(id, prepared);
+
+  if (name || contactNumber) {
+    await prisma.joinSubmission.upsert({
+      where: { txHash: prepared.hash },
+      create: {
+        txHash: prepared.hash,
+        tournamentId: id,
+        playerAddr: playerAddress,
+        name: name?.trim() ?? null,
+        contactNumber: contactNumber?.trim() ?? null,
+        submittedAt: new Date(),
+      },
+      update: {
+        ...(name ? { name: name.trim() } : {}),
+        ...(contactNumber ? { contactNumber: contactNumber.trim() } : {}),
+      },
+    });
+  }
+
+  return saved;
 }
 
 export async function buildRefundClaim(
@@ -844,6 +878,7 @@ export async function getTournamentDetail(id: string) {
     refundsSupported,
     participants: t.participants.map((p) => ({
       playerAddr: p.playerAddr,
+      name: p.name,
       joinedAt: p.joinedAt.toISOString(),
       joinTxHash: p.joinTxHash,
     })),
@@ -864,3 +899,29 @@ export async function getTournamentDetail(id: string) {
           t.settlementDeadline.getTime() <= now)),
   };
 }
+
+export async function getOrganizerParticipants(id: string, userId: string) {
+  const t = await prisma.tournament.findUnique({
+    where: { id },
+    select: { organizerId: true },
+  });
+  if (!t) return null;
+  if (t.organizerId !== userId) {
+    throw Object.assign(
+      new Error("Only the tournament organizer can view participant contact numbers"),
+      { status: 403 },
+    );
+  }
+  const participants = await prisma.participant.findMany({
+    where: { tournamentId: id },
+    orderBy: { joinedAt: "asc" },
+  });
+  return participants.map((p) => ({
+    playerAddr: p.playerAddr,
+    name: p.name,
+    contactNumber: p.contactNumber,
+    joinedAt: p.joinedAt.toISOString(),
+    joinTxHash: p.joinTxHash,
+  }));
+}
+

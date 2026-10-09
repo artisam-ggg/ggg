@@ -56,6 +56,7 @@ describe("GET /api/tournaments/[id]", () => {
     expect(json.data.winners[0].explorerUrl).toContain("PT1");
     expect(json.data.participants).toHaveLength(1);
     expect(json.data.participants[0].playerAddr).toBe("G_P1");
+    expect(json.data.participants[0].contactNumber).toBeUndefined();
   });
 
   it("serializes all BigInt fields as strings", async () => {

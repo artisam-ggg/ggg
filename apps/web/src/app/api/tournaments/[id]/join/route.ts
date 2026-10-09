@@ -42,7 +42,12 @@ export async function POST(
 
   // 4. Delegate to service — builds the unsigned XDR.
   try {
-    const data = await buildJoin(id, parsed.data.playerAddress);
+    const data = await buildJoin(
+      id,
+      parsed.data.playerAddress,
+      parsed.data.name,
+      parsed.data.contactNumber,
+    );
     return ok(data);
   } catch (e) {
     if (e instanceof StellarError || e instanceof EscrowSdkError) {

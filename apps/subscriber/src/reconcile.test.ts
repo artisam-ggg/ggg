@@ -14,12 +14,16 @@ const participants: {
   playerAddr: string;
   joinTxHash: string;
   joinedAt?: Date;
+  name?: string | null;
+  contactNumber?: string | null;
 }[] = [];
 const joinSubmissions: {
   txHash: string;
   tournamentId: string;
   playerAddr: string;
   submittedAt: Date;
+  name?: string | null;
+  contactNumber?: string | null;
 }[] = [];
 const payouts: { rank: number; playerAddr: string; amount: bigint; txHash: string }[] = [];
 const tournaments: Record<string, Record<string, unknown>> = {
@@ -144,6 +148,8 @@ describe("applyEvent", () => {
       txHash: "tx-reg-pending",
       tournamentId: "t1",
       playerAddr: "GPLAYER1",
+      name: "PlayerOne",
+      contactNumber: "+1234567890",
       submittedAt: new Date("2026-09-17T14:00:00.000Z"),
     });
 
@@ -156,6 +162,8 @@ describe("applyEvent", () => {
     });
 
     expect(participants[0]?.joinedAt).toEqual(new Date("2026-09-17T14:00:00.000Z"));
+    expect(participants[0]?.name).toBe("PlayerOne");
+    expect(participants[0]?.contactNumber).toBe("+1234567890");
     expect(joinSubmissions).toHaveLength(0);
   });
 

@@ -90,10 +90,17 @@ export async function applyEvent(
         create: {
           tournamentId: tournament.id,
           playerAddr: player,
+          name: submission?.name ?? null,
+          contactNumber: submission?.contactNumber ?? null,
           joinTxHash: evt.txHash,
           ...(submittedAt && { joinedAt: submittedAt }),
         },
-        update: { joinTxHash: evt.txHash, ...(submittedAt && { joinedAt: submittedAt }) },
+        update: {
+          joinTxHash: evt.txHash,
+          ...(submission?.name ? { name: submission.name } : {}),
+          ...(submission?.contactNumber ? { contactNumber: submission.contactNumber } : {}),
+          ...(submittedAt && { joinedAt: submittedAt }),
+        },
       });
       if (submittedAt) {
         await tx.joinSubmission.deleteMany({

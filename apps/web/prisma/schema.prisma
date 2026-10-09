@@ -94,23 +94,27 @@ model PreparedEscrowTransaction {
 }
 
 model Participant {
-  id           String     @id @default(cuid())
-  tournament   Tournament @relation(fields: [tournamentId], references: [id])
-  tournamentId String
-  playerAddr   String
-  joinTxHash   String?
-  joinedAt     DateTime   @default(now())
+  id            String     @id @default(cuid())
+  tournament    Tournament @relation(fields: [tournamentId], references: [id])
+  tournamentId  String
+  playerAddr    String
+  name          String?
+  contactNumber String?
+  joinTxHash    String?
+  joinedAt      DateTime   @default(now())
 
   @@unique([tournamentId, playerAddr])
 }
 
 model JoinSubmission {
-  txHash       String     @id
-  tournament   Tournament @relation(fields: [tournamentId], references: [id])
-  tournamentId String
-  playerAddr   String
-  submittedAt  DateTime
-  createdAt    DateTime   @default(now())
+  txHash        String     @id
+  tournament    Tournament @relation(fields: [tournamentId], references: [id])
+  tournamentId  String
+  playerAddr    String
+  name          String?
+  contactNumber String?
+  submittedAt   DateTime
+  createdAt     DateTime   @default(now())
 
   @@index([tournamentId, playerAddr])
 }

@@ -250,7 +250,16 @@ describe("SDK-backed tournament routes", () => {
 
   it("builds a join and records a participant only after confirmation", async () => {
     expect(
-      (await join(request(`/${tournamentId}/join`, { playerAddress: players[0] }), ctx)).status,
+      (
+        await join(
+          request(`/${tournamentId}/join`, {
+            playerAddress: players[0],
+            name: "Player 1",
+            contactNumber: "+1234567890",
+          }),
+          ctx,
+        )
+      ).status,
     ).toBe(200);
     mocks.submitResult = { hash: "hash", status: "FAILED" };
     expect(
@@ -656,7 +665,16 @@ describe("SDK-backed tournament routes", () => {
       Object.assign(new Error("Unsupported legacy ABI"), { status: 409 }),
     );
     expect(
-      (await join(request(`/${tournamentId}/join`, { playerAddress: players[0] }), ctx)).status,
+      (
+        await join(
+          request(`/${tournamentId}/join`, {
+            playerAddress: players[0],
+            name: "Player 1",
+            contactNumber: "+1234567890",
+          }),
+          ctx,
+        )
+      ).status,
     ).toBe(409);
   });
 
@@ -795,7 +813,18 @@ describe("SDK-backed tournament routes", () => {
       "submit",
       () => deployOrSubmit(request(`/${tournamentId}/submit`, { ...signed, intent: "join" }), ctx),
     ],
-    ["join", () => join(request(`/${tournamentId}/join`, { playerAddress: players[0] }), ctx)],
+    [
+      "join",
+      () =>
+        join(
+          request(`/${tournamentId}/join`, {
+            playerAddress: players[0],
+            name: "Player 1",
+            contactNumber: "+1234567890",
+          }),
+          ctx,
+        ),
+    ],
     [
       "finalize",
       () =>
