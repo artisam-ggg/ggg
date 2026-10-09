@@ -882,13 +882,17 @@ export async function getTournamentDetail(id: string) {
       joinedAt: p.joinedAt.toISOString(),
       joinTxHash: p.joinTxHash,
     })),
-    winners: t.payouts.map((p) => ({
-      rank: p.rank,
-      playerAddr: p.playerAddr,
-      amount: p.amount.toString(),
-      txHash: p.txHash,
-      explorerUrl: p.txHash ? explorerTxUrl(p.txHash) : null,
-    })),
+    winners: (() => {
+      const participantNameMap = new Map(t.participants.map((p) => [p.playerAddr, p.name]));
+      return t.payouts.map((p) => ({
+        rank: p.rank,
+        playerAddr: p.playerAddr,
+        name: participantNameMap.get(p.playerAddr) ?? null,
+        amount: p.amount.toString(),
+        txHash: p.txHash,
+        explorerUrl: p.txHash ? explorerTxUrl(p.txHash) : null,
+      }));
+    })(),
     refundsClaimable:
       t.entryFee > 0n &&
       !refundStateFinished &&

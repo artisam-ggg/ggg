@@ -3,6 +3,7 @@ import { Trophy, Medal, Award } from "lucide-react";
 type Winner = {
   rank: number;
   playerAddr: string;
+  name?: string | null;
   amount: string;
   txHash: string | null;
   explorerUrl: string | null;
@@ -56,9 +57,20 @@ export function WinnersPanel({ winners, asset }: { winners: Winner[]; asset: "XL
                 Rank {w.rank}
               </span>
 
-              <span className="data-mono whitespace-nowrap text-on-surface">
-                {w.playerAddr.slice(0, 6)}…{w.playerAddr.slice(-6)}
-              </span>
+              <div className="flex flex-col">
+                {w.name && (
+                  <span className="font-semibold text-sm text-on-surface">
+                    {w.name}
+                  </span>
+                )}
+                <span
+                  className={`data-mono whitespace-nowrap ${
+                    w.name ? "text-xs text-on-surface-variant" : "text-sm text-on-surface"
+                  }`}
+                >
+                  {w.playerAddr.slice(0, 6)}…{w.playerAddr.slice(-6)}
+                </span>
+              </div>
             </span>
             <span className="flex w-full items-center justify-between gap-4 sm:w-auto sm:justify-start">
               <span className="data-mono whitespace-nowrap text-acid-yellow">

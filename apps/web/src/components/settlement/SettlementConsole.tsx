@@ -21,7 +21,7 @@ type Phase = "idle" | "review" | "submitting" | "signing" | "awaitingConfirmatio
 
 const REFRESH_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
 
-type Participant = { playerAddr: string; joinedAt: string };
+type Participant = { playerAddr: string; name?: string | null; joinedAt: string };
 
 interface SettlementConsoleProps {
   tournamentId: string;
@@ -273,11 +273,16 @@ export function SettlementConsole({
           >
             {slots.map((_, index) => {
               const r = index + 1;
+              const slotAddr = slots[r - 1] ?? null;
+              const slotParticipant = slotAddr
+                ? participants.find((p) => p.playerAddr === slotAddr)
+                : null;
               return (
                 <PodiumSlot
                   key={r}
                   rank={r}
-                  addr={slots[r - 1] ?? null}
+                  addr={slotAddr}
+                  name={slotParticipant?.name ?? null}
                   onAssign={(addr) => assign(r, addr)}
                   onClear={() => clear(r)}
                 />
@@ -401,6 +406,7 @@ export function SettlementConsole({
               <div key={p.playerAddr} role="listitem">
                 <CandidateCard
                   addr={p.playerAddr}
+                  name={p.name ?? null}
                   used={assignedSet.has(p.playerAddr)}
                   ranks={slots.map((_, index) => index + 1)}
                   onAssign={(rank) => assign(rank, p.playerAddr)}

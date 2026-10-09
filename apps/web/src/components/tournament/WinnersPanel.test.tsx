@@ -103,4 +103,45 @@ describe("WinnersPanel", () => {
       expect(link.getAttribute("aria-label")).toMatch(/rank \d+ transaction/i);
     });
   });
+
+  it("renders winner participant name when provided", () => {
+    render(
+      <WinnersPanel
+        asset="XLM"
+        winners={[
+          {
+            rank: 1,
+            playerAddr: "GAAAAAAAAAAAAAAAAAAA",
+            name: "ShadowStriker99",
+            amount: "18000000",
+            txHash: "P1",
+            explorerUrl: null,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("ShadowStriker99")).toBeInTheDocument();
+    expect(screen.getByText("GAAAAA…AAAAAA")).toBeInTheDocument();
+  });
+
+  it("renders only truncated address when winner name is null or omitted", () => {
+    render(
+      <WinnersPanel
+        asset="XLM"
+        winners={[
+          {
+            rank: 1,
+            playerAddr: "GAAAAAAAAAAAAAAAAAAA",
+            name: null,
+            amount: "18000000",
+            txHash: null,
+            explorerUrl: null,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("GAAAAA…AAAAAA")).toBeInTheDocument();
+  });
 });

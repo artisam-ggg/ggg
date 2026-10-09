@@ -4,6 +4,7 @@ import { UserCircle } from "lucide-react";
 
 interface CandidateCardProps {
   addr: string;
+  name?: string | null | undefined;
   used: boolean;
   ranks?: number[];
   onAssign: (rank: number) => void;
@@ -11,7 +12,7 @@ interface CandidateCardProps {
 
 const rankLabel = (rank: number) => ["1st", "2nd", "3rd"][rank - 1] ?? `rank ${rank}`;
 
-export function CandidateCard({ addr, used, ranks = [1, 2, 3], onAssign }: CandidateCardProps) {
+export function CandidateCard({ addr, name, used, ranks = [1, 2, 3], onAssign }: CandidateCardProps) {
   const shortAddress = `${addr.slice(0, 6)}…${addr.slice(-6)}`;
   return (
     <div
@@ -26,7 +27,12 @@ export function CandidateCard({ addr, used, ranks = [1, 2, 3], onAssign }: Candi
     >
       <div className="flex items-center gap-3">
         <UserCircle className="h-5 w-5 shrink-0 text-on-surface-variant" aria-hidden="true" />
-        <span className="data-mono text-on-surface">{shortAddress}</span>
+        <div className="flex flex-col">
+          {name && <span className="text-xs font-semibold text-on-surface">{name}</span>}
+          <span className={`data-mono ${name ? "text-xs text-on-surface-variant" : "text-sm text-on-surface"}`}>
+            {shortAddress}
+          </span>
+        </div>
       </div>
       {!used && (
         <div

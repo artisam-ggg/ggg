@@ -25,7 +25,12 @@ vi.mock("@/lib/db", () => ({
         organizerAddr: "G_ORG",
         refereeAddr: "G_REF",
         participants: [
-          { playerAddr: "G_P1", joinedAt: new Date("2025-01-01T00:00:00Z"), joinTxHash: "JT1" },
+          {
+            playerAddr: "G_P1",
+            name: "ApexChampion",
+            joinedAt: new Date("2025-01-01T00:00:00Z"),
+            joinTxHash: "JT1",
+          },
         ],
         payouts: [{ rank: 1, playerAddr: "G_P1", amount: 6000000n, txHash: "PT1" }],
         events: [],
@@ -51,11 +56,13 @@ describe("GET /api/tournaments/[id]", () => {
     expect(json.data.contractUrl).toContain("C1");
     expect(json.data.winners).toHaveLength(1);
     expect(json.data.winners[0].rank).toBe(1);
+    expect(json.data.winners[0].name).toBe("ApexChampion");
     expect(json.data.winners[0].amount).toBe("6000000");
     expect(typeof json.data.winners[0].amount).toBe("string");
     expect(json.data.winners[0].explorerUrl).toContain("PT1");
     expect(json.data.participants).toHaveLength(1);
     expect(json.data.participants[0].playerAddr).toBe("G_P1");
+    expect(json.data.participants[0].name).toBe("ApexChampion");
     expect(json.data.participants[0].contactNumber).toBeUndefined();
   });
 

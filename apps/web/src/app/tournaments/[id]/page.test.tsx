@@ -95,6 +95,7 @@ const FINISHED_TOURNAMENT = {
     {
       rank: 1,
       playerAddr: "GP1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      name: "WinterChamp",
       amount: "18000000",
       txHash: "TX1",
       explorerUrl: "https://stellar.expert/t/TX1",
@@ -301,6 +302,7 @@ describe("/tournaments/[id] — public detail page", () => {
       render(await Page({ params: Promise.resolve({ id: "t_2" }) }));
 
       expect(screen.getByText(/settlement complete/i)).toBeInTheDocument();
+      expect(screen.getByText("WinterChamp")).toBeInTheDocument();
       expect(screen.getByTestId("tournament-bento-grid")).toHaveClass("lg:grid-cols-12");
       expect(screen.getByText(/settlement complete/i).parentElement).toHaveClass(
         "high-contrast-card",
