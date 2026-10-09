@@ -928,4 +928,3 @@ export async function getOrganizerParticipants(id: string, userId: string) {
     joinTxHash: p.joinTxHash,
   }));
 }
-

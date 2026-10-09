@@ -42,11 +42,7 @@ export function ParticipantList({ participants }: { participants: Participant[] 
               className="flex items-center justify-between py-3"
             >
               <div className="flex flex-col">
-                {p.name && (
-                  <span className="font-semibold text-sm text-on-surface">
-                    {p.name}
-                  </span>
-                )}
+                {p.name && <span className="font-semibold text-sm text-on-surface">{p.name}</span>}
                 <span className="data-mono text-xs text-acid-yellow">{trunc(p.playerAddr)}</span>
               </div>
               <time
