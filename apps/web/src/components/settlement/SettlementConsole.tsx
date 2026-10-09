@@ -12,12 +12,16 @@ import { PrizeBreakdown } from "@/components/tournament/PrizeBreakdown";
 import { fetchTournamentStatus } from "@/lib/tournament-status";
 import { signAndSubmit, SubmissionError } from "@/lib/wallet";
 import { BackButton } from "@/components/ui/BackButton";
+import { selectRandomWinners } from "@/lib/random-winners";
+import { formatStroops } from "@/lib/format-stroops";
+import { apiResponseSchema } from "@/lib/api";
+import { z } from "zod";
 
-type Phase = "idle" | "submitting" | "signing" | "awaitingConfirmation" | "error";
+type Phase = "idle" | "review" | "submitting" | "signing" | "awaitingConfirmation" | "error";
 
 const REFRESH_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
 
-type Participant = { playerAddr: string; joinedAt: string };
+type Participant = { playerAddr: string; name?: string | null; joinedAt: string };
 
 interface SettlementConsoleProps {
   tournamentId: string;
@@ -27,6 +31,7 @@ interface SettlementConsoleProps {
   distributionBps?: number[];
   pool?: string;
   asset?: "XLM" | "USDC";
+  settlementDeadline?: number | null;
 }
 
 export function SettlementConsole({
@@ -37,6 +42,7 @@ export function SettlementConsole({
   distributionBps = [6000, 3000, 1000],
   pool = "0",
   asset = "XLM",
+  settlementDeadline,
 }: SettlementConsoleProps) {
   const router = useRouter();
   const [wallet, setWallet] = useState<string | null>(null);
@@ -44,10 +50,23 @@ export function SettlementConsole({
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
   const [confirmationAttempts, setConfirmationAttempts] = useState(0);
+  const [selectionKind, setSelectionKind] = useState<"manual" | "random">("manual");
+  const [replaceSelection, setReplaceSelection] = useState(false);
+  const [reviewedWinners, setReviewedWinners] = useState<string[] | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const editing = phase === "idle" || phase === "error";
+  const eligible = [...new Set(participants.map((p) => p.playerAddr))];
+  const expired = settlementDeadline != null && settlementDeadline * 1000 <= now;
 
   const assignedSet = new Set(slots.filter((s): s is string => s !== null));
 
   function assign(rank: number, addr: string) {
+    if (!editing || !eligible.includes(addr)) return;
+    setSelectionKind("manual");
     setSlots((prev) => {
       const next = prev.map((s) => (s === addr ? null : s));
       next[rank - 1] = addr;
@@ -56,6 +75,8 @@ export function SettlementConsole({
   }
 
   function clear(rank: number) {
+    if (!editing) return;
+    setSelectionKind("manual");
     setSlots((prev) => {
       const next = [...prev];
       next[rank - 1] = null;
@@ -67,7 +88,30 @@ export function SettlementConsole({
   const allFilled = slots.every((s) => s !== null);
   const allDistinct = new Set(slots).size === slots.length;
   const awaitingConfirmation = phase === "awaitingConfirmation";
-  const ready = isReferee && allFilled && allDistinct && !awaitingConfirmation;
+  const ready =
+    isReferee &&
+    allFilled &&
+    allDistinct &&
+    !expired &&
+    slots.every((s) => s !== null && eligible.includes(s)) &&
+    editing;
+  const canDraw = isReferee && editing && !expired && eligible.length >= distributionBps.length;
+  function draw() {
+    if (!canDraw) return;
+    try {
+      setSlots(selectRandomWinners(eligible, distributionBps.length));
+      setSelectionKind("random");
+      setReplaceSelection(false);
+      setError(null);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Random selection unavailable");
+    }
+  }
+  function review() {
+    if (!ready) return;
+    setReviewedWinners(slots.filter((s): s is string => s !== null));
+    setPhase("review");
+  }
 
   useEffect(() => {
     if (!awaitingConfirmation || confirmationAttempts >= REFRESH_DELAYS_MS.length) return;
@@ -91,7 +135,7 @@ export function SettlementConsole({
   }, [awaitingConfirmation, confirmationAttempts, router, tournamentId]);
 
   async function finalize() {
-    if (!ready) return;
+    if (phase !== "review" || !reviewedWinners || !isReferee || expired) return;
     setError(null);
     setConfirmationAttempts(0);
     try {
@@ -102,20 +146,18 @@ export function SettlementConsole({
           "content-type": "application/json",
           "x-wallet-address": wallet!,
         },
-        body: JSON.stringify({ winners: slots }),
+        body: JSON.stringify({ winners: reviewedWinners }),
       });
-      const built = (await res.json()) as {
-        ok: boolean;
-        data?: { unsignedXdr: string; network: string };
-        error?: string;
-      };
-      if (!built.ok) {
-        throw new Error(built.error ?? "Finalize request failed");
-      }
+      const parsed = apiResponseSchema(
+        z.object({ unsignedXdr: z.string().min(1), network: z.string() }),
+      ).safeParse(await res.json());
+      if (!parsed.success) throw new Error("Finalize request failed");
+      if (!parsed.data.ok) throw new Error(parsed.data.error.message);
+      const built = parsed.data;
 
       setPhase("signing");
       await signAndSubmit(
-        built.data!.unsignedXdr,
+        built.data.unsignedXdr,
         "finalize",
         `/api/tournaments/${tournamentId}/submit`,
         passphrase,
@@ -176,6 +218,54 @@ export function SettlementConsole({
             />
           </div>
 
+          <div className="mt-6">
+            <button
+              type="button"
+              disabled={!canDraw}
+              onClick={() => (slots.some(Boolean) ? setReplaceSelection(true) : draw())}
+              className="label-caps rounded-lg border border-primary px-4 py-3 text-on-surface disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              aria-describedby="random-selection-help"
+            >
+              Randomly select winners
+            </button>
+            <p id="random-selection-help" className="mt-2 text-xs text-on-surface-variant">
+              {expired
+                ? "Settlement deadline has passed."
+                : eligible.length < distributionBps.length
+                  ? `Need at least ${distributionBps.length} distinct confirmed participants.`
+                  : !isReferee
+                    ? "Connect the configured referee wallet to draw winners."
+                    : "Referee-assisted draw using secure browser randomness. Redraws and manual edits are allowed; this is not an independently verifiable raffle."}
+            </p>
+            {replaceSelection && (
+              <div className="mt-3" role="group" aria-label="Replace winner selection">
+                <p className="text-sm text-on-surface">
+                  Replace the current selection with a new random draw?
+                </p>
+                <button
+                  type="button"
+                  disabled={!canDraw}
+                  onClick={draw}
+                  className="mr-4 mt-2 underline"
+                >
+                  Replace current selection
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReplaceSelection(false)}
+                  className="underline"
+                >
+                  Keep current selection
+                </button>
+              </div>
+            )}
+            {selectionKind === "random" && (
+              <p role="status" className="mt-2 text-sm text-on-surface">
+                Randomly selected winners — review before signing.
+              </p>
+            )}
+          </div>
+
           {/* Podium slots */}
           <div
             className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
@@ -183,11 +273,16 @@ export function SettlementConsole({
           >
             {slots.map((_, index) => {
               const r = index + 1;
+              const slotAddr = slots[r - 1] ?? null;
+              const slotParticipant = slotAddr
+                ? participants.find((p) => p.playerAddr === slotAddr)
+                : null;
               return (
                 <PodiumSlot
                   key={r}
                   rank={r}
-                  addr={slots[r - 1] ?? null}
+                  addr={slotAddr}
+                  name={slotParticipant?.name ?? null}
                   onAssign={(addr) => assign(r, addr)}
                   onClear={() => clear(r)}
                 />
@@ -207,13 +302,54 @@ export function SettlementConsole({
             <button
               type="button"
               disabled={!ready}
-              onClick={finalize}
+              onClick={review}
               className="brutalist-border label-caps bg-electric-violet-strong px-8 py-4 italic text-background shadow-[4px_4px_0_0_var(--color-acid-yellow)] transition-transform hover:-translate-y-0.5 active:translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
               aria-describedby={!ready ? "finalize-hint" : undefined}
             >
               Finalize Payouts
             </button>
           </div>
+
+          {phase === "review" && reviewedWinners && (
+            <section
+              aria-labelledby="settlement-review-heading"
+              className="mt-6 rounded-xl border border-primary p-5"
+            >
+              <h2 id="settlement-review-heading" className="text-lg font-semibold text-on-surface">
+                Review settlement
+              </h2>
+              <p className="mt-2 text-sm text-on-surface-variant">
+                {selectionKind === "random" ? "Randomly selected" : "Manually selected"}. Signing
+                pays these exact ranked wallets. Amounts are estimates from the confirmed pool and
+                may change if new entries or prize funding arrive before settlement.
+              </p>
+              <ol className="mt-3 space-y-2">
+                {reviewedWinners.map((winner, i) => {
+                  const amounts = distributionBps.map((b) => (BigInt(pool) * BigInt(b)) / 10000n);
+                  amounts[0] = amounts[0]! + BigInt(pool) - amounts.reduce((a, b) => a + b, 0n);
+                  return (
+                    <li key={winner} className="break-all data-mono text-sm text-on-surface">
+                      Rank {i + 1}: {winner} · {distributionBps[i]! / 100}% ·{" "}
+                      {formatStroops(amounts[i]!.toString())} {asset}
+                    </li>
+                  );
+                })}
+              </ol>
+              <div className="mt-4 flex flex-wrap gap-4">
+                <button
+                  type="button"
+                  disabled={!isReferee || expired}
+                  onClick={() => void finalize()}
+                  className="label-caps rounded-lg bg-primary px-4 py-3 text-on-primary disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  Sign reviewed payouts
+                </button>
+                <button type="button" onClick={() => setPhase("idle")} className="underline">
+                  Back to selection
+                </button>
+              </div>
+            </section>
+          )}
 
           {/* Hints and errors */}
           {!ready && (
@@ -270,6 +406,7 @@ export function SettlementConsole({
               <div key={p.playerAddr} role="listitem">
                 <CandidateCard
                   addr={p.playerAddr}
+                  name={p.name ?? null}
                   used={assignedSet.has(p.playerAddr)}
                   ranks={slots.map((_, index) => index + 1)}
                   onAssign={(rank) => assign(rank, p.playerAddr)}

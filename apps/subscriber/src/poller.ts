@@ -13,6 +13,8 @@ const TOPIC_TO_TYPE: Record<string, EventType> = {
   finalized: "FINALIZED",
   cancelled: "CANCELLED",
   refund_claimed: "REFUND_CLAIMED",
+  prize_funded: "PRIZE_FUNDED",
+  sponsor_refunded: "SPONSOR_REFUNDED",
 };
 
 const amountSchema = z.bigint().nonnegative();
@@ -68,6 +70,18 @@ function decodeEvent(
       data = { winners, amounts: amounts.map((a) => a.toString()) };
     } else if (type === "CANCELLED") {
       data = { claimableCount: z.coerce.number().int().nonnegative().parse(value) };
+    } else if (type === "PRIZE_FUNDED" || type === "SPONSOR_REFUNDED") {
+      const organizer = stellarAddressSchema.parse(String(decodeScVal(raw.topic[1]!)));
+      const amounts = z
+        .object({ amount: z.bigint().positive(), pool_after: amountSchema.optional() })
+        .parse(value);
+      if (type === "PRIZE_FUNDED" && amounts.pool_after === undefined)
+        throw new Error("Missing funded pool");
+      data = {
+        organizer,
+        amount: amounts.amount.toString(),
+        ...(amounts.pool_after === undefined ? {} : { poolAfter: amounts.pool_after.toString() }),
+      };
     } else {
       data = refundClaimPayloadSchema.parse({
         player: String(decodeScVal(raw.topic[1]!)),

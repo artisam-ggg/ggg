@@ -7,6 +7,7 @@ import {
   StrKey,
   TransactionBuilder,
   contract,
+  nativeToScVal,
   rpc,
   xdr,
 } from "@stellar/stellar-sdk";
@@ -20,6 +21,7 @@ import { POST as buildFinalizeRoute } from "./[id]/finalize/route";
 import { POST as buildCancelRoute } from "./[id]/cancel/route";
 import { POST as buildRefundRoute } from "./[id]/refund/route";
 import { POST as submitRoute } from "./[id]/submit/route";
+import { POST as sponsorshipRoute } from "./[id]/sponsorship/route";
 import { POST as createRoute } from "./route";
 
 const session = vi.hoisted(() => ({ current: null as unknown }));
@@ -154,12 +156,51 @@ beforeEach(async () => {
   vi.spyOn(rpc.Server.prototype, "getAccount").mockImplementation(
     async (address) => new Account(address, "1") as never,
   );
-  vi.spyOn(rpc.Server.prototype, "simulateTransaction").mockResolvedValue({
-    _parsed: true,
-    transactionData: new SorobanDataBuilder(),
-    minResourceFee: "100",
-    result: { retval: xdr.ScVal.scvVoid(), auth: [] },
-  } as never);
+  vi.spyOn(rpc.Server.prototype, "simulateTransaction").mockImplementation(async (transaction) => {
+    const spec = new Client({
+      contractId,
+      publicKey: organizer.publicKey(),
+      rpcUrl: "https://rpc.example",
+      networkPassphrase: passphrase,
+    }).spec;
+    const op = transaction.operations[0];
+    const method =
+      op?.type === "invokeHostFunction" && op.func.type === "hostFunctionTypeInvokeContract"
+        ? op.func.invokeContract.functionName.toString()
+        : "";
+    let retval: xdr.ScVal = xdr.ScVal.scvVoid();
+    if (method === "get_tournament" || method === "get_players") {
+      const t = await prisma.tournament.findUniqueOrThrow({
+        where: { id: tournamentId },
+        include: { participants: true },
+      });
+      const value =
+        method === "get_players"
+          ? t.participants.map((p) => p.playerAddr)
+          : {
+              organizer: t.organizerAddr,
+              referee: t.refereeAddr,
+              token: t.tokenAddr!,
+              entry_fee: t.entryFee,
+              distribution_bps: t.distributionBps,
+              settlement_deadline: BigInt(Math.floor(t.settlementDeadline!.getTime() / 1000)),
+              max_participants: 100,
+              sponsored_amount: 0n,
+              sponsorship_returned: false,
+              player_count: t.participants.length,
+              finished: t.status === "FINISHED",
+              cancelled: t.status === "CANCELLED",
+              winners: [],
+            };
+      retval = spec.nativeToScVal(value, spec.getFunc(method).outputs[0]!);
+    }
+    return {
+      _parsed: true,
+      transactionData: new SorobanDataBuilder(),
+      minResourceFee: "100",
+      result: { retval, auth: [] },
+    } as never;
+  });
 });
 
 afterAll(async () => {
@@ -175,9 +216,16 @@ afterAll(async () => {
 
 describe("SDK-backed tournament route integration", () => {
   it("builds a join through the real SDK and stores its prepared transaction", async () => {
-    const response = await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), {
-      params: Promise.resolve({ id: tournamentId }),
-    });
+    const response = await buildJoinRoute(
+      request("join", {
+        playerAddress: player.publicKey(),
+        name: "Pro Player",
+        contactNumber: "+1234567890",
+      }),
+      {
+        params: Promise.resolve({ id: tournamentId }),
+      },
+    );
     expect(response.status).toBe(200);
     const json = await response.json();
     const tx = TransactionBuilder.fromXDR(
@@ -188,9 +236,16 @@ describe("SDK-backed tournament route integration", () => {
   });
 
   it("submits a signed join and persists a participant only after RPC confirmation", async () => {
-    const built = await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), {
-      params: Promise.resolve({ id: tournamentId }),
-    });
+    const built = await buildJoinRoute(
+      request("join", {
+        playerAddress: player.publicKey(),
+        name: "Pro Player",
+        contactNumber: "+1234567890",
+      }),
+      {
+        params: Promise.resolve({ id: tournamentId }),
+      },
+    );
     expect(built.status).toBe(200);
     const { unsignedXdr } = (await built.json()).data;
     const { xdr, hash } = signedXdr(unsignedXdr, player);
@@ -201,13 +256,20 @@ describe("SDK-backed tournament route integration", () => {
       await prisma.participant.findUnique({
         where: { tournamentId_playerAddr: { tournamentId, playerAddr: player.publicKey() } },
       }),
-    ).toMatchObject({ joinTxHash: hash });
+    ).toMatchObject({ joinTxHash: hash, name: "Pro Player", contactNumber: "+1234567890" });
   });
 
   it("does not register a join when RPC confirmation fails", async () => {
-    const built = await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), {
-      params: Promise.resolve({ id: tournamentId }),
-    });
+    const built = await buildJoinRoute(
+      request("join", {
+        playerAddress: player.publicKey(),
+        name: "Pro Player",
+        contactNumber: "+1234567890",
+      }),
+      {
+        params: Promise.resolve({ id: tournamentId }),
+      },
+    );
     const { xdr, hash } = signedXdr((await built.json()).data.unsignedXdr, player);
     vi.spyOn(rpc.Server.prototype, "sendTransaction").mockResolvedValue({
       status: "PENDING",
@@ -221,9 +283,16 @@ describe("SDK-backed tournament route integration", () => {
   });
 
   it("rejects a signed transaction for a different contract before broadcast", async () => {
-    const built = await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), {
-      params: Promise.resolve({ id: tournamentId }),
-    });
+    const built = await buildJoinRoute(
+      request("join", {
+        playerAddress: player.publicKey(),
+        name: "Pro Player",
+        contactNumber: "+1234567890",
+      }),
+      {
+        params: Promise.resolve({ id: tournamentId }),
+      },
+    );
     const { xdr } = signedXdr((await built.json()).data.unsignedXdr, player);
     await prisma.tournament.update({
       where: { id: tournamentId },
@@ -255,9 +324,16 @@ describe("SDK-backed tournament route integration", () => {
         },
       ],
     } as never);
-    const result = await buildJoinRoute(request("join", { playerAddress: player.publicKey() }), {
-      params: Promise.resolve({ id: tournamentId }),
-    });
+    const result = await buildJoinRoute(
+      request("join", {
+        playerAddress: player.publicKey(),
+        name: "Pro Player",
+        contactNumber: "+1234567890",
+      }),
+      {
+        params: Promise.resolve({ id: tournamentId }),
+      },
+    );
     expect(result.status).toBe(409);
     expect(await prisma.preparedEscrowTransaction.count({ where: { tournamentId } })).toBe(0);
   });
@@ -332,6 +408,79 @@ describe("SDK-backed tournament route integration", () => {
     expect((await submit("claim_refund", xdr)).status).toBe(200);
   });
 
+  it("refunds an expired older escrow without winners, rejects paid claims, and keeps other actions restricted", async () => {
+    await prisma.tournament.update({
+      where: { id: tournamentId },
+      data: {
+        settlementDeadline: new Date(Date.now() - 60_000),
+      },
+    });
+    vi.mocked(rpc.Server.prototype.getLedgerEntries).mockResolvedValue({
+      entries: [
+        {
+          val: {
+            type: "contractData",
+            contractData: {
+              val: {
+                type: "scvContractInstance",
+                instance: {
+                  executable: {
+                    type: "contractExecutableWasm",
+                    wasmHash: {
+                      value: Buffer.from(
+                        "b704f577f1715d965f9ba24f2cebf49df52735d42c9a4cd2a93781d612a46dd9",
+                        "hex",
+                      ),
+                    },
+                  },
+                  storage: [
+                    {
+                      key: nativeToScVal(["RefundClaimed", otherPlayer.publicKey()]),
+                      val: nativeToScVal(true),
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        },
+      ],
+    } as never);
+    const ctx = { params: Promise.resolve({ id: tournamentId }) };
+    const duplicate = await buildRefundRoute(
+      request("refund", {
+        playerAddress: otherPlayer.publicKey(),
+        submitterAddress: player.publicKey(),
+      }),
+      ctx,
+    );
+    expect(duplicate.status).toBe(409);
+    expect((await duplicate.json()).error.code).toBe("REFUND_ALREADY_CLAIMED");
+    const built = await buildRefundRoute(
+      request("refund", {
+        playerAddress: player.publicKey(),
+        submitterAddress: player.publicKey(),
+      }),
+      ctx,
+    );
+    expect(built.status).toBe(200);
+    const { xdr, hash } = signedXdr((await built.json()).data.unsignedXdr, player);
+    confirm(hash);
+    expect((await submit("claim_refund", xdr)).status).toBe(200);
+    expect(
+      (
+        await buildJoinRoute(
+          request("join", {
+            playerAddress: player.publicKey(),
+            name: "Pro Player",
+            contactNumber: "+1234567890",
+          }),
+          ctx,
+        )
+      ).status,
+    ).toBe(409);
+  });
+
   it.each([1, 2])("finalizes with %i registered winner(s) after confirmation", async (count) => {
     const winners = [player.publicKey(), otherPlayer.publicKey()].slice(0, count);
     const distributionBps = count === 1 ? [10000] : [6000, 4000];
@@ -353,6 +502,9 @@ describe("SDK-backed tournament route integration", () => {
       finished: false,
       organizer: organizer.publicKey(),
       player_count: count,
+      max_participants: 100,
+      sponsored_amount: 0n,
+      sponsorship_returned: false,
       referee: referee.publicKey(),
       settlement_deadline: BigInt(Math.floor(Date.now() / 1000) + 7200),
       token: contractId,
@@ -371,7 +523,9 @@ describe("SDK-backed tournament route integration", () => {
           retval:
             method === "get_tournament"
               ? spec.nativeToScVal(tournamentInfo, outputType)
-              : xdr.ScVal.scvVoid(),
+              : method === "get_players"
+                ? spec.nativeToScVal(winners, spec.getFunc("get_players").outputs[0]!)
+                : xdr.ScVal.scvVoid(),
           auth: [],
         },
       } as never;
@@ -463,5 +617,68 @@ describe("SDK-backed tournament route integration", () => {
         },
       }),
     ).toMatchObject({ status: "DRAFT", contractId: null, pendingDeployTxHash: hash });
+  });
+  it("registers a free entrant using the real generated ABI", async () => {
+    await prisma.tournament.update({ where: { id: tournamentId }, data: { entryFee: 0n } });
+    const built = await buildJoinRoute(
+      request("join", {
+        playerAddress: player.publicKey(),
+        name: "Free Player",
+        contactNumber: "+1234567890",
+      }),
+      {
+        params: Promise.resolve({ id: tournamentId }),
+      },
+    );
+    expect(built.status).toBe(200);
+    const signed = signedXdr((await built.json()).data.unsignedXdr, player);
+    confirm(signed.hash);
+    expect((await submit("join", signed.xdr)).status).toBe(200);
+    expect(await prisma.participant.count({ where: { tournamentId } })).toBe(1);
+  });
+  it("prepares and confirms organizer funding without optimistically recording funded principal", async () => {
+    await prisma.tournament.update({
+      where: { id: tournamentId },
+      data: { entryFee: 0n, sponsoredPrize: 100n },
+    });
+    const built = await sponsorshipRoute(
+      request("sponsorship", { action: "FUND", amount: "1000000000" }),
+      { params: Promise.resolve({ id: tournamentId }) },
+    );
+    expect(built.status, JSON.stringify(await built.clone().json())).toBe(200);
+    expect(
+      await prisma.contractEvent.count({ where: { tournamentId, type: "PRIZE_FUNDED" } }),
+    ).toBe(0);
+    const signed = signedXdr((await built.json()).data.unsignedXdr, organizer);
+    confirm(signed.hash);
+    expect((await submit("fund_prize", signed.xdr)).status).toBe(200);
+    expect(
+      await prisma.contractEvent.count({ where: { tournamentId, type: "PRIZE_FUNDED" } }),
+    ).toBe(0);
+    expect(await prisma.participant.count({ where: { tournamentId } })).toBe(0);
+  });
+  it("rejects sponsorship preparation and submission for another organizer's tournament", async () => {
+    await prisma.tournament.update({
+      where: { id: tournamentId },
+      data: {
+        organizerId: (
+          await prisma.user.create({
+            data: {
+              username: `${username}_other`,
+              passwordHash: "integration-only",
+              role: "ORGANIZER",
+            },
+          })
+        ).id,
+      },
+    });
+    const response = await sponsorshipRoute(
+      request("sponsorship", { action: "FUND", amount: "100" }),
+      { params: Promise.resolve({ id: tournamentId }) },
+    );
+    expect(response.status).toBe(403);
+    expect((await submit("fund_prize", "AAAA")).status).toBe(403);
+    await prisma.tournament.update({ where: { id: tournamentId }, data: { organizerId: userId } });
+    await prisma.user.delete({ where: { username: `${username}_other` } });
   });
 });

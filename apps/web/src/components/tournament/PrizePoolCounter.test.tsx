@@ -120,4 +120,41 @@ describe("PrizePoolCounter", () => {
     );
     expect(screen.getByTestId("pool-amount")).toHaveTextContent("2.0000000");
   });
+  it("does not double-count funding or returns replayed after an authoritative chain snapshot", () => {
+    render(
+      <TournamentEventsProvider tournamentId="t1">
+        <PrizePoolCounter
+          initialPool="1000000000"
+          asset="XLM"
+          participantCount={1}
+          entryFee="0"
+          initialParticipants={["GA"]}
+          authoritativeSnapshot
+          totalSponsored="1000000000"
+          totalEntryFees="0"
+          sponsorReturned="0"
+        />
+      </TournamentEventsProvider>,
+    );
+    act(() => {
+      FakeES.instances[0]!.emit({
+        type: "PRIZE_FUNDED",
+        txHash: "fund",
+        data: { organizer: "GORG", amount: "1000000000", poolAfter: "1000000000" },
+      });
+      FakeES.instances[0]!.emit({
+        type: "PRIZE_FUNDED",
+        txHash: "fund",
+        data: { organizer: "GORG", amount: "1000000000", poolAfter: "1000000000" },
+      });
+      FakeES.instances[0]!.emit({
+        type: "SPONSOR_REFUNDED",
+        txHash: "return",
+        data: { organizer: "GORG", amount: "1000000000" },
+      });
+    });
+    expect(screen.getByTestId("pool-amount")).toHaveTextContent("100.0000000");
+    expect(screen.getByText("Free entry")).toBeInTheDocument();
+    expect(screen.getByText("Confirmed organizer funding")).toBeInTheDocument();
+  });
 });

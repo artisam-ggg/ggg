@@ -42,6 +42,7 @@ import {
   escrowVersion,
   findPrepared,
   requireCurrentEscrow,
+  requireRefundEscrow,
   savePrepared,
   forgetPrepared,
 } from "./escrow-sdk";
@@ -72,6 +73,16 @@ it("checks executable WASM before allowing the current binding", async () => {
 it("fails closed when the instance version cannot be read", async () => {
   fakes.getHash.mockRejectedValueOnce(new Error("RPC unavailable"));
   await expect(requireCurrentEscrow(contractId)).rejects.toThrow("RPC unavailable");
+});
+
+it("allows only refunds for the known pre-sponsorship escrow and rejects unknown versions", async () => {
+  const previousHash = "b704f577f1715d965f9ba24f2cebf49df52735d42c9a4cd2a93781d612a46dd9";
+  fakes.getHash.mockResolvedValueOnce(previousHash);
+  await expect(requireRefundEscrow(contractId)).resolves.toBeDefined();
+  fakes.getHash.mockResolvedValueOnce(previousHash);
+  await expect(requireCurrentEscrow(contractId)).rejects.toMatchObject({ status: 409 });
+  fakes.getHash.mockResolvedValueOnce("aa".repeat(32));
+  await expect(requireRefundEscrow(contractId)).rejects.toMatchObject({ status: 409 });
 });
 
 it("binds each prepared transaction to its tournament and intent", async () => {

@@ -19,6 +19,7 @@ import {
   isValidEscrowDistribution,
 } from "@goodgameguild/escrow-sdk";
 import { z } from "zod";
+import { tokenUnits } from "@/lib/token-amount";
 
 // 1 XLM = 10,000,000 stroops (7 decimal places)
 const STROOP_FACTOR = 10_000_000n;
@@ -63,6 +64,9 @@ const draftSchema = z.object({
   name: z.string().max(120),
   gameTitle: z.string().max(120),
   entryFee: z.string().max(32),
+  entryMode: z.enum(["PAID", "FREE"]).default("PAID"),
+  sponsoredPrize: z.string().max(32).default(""),
+  maxParticipants: z.string().max(3).default("100"),
   asset: z.enum(["XLM", "USDC"]),
   settlementDeadline: z.string().max(32),
   splits: z.array(z.number().min(0.01).max(100)).min(1).max(10),
@@ -75,6 +79,9 @@ const emptyDraft: TournamentDraft = {
   name: "",
   gameTitle: "",
   entryFee: "",
+  entryMode: "PAID",
+  sponsoredPrize: "",
+  maxParticipants: "100",
   asset: "XLM",
   settlementDeadline: "",
   splits: [60, 20, 20],
@@ -162,6 +169,9 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
   const [name, setName] = useState("");
   const [gameTitle, setGameTitle] = useState("");
   const [entryFee, setEntryFee] = useState("");
+  const [entryMode, setEntryMode] = useState<"PAID" | "FREE">("PAID");
+  const [sponsoredPrize, setSponsoredPrize] = useState("");
+  const [maxParticipants, setMaxParticipants] = useState("100");
   const [asset, setAsset] = useState<"XLM" | "USDC">("XLM");
   const [refereeAddress, setRefereeAddress] = useState("");
   const [organizerAddress, setOrganizerAddress] = useState("");
@@ -188,6 +198,9 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     !!name ||
     !!gameTitle ||
     !!entryFee ||
+    entryMode === "FREE" ||
+    !!sponsoredPrize ||
+    maxParticipants !== "100" ||
     !!settlementDeadline ||
     asset !== "XLM" ||
     splits.join(",") !== "60,20,20" ||
@@ -199,6 +212,9 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     setName(draft.name);
     setGameTitle(draft.gameTitle);
     setEntryFee(draft.entryFee);
+    setEntryMode(draft.entryMode);
+    setSponsoredPrize(draft.sponsoredPrize);
+    setMaxParticipants(draft.maxParticipants);
     setAsset(draft.asset);
     setSettlementDeadline(draft.settlementDeadline);
     setSplits(draft.splits);
@@ -214,6 +230,9 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
       name,
       gameTitle,
       entryFee,
+      entryMode,
+      sponsoredPrize,
+      maxParticipants,
       asset,
       settlementDeadline,
       splits,
@@ -232,6 +251,9 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     asset,
     distributionMode,
     entryFee,
+    entryMode,
+    sponsoredPrize,
+    maxParticipants,
     gameTitle,
     hasDraft,
     name,
@@ -279,6 +301,9 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     setName("");
     setGameTitle("");
     setEntryFee("");
+    setEntryMode("PAID");
+    setSponsoredPrize("");
+    setMaxParticipants("100");
     setAsset("XLM");
     setRefereeAddress("");
     setSettlementDeadline("");
@@ -484,7 +509,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     }
 
     // Validate entry fee BEFORE any conversion or network call
-    const feeError = validateEntryFee(entryFee);
+    const feeError = entryMode === "FREE" ? null : validateEntryFee(entryFee);
     if (feeError) {
       setEntryFeeError(feeError);
       return;
@@ -492,7 +517,8 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     setEntryFeeError(null);
 
     try {
-      const entryFeeStroops = xlmToStroops(entryFee);
+      const entryFeeStroops = entryMode === "FREE" ? "0" : xlmToStroops(entryFee);
+      const prizeUnits = tokenUnits(sponsoredPrize || "0").toString();
       const deadlineMs = Date.parse(settlementDeadline);
       if (!Number.isFinite(deadlineMs)) {
         setError("Settlement deadline is required");
@@ -516,6 +542,9 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
         name,
         gameTitle,
         entryFee: entryFeeStroops,
+        entryMode,
+        sponsoredPrize: prizeUnits,
+        maxParticipants: /^\d+$/.test(maxParticipants) ? Number(maxParticipants) : Number.NaN,
         asset,
         refereeAddress,
         organizerAddress,
@@ -689,6 +718,46 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
             />
           </div>
 
+          <div className="mt-6">
+            <label className={labelClass} htmlFor="entryMode">
+              Entry type
+            </label>
+            <select
+              id="entryMode"
+              value={entryMode}
+              className={fieldClass}
+              onChange={(e) => {
+                setEntryMode(e.target.value as "PAID" | "FREE");
+                setEntryFeeError(null);
+              }}
+            >
+              <option value="PAID">Paid entry</option>
+              <option value="FREE">Free entry</option>
+            </select>
+            <p className="mt-2 text-xs text-on-surface-variant">
+              Free entry charges no tournament fee. A Stellar wallet and network transaction fees
+              still apply.
+            </p>
+          </div>
+          <div className="mt-6">
+            <label className={labelClass} htmlFor="sponsoredPrize">
+              Optional organizer prize ({asset})
+            </label>
+            <input
+              id="sponsoredPrize"
+              type="text"
+              inputMode="decimal"
+              className={monoFieldClass}
+              value={sponsoredPrize}
+              onChange={(e) => setSponsoredPrize(e.target.value)}
+              placeholder="0"
+            />
+            <p className="mt-2 text-xs text-on-surface-variant">
+              Funded by your organizer wallet during deployment. Locked until referee settlement;
+              after cancellation or deadline expiry, only the organizer can reclaim sponsored
+              principal.
+            </p>
+          </div>
           {/* Entry Fee + Asset */}
           <div className="mt-6 grid grid-cols-3 gap-4">
             <div className="col-span-2">
@@ -700,7 +769,8 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
                 type="text"
                 inputMode="decimal"
                 className={monoFieldClass}
-                value={entryFee}
+                value={entryMode === "FREE" ? "0" : entryFee}
+                disabled={entryMode === "FREE"}
                 onChange={(e) => {
                   setEntryFee(e.target.value);
                   setEntryFeeError(null);
@@ -728,6 +798,27 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
                 <option value="USDC">USDC</option>
               </select>
             </div>
+          </div>
+
+          <div className="mt-6">
+            <label className={labelClass} htmlFor="maxParticipants">
+              Maximum participants
+            </label>
+            <input
+              id="maxParticipants"
+              type="number"
+              min={splits.length}
+              max={100}
+              step={1}
+              required
+              className={fieldClass}
+              value={maxParticipants}
+              onChange={(e) => setMaxParticipants(e.target.value)}
+              aria-describedby="participant-cap-help"
+            />
+            <p id="participant-cap-help" className="mt-1 text-xs text-on-surface-variant">
+              1–100 places, at least one for every payout rank. Registration closes when full.
+            </p>
           </div>
 
           {/* Referee Address */}
@@ -963,9 +1054,25 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
                 <dd className="mt-1 text-on-surface">{gameTitle || "Not set"}</dd>
               </div>
               <div>
+                <dt className="text-sm font-medium text-on-surface-variant">
+                  Maximum participants
+                </dt>
+                <dd className="data-mono text-sm text-on-surface">
+                  {maxParticipants} — registration closes when full
+                </dd>
+              </div>
+              <div>
                 <dt className="text-sm font-medium text-on-surface-variant">Entry fee</dt>
                 <dd className="data-mono mt-1 text-on-surface">
-                  {entryFee ? `${entryFee} ${asset}` : "Not set"}
+                  {entryMode === "FREE"
+                    ? "Free entry"
+                    : entryFee
+                      ? `${entryFee} ${asset}`
+                      : "Not set"}
+                  <span className="block text-xs">
+                    Organizer prize: {sponsoredPrize || "0"} {asset}. Sponsored principal is locked
+                    during play and returnable only after cancellation or expiry before settlement.
+                  </span>
                 </dd>
               </div>
               <div>

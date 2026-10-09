@@ -1,0 +1,230 @@
+"use client";
+
+import { useState, useId, useEffect } from "react";
+import { Lock, User, Phone, X, ShieldCheck } from "lucide-react";
+import {
+  validateParticipantName,
+  validateContactNumber,
+} from "@/lib/validation/name-filter";
+
+interface JoinParticipantModalProps {
+  open: boolean;
+  playerAddress: string;
+  onClose: () => void;
+  onSubmit: (data: { name: string; contactNumber: string }) => void;
+  isSubmitting?: boolean;
+}
+
+export function JoinParticipantModal({
+  open,
+  playerAddress,
+  onClose,
+  onSubmit,
+  isSubmitting = false,
+}: JoinParticipantModalProps) {
+  const [name, setName] = useState("");
+  const [contactNumber, setContactNumber] = useState("");
+  const [touchedName, setTouchedName] = useState(false);
+  const [touchedContact, setTouchedContact] = useState(false);
+
+  const titleId = useId();
+  const nameId = useId();
+  const contactId = useId();
+
+  // Close on Escape key press when not submitting
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, isSubmitting, onClose]);
+
+  if (!open) return null;
+
+  const truncatedAddress =
+    playerAddress.length > 14
+      ? `${playerAddress.slice(0, 6)}…${playerAddress.slice(-6)}`
+      : playerAddress;
+
+  const nameValidation = validateParticipantName(name);
+  const contactValidation = validateContactNumber(contactNumber);
+
+  const isNameValid = nameValidation.valid;
+  const isContactValid = contactValidation.valid;
+  const canSubmit = isNameValid && isContactValid && !isSubmitting;
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canSubmit) return;
+    onSubmit({
+      name: name.trim(),
+      contactNumber: contactNumber.trim(),
+    });
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isSubmitting) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-background/80 backdrop-blur-md overflow-y-auto"
+    >
+      <div className="relative w-full max-w-[390px] sm:max-w-[420px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[88vh] overflow-y-auto overscroll-contain rounded-2xl border border-outline-variant/80 bg-surface p-4 sm:p-5 shadow-2xl kinetic-glass flex flex-col">
+        {/* Header Bar */}
+        <div className="flex items-start justify-between gap-3 pb-2 border-b border-outline-variant/30">
+          <div>
+            <div className="flex items-center gap-1.5">
+              <span className="label-caps text-[10px] text-acid-yellow font-bold tracking-wider flex items-center gap-1">
+                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                Player Registration
+              </span>
+            </div>
+            <h2 id={titleId} className="text-lg sm:text-xl font-bold tracking-tight text-on-surface mt-0.5">
+              Join Tournament
+            </h2>
+            <div className="mt-1.5 flex items-center gap-1.5">
+              <span className="data-mono text-[11px] text-on-surface-variant flex items-center gap-1.5 rounded-md bg-surface-container-lowest px-2 py-0.5 border border-outline-variant/50">
+                <span className="h-1.5 w-1.5 rounded-full bg-acid-yellow animate-pulse" aria-hidden="true" />
+                <span className="text-[10px] uppercase font-bold text-outline">Wallet:</span>
+                <span className="text-acid-yellow font-medium">{truncatedAddress}</span>
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            aria-label="Close"
+            className="rounded-lg p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/40 transition-colors disabled:opacity-40 min-h-[36px] min-w-[36px] flex items-center justify-center"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Slim Confidentiality Notice */}
+        <div className="mt-3 flex items-start gap-2 rounded-lg border border-outline-variant/50 bg-surface-container-low px-2.5 py-2 text-xs text-on-surface-variant">
+          <Lock className="h-3.5 w-3.5 shrink-0 text-acid-yellow mt-0.5" aria-hidden="true" />
+          <p className="text-[11px] leading-tight">
+            <strong className="font-semibold text-on-surface">Confidentiality Notice:</strong> Contact
+            number is private and visible only to the tournament organizer.
+          </p>
+        </div>
+
+        {/* Form Fields */}
+        <form onSubmit={handleSubmit} className="mt-3.5 space-y-3">
+          {/* Participant Name Field */}
+          <div>
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor={nameId}
+                className="label-caps text-[11px] text-on-surface flex items-center gap-1.5"
+              >
+                <User className="h-3 w-3 text-acid-yellow" aria-hidden="true" />
+                Participant Name
+              </label>
+              <span className="data-mono text-[10px] text-on-surface-variant/70">
+                {name.length}/50
+              </span>
+            </div>
+            <input
+              id={nameId}
+              type="text"
+              required
+              autoFocus
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setTouchedName(true);
+              }}
+              onBlur={() => setTouchedName(true)}
+              placeholder="e.g. ShadowStriker99"
+              maxLength={50}
+              disabled={isSubmitting}
+              className={`milled-input mt-1 w-full rounded-lg h-9 px-3 text-base sm:text-xs text-on-surface placeholder:text-on-surface-variant/40 focus:border-acid-yellow focus:outline-none transition-all ${
+                touchedName && !isNameValid ? "border-error focus:border-error" : ""
+              }`}
+            />
+            {touchedName && !isNameValid && nameValidation.error ? (
+              <p role="alert" className="mt-1 text-[11px] text-error font-medium leading-tight">
+                {nameValidation.error}
+              </p>
+            ) : (
+              <p className="mt-1 text-[10px] text-on-surface-variant/70 leading-tight">
+                Public display name on tournament dashboard.
+              </p>
+            )}
+          </div>
+
+          {/* Contact Number Field */}
+          <div>
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor={contactId}
+                className="label-caps text-[11px] text-on-surface flex items-center gap-1.5"
+              >
+                <Phone className="h-3 w-3 text-acid-yellow" aria-hidden="true" />
+                Contact Number
+              </label>
+              <span className="data-mono text-[10px] text-on-surface-variant/70">
+                {contactNumber.length}/30
+              </span>
+            </div>
+            <input
+              id={contactId}
+              type="text"
+              required
+              value={contactNumber}
+              onChange={(e) => {
+                setContactNumber(e.target.value);
+                setTouchedContact(true);
+              }}
+              onBlur={() => setTouchedContact(true)}
+              placeholder="e.g. +1 555-0199 or @telegram"
+              maxLength={30}
+              disabled={isSubmitting}
+              className={`milled-input mt-1 w-full rounded-lg h-9 px-3 text-base sm:text-xs text-on-surface placeholder:text-on-surface-variant/40 focus:border-acid-yellow focus:outline-none transition-all ${
+                touchedContact && !isContactValid ? "border-error focus:border-error" : ""
+              }`}
+            />
+            {touchedContact && !isContactValid && contactValidation.error ? (
+              <p role="alert" className="mt-1 text-[11px] text-error font-medium leading-tight">
+                {contactValidation.error}
+              </p>
+            ) : (
+              <p className="mt-1 text-[10px] text-on-surface-variant/70 leading-tight">
+                Phone, WhatsApp, or handle for match coordination.
+              </p>
+            )}
+          </div>
+
+          {/* Action Buttons: Responsive mobile-stack, desktop-inline */}
+          <div className="mt-4 pt-3 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isSubmitting}
+              className="w-full sm:w-auto h-9 px-3.5 rounded-lg border border-outline-variant/70 text-xs font-semibold uppercase tracking-wider text-on-surface hover:bg-surface-variant/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow disabled:opacity-40 transition-colors flex items-center justify-center"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className="w-full sm:w-auto h-9 px-4 brutalist-border label-caps bg-electric-violet-strong text-background transition-transform active:translate-y-0.5 disabled:opacity-40 disabled:hover:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow flex items-center justify-center text-xs italic font-bold"
+            >
+              {isSubmitting ? "Preparing…" : "Continue to Wallet"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

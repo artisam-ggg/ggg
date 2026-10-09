@@ -111,6 +111,10 @@ vi.mock("@/lib/stellar/escrow-sdk", () => {
     })),
     validateSignedXdr: mocks.validate,
     readTournament: mocks.readTournament,
+    readPool: vi.fn(async () => 50n),
+    readRefundClaimedPlayers: vi.fn(async () => [] as string[]),
+    readSettlementDeadline: vi.fn(async () => 1_800_000_000n),
+    readFinished: vi.fn(async () => false),
     submit: mocks.submit,
     lookup: mocks.lookup,
   };
@@ -121,6 +125,7 @@ vi.mock("@/lib/stellar/escrow-sdk", () => {
     escrowToken: vi.fn(() => "CTOKEN"),
     escrowVersion: vi.fn(async () => "CURRENT"),
     requireCurrentEscrow: mocks.requireCurrent,
+    requireRefundEscrow: mocks.requireCurrent,
     savePrepared: mocks.saved,
     findPrepared: mocks.prepared,
     forgetPrepared: mocks.forgetPrepared,
@@ -202,7 +207,7 @@ beforeEach(() => {
   mocks.submitResult = { hash: "hash", status: "SUCCESS", contractId: "CCONTRACT" };
   mocks.submit.mockImplementation(async () => mocks.submitResult);
   mocks.lookup.mockResolvedValue({ hash: "hash", status: "PENDING" });
-  mocks.requireCurrent.mockReturnValue(mocks.built());
+  mocks.requireCurrent.mockResolvedValue(mocks.built());
   mocks.saved.mockImplementation(async () => ({ unsignedXdr: "BUILT", network: "testnet" }));
   mocks.prepared.mockImplementation(async (_id, _xdr, intent) => ({
     xdr: "BUILT",
@@ -245,7 +250,16 @@ describe("SDK-backed tournament routes", () => {
 
   it("builds a join and records a participant only after confirmation", async () => {
     expect(
-      (await join(request(`/${tournamentId}/join`, { playerAddress: players[0] }), ctx)).status,
+      (
+        await join(
+          request(`/${tournamentId}/join`, {
+            playerAddress: players[0],
+            name: "Player 1",
+            contactNumber: "+1234567890",
+          }),
+          ctx,
+        )
+      ).status,
     ).toBe(200);
     mocks.submitResult = { hash: "hash", status: "FAILED" };
     expect(
@@ -526,6 +540,71 @@ describe("SDK-backed tournament routes", () => {
     expect(mocks.built().buildClaimRefund).toHaveBeenCalledWith(players[1], players[0]);
   });
 
+  it("does not misreport a generic refund simulation failure as an asset mismatch", async () => {
+    const diagnostic = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks
+      .built()
+      .buildClaimRefund.mockRejectedValueOnce(
+        new EscrowSdkError("SIMULATION_FAILED", "Escrow simulation failed"),
+      );
+
+    const response = await refund(
+      request(`/${tournamentId}/refund`, {
+        playerAddress: players[0],
+        submitterAddress: players[0],
+      }),
+      ctx,
+    );
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      ok: false,
+      error: {
+        code: "SIMULATION_FAILED",
+        message: "The refund could not be simulated. Refresh the tournament status and try again.",
+      },
+    });
+    expect(diagnostic).not.toHaveBeenCalled();
+    diagnostic.mockRestore();
+  });
+
+  it("reports an already paid refund as a conflict rather than a wrong asset", async () => {
+    mocks
+      .built()
+      .buildClaimRefund.mockRejectedValueOnce(
+        new EscrowSdkError("REFUND_ALREADY_CLAIMED", "This player's refund has already been paid"),
+      );
+    const response = await refund(
+      request(`/${tournamentId}/refund`, {
+        playerAddress: players[0],
+        submitterAddress: players[0],
+      }),
+      ctx,
+    );
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("REFUND_ALREADY_CLAIMED");
+  });
+
+  it("reconciles missed refund events from a known older escrow without blocking remaining claims", async () => {
+    const { escrowVersion } = await import("@/lib/stellar/escrow-sdk");
+    vi.mocked(escrowVersion).mockResolvedValueOnce("UNSUPPORTED");
+    mocks.built().readRefundClaimedPlayers.mockResolvedValueOnce([players[0], players[2]]);
+    mocks
+      .built()
+      .readSettlementDeadline.mockResolvedValueOnce(BigInt(Math.floor(Date.now() / 1000) - 60));
+    mocks.built().readPool.mockResolvedValueOnce(30n);
+    const response = await detail(
+      new Request(`http://localhost:3000/api/tournaments/${tournamentId}`) as never,
+      ctx,
+    );
+    const { data } = await response.json();
+    expect(data.refundClaimedPlayers).toEqual([players[0], players[2]]);
+    expect(data.refundsSupported).toBe(true);
+    expect(data.refundsClaimable).toBe(true);
+    expect(data.pool).toBe("30");
+    expect(data.contractVersion).toBe("UNSUPPORTED");
+  });
+
   it("marks finalize and cancel only after confirmed SDK submissions", async () => {
     mocks.submitResult = { hash: "hash", status: "FAILED" };
     expect(
@@ -586,7 +665,16 @@ describe("SDK-backed tournament routes", () => {
       Object.assign(new Error("Unsupported legacy ABI"), { status: 409 }),
     );
     expect(
-      (await join(request(`/${tournamentId}/join`, { playerAddress: players[0] }), ctx)).status,
+      (
+        await join(
+          request(`/${tournamentId}/join`, {
+            playerAddress: players[0],
+            name: "Player 1",
+            contactNumber: "+1234567890",
+          }),
+          ctx,
+        )
+      ).status,
     ).toBe(409);
   });
 
@@ -725,7 +813,18 @@ describe("SDK-backed tournament routes", () => {
       "submit",
       () => deployOrSubmit(request(`/${tournamentId}/submit`, { ...signed, intent: "join" }), ctx),
     ],
-    ["join", () => join(request(`/${tournamentId}/join`, { playerAddress: players[0] }), ctx)],
+    [
+      "join",
+      () =>
+        join(
+          request(`/${tournamentId}/join`, {
+            playerAddress: players[0],
+            name: "Player 1",
+            contactNumber: "+1234567890",
+          }),
+          ctx,
+        ),
+    ],
     [
       "finalize",
       () =>

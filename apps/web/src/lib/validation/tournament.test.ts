@@ -251,13 +251,53 @@ describe("submitSchema", () => {
 // --- joinSchema ---
 
 describe("joinSchema", () => {
-  it("accepts a valid player address", () => {
-    const r = joinSchema.safeParse({ playerAddress: G });
+  it("accepts a valid player address, name, and contact number", () => {
+    const r = joinSchema.safeParse({
+      playerAddress: G,
+      name: "Player One",
+      contactNumber: "+1-555-123-4567",
+    });
     expect(r.success).toBe(true);
   });
 
-  it("rejects invalid player address", () => {
-    expect(joinSchema.safeParse({ playerAddress: "bad" }).success).toBe(false);
+  it("rejects missing or invalid player address", () => {
+    expect(
+      joinSchema.safeParse({
+        playerAddress: "bad",
+        name: "Player One",
+        contactNumber: "+1-555-123-4567",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects missing or empty name", () => {
+    expect(
+      joinSchema.safeParse({
+        playerAddress: G,
+        name: "",
+        contactNumber: "+1-555-123-4567",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects names containing offensive language", () => {
+    expect(
+      joinSchema.safeParse({
+        playerAddress: G,
+        name: "bad_f_u_c_k",
+        contactNumber: "+1-555-123-4567",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects missing or invalid contact number", () => {
+    expect(
+      joinSchema.safeParse({
+        playerAddress: G,
+        name: "Player One",
+        contactNumber: "12",
+      }).success,
+    ).toBe(false);
   });
 });
 

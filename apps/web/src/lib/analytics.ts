@@ -4,7 +4,14 @@ import posthog from "posthog-js";
 
 export const ANALYTICS_CONSENT_KEY = "ggg_cookie_consent";
 
-export type WalletTransactionType = "deploy" | "join" | "claim_refund" | "finalize" | "cancel";
+export type WalletTransactionType =
+  | "deploy"
+  | "join"
+  | "claim_refund"
+  | "finalize"
+  | "cancel"
+  | "fund_prize"
+  | "claim_sponsorship_refund";
 
 function captureWithConsent(event: string, properties: Record<string, string>): void {
   if (!process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN || typeof window === "undefined") return;

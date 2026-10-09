@@ -2,6 +2,10 @@
 
 Running log of shipped features (append one entry per change), per the auto-dev workflow.
 
+## Issue #351 - Post-Instawards release report
+
+Added a dated GitBook release record for the UX, onboarding, and developer-discovery promotion. It maps the SDK CTA, simplified creation copy, Guidelines, role manuals, role-journey smoke coverage, related layout refinements, CI, public endpoints, and the separate historical #347 Testnet evidence. The completed Week 4 validation package remains unchanged as the canonical SOW record.
+
 ## Issue #363 - Player participation confidence and follow-through
 
 Confirmed joins now produce a persistent registration summary with the public tournament link,
@@ -333,3 +337,26 @@ and focus management that returns people to the control that opened the modal.
 ## Issue #362 - Organizer preparation, preview, and post-create guidance
 
 Tournament creation now includes payout-rank presets backed by the existing distribution calculations and a pre-deployment review of the public title, game, entry fee, deadline, referee, payout ranks, and cover status. Browser draft guidance makes clear that only non-wallet public fields are restored; organizer and referee wallets, uploaded covers, and secret data are not persisted. After deployment confirmation, organizers receive a concise checklist and safe links to the public tournament and organizer dashboard instead of being redirected before they can review the next steps.
+
+## Issue #387 — Configurable tournament capacity
+
+New tournaments default to 100 places and accept a cap from the payout-rank count through 100. The cap is restored with public drafts, reviewed before signing, persisted in a forward migration, and signed into the escrow constructor. Contract registration checks capacity before collecting any fee; full tournaments still support settlement, cancellation, and deadline refunds. Confirmed SSE events refresh the public snapshot and unique roster; public and organizer views show confirmed count, cap, remaining places, and registration closure. Historical rows keep a null cap and unsupported contracts stay explicitly read-only.
+
+Bindings were regenerated from the locally built cap ABI (WASM hash `0cd46bf10a89710f85997f81297626af9efc0041a40b448d14f84296d6e85d27`). Uploading that artifact and changing a deployed environment are separate operations; no existing contract or deployment was changed. Apply the new database migration before rollout. Roll back app and contract configuration together; retain the additive nullable column.
+
+## Issue #389 — Free entry and organizer-sponsored prizes
+
+Creation and restored drafts support Paid/Free entry and an optional organizer prize in the selected XLM/USDC asset, using exact seven-decimal conversion and bounded integer units. Free entrants authenticate and occupy one place without an entry-fee transfer. Initial sponsorship is part of the organizer-signed constructor; later top-ups and sponsorship returns use simulated, organizer-signed transactions with owner checks and exact prepared-XDR validation. Uncertain broadcasts retain a hash and must be checked before another attempt. Confirmed contract events reconcile funding and returns idempotently, separately from participant fees, refunds, and payouts; the public pool reads the actual on-chain balance. No-prize tournaments record ranked winners without zero-value token transfers.
+
+The contract locks sponsorship during play. Before successful settlement, cancellation or inclusive deadline expiry allows one organizer-only return of sponsored principal, including when nobody joined. Paid players reclaim only their own entry fees; free players have no entry-fee refund. Settlement is atomic, including failure of a later payout: no partial payouts persist. See [the sponsorship policy](sponsored-prizes.md). Existing paid/legacy deployments retain their ABI and explicit read-only behavior; the subscriber continues reconciling their events.
+
+Apply both additive migrations before rollout. The final sponsorship bindings were regenerated from WASM `769455b00dc273b8a9fcdcd7fedaf136738448e08eca90bd32d3371580259ae9`; upload/configuration and any funded network tests require separate authorization and were not performed. Deploy the SDK, app, and subscriber together against that configured artifact. Roll back those components/configuration together; retain the additive migration and continue reconciling already deployed contracts.
+## Issue #388 — Referee-assisted random winners
+
+The referee settlement console offers secure browser sampling without replacement for 1–10 distinct confirmed participants. Rejection sampling avoids modulo bias. An existing selection is replaced only after explicit confirmation; manual editing remains available and labels the selection manual. Drawing and the new ranked-address/share/amount review never broadcast a transaction. Signing uses the reviewed ordered addresses, and a rejected or retried signature retains that list. The SDK revalidates the referee, confirmed on-chain players, payout count, deadline, and lifecycle before preparing finalization; the contract remains the authority for settlement.
+
+This is a referee-assisted draw, not independently verifiable raffle randomness. The referee can redraw or manually edit before review. A settled receipt is still reconciled from on-chain results. No contract ABI change is required. Rollback restores manual selection using the existing settlement API.
+
+## Deadline refund reconciliation
+
+Refund availability and the remaining pool now reconcile against confirmed escrow instance storage, including refunds missed by the event subscriber. An already paid player receives a clear conflict and the wallet action refreshes and disables instead of reporting a wrong asset. Generic simulation failures no longer imply an asset mismatch. The known paid and participant-cap escrow versions retain individual refund build/submission support with exact prepared-XDR validation; other actions and unknown versions keep their existing ABI restrictions. No contract change, migration, or funded transaction is required.

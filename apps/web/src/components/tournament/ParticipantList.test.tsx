@@ -80,4 +80,20 @@ describe("ParticipantList", () => {
     render(<ParticipantList participants={participants} />);
     expect(screen.getByRole("list")).toBeInTheDocument();
   });
+
+  it("renders participant display name alongside address when present", () => {
+    render(
+      <ParticipantList
+        participants={[
+          {
+            playerAddr: "GABCDE123456ABCDE123456ABCDE123456ABCDE123456ABCDE123456A",
+            name: "DragonSlayer",
+            joinedAt: "2025-01-01T10:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText("DragonSlayer")).toBeInTheDocument();
+    expect(screen.getByText(/GABCDE/)).toBeInTheDocument();
+  });
 });

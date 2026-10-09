@@ -32,7 +32,7 @@ export type TournamentStatusValue = z.infer<typeof statusSchema>;
 
 // --- Coercing amount: JSON sends strings; BigInt end-to-end ---
 
-const i128AmountFromString = z
+export const i128AmountFromString = z
   .string()
   .min(1, "Amount required")
   .transform((s, ctx) => {
@@ -45,6 +45,19 @@ const i128AmountFromString = z
   })
   .pipe(i128Amount);
 
+const nonnegativeAmountFromString = z
+  .string()
+  .regex(/^\d{1,19}$/, "Amount must be an unsigned integer in token units")
+  .transform((s) => BigInt(s))
+  .pipe(z.bigint().min(0n).max(9_223_372_036_854_775_807n));
+export const fundPrizeSchema = z.object({
+  amount: nonnegativeAmountFromString.pipe(z.bigint().positive()),
+});
+export const sponsorshipActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("FUND"), amount: fundPrizeSchema.shape.amount }),
+  z.object({ action: z.literal("REFUND") }),
+]);
+
 // --- createTournamentSchema ---
 
 export const coverImageKeySchema = z
@@ -55,7 +68,10 @@ export const createTournamentSchema = z
   .object({
     name: z.string().min(1).max(120),
     gameTitle: z.string().min(1).max(120),
-    entryFee: i128AmountFromString,
+    entryMode: z.enum(["PAID", "FREE"]).default("PAID"),
+    entryFee: nonnegativeAmountFromString,
+    sponsoredPrize: nonnegativeAmountFromString.default(0n),
+    maxParticipants: z.number().int().min(1).max(100).default(100),
     asset: assetSchema,
     refereeAddress: stellarPublicKey,
     organizerAddress: stellarPublicKey,
@@ -71,6 +87,23 @@ export const createTournamentSchema = z
     path: ["refereeAddress"],
   })
   .superRefine((v, ctx) => {
+    if (
+      (v.entryMode === "FREE" && v.entryFee !== 0n) ||
+      (v.entryMode === "PAID" && v.entryFee <= 0n)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["entryFee"],
+        message: "Free entry requires zero; paid entry requires a positive fee",
+      });
+    }
+    if (v.maxParticipants < v.distributionBps.length) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Participant cap must accommodate every payout rank",
+        path: ["maxParticipants"],
+      });
+    }
     const now = Math.floor(Date.now() / 1000);
     if (v.settlementDeadline <= now) {
       ctx.addIssue({
@@ -99,13 +132,51 @@ export type CreateTournamentInput = z.infer<typeof createTournamentSchema>;
 
 export const submitSchema = z.object({
   signedXdr,
-  intent: z.enum(["deploy", "join", "claim_refund", "finalize", "cancel"]),
+  intent: z.enum([
+    "deploy",
+    "join",
+    "claim_refund",
+    "finalize",
+    "cancel",
+    "fund_prize",
+    "claim_sponsorship_refund",
+  ]),
 });
 export type SubmitInput = z.infer<typeof submitSchema>;
 
+import { validateParticipantName, validateContactNumber } from "./name-filter";
+
 // --- joinSchema ---
 
-export const joinSchema = z.object({ playerAddress: stellarPublicKey });
+export const participantNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Name must be at least 2 characters")
+  .max(50, "Name must be at most 50 characters")
+  .superRefine((val, ctx) => {
+    const res = validateParticipantName(val);
+    if (!res.valid) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: res.error ?? "Invalid name" });
+    }
+  });
+
+export const participantContactSchema = z
+  .string()
+  .trim()
+  .min(5, "Contact number must be at least 5 characters")
+  .max(30, "Contact number must be at most 30 characters")
+  .superRefine((val, ctx) => {
+    const res = validateContactNumber(val);
+    if (!res.valid) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: res.error ?? "Invalid contact number" });
+    }
+  });
+
+export const joinSchema = z.object({
+  playerAddress: stellarPublicKey,
+  name: participantNameSchema,
+  contactNumber: participantContactSchema,
+});
 export type JoinInput = z.infer<typeof joinSchema>;
 
 export const participationQuerySchema = z.object({ playerAddress: stellarPublicKey });

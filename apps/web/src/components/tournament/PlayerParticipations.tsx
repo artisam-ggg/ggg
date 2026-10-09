@@ -15,7 +15,16 @@ const participationSchema = z.object({
   gameTitle: z.string(),
   asset: z.enum(["XLM", "USDC"]),
   entryFee: z.string(),
-  displayStatus: z.enum(["DRAFT", "ACTIVE", "REFUNDS_OPEN", "REFUNDED", "CANCELLED", "FINISHED"]),
+  displayStatus: z.enum([
+    "DRAFT",
+    "ACTIVE",
+    "FULL",
+    "EXPIRED",
+    "REFUNDS_OPEN",
+    "REFUNDED",
+    "CANCELLED",
+    "FINISHED",
+  ]),
   state: z.enum([
     "REGISTERED",
     "PAYOUT_READY",
@@ -69,6 +78,8 @@ function participationCopy(item: Participation) {
   if (item.state === "SETTLED") {
     return "The tournament settled with no confirmed payout recorded for this wallet.";
   }
+  if (item.entryFee === "0")
+    return "Free entry: no tournament entry fee was transferred. You cannot claim organizer-sponsored funds.";
   return `${formatStroops(item.entryFee)} ${item.asset} is held by the tournament's Soroban escrow, not by GGG.`;
 }
 

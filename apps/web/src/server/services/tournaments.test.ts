@@ -5,6 +5,7 @@ const OTHER_PLAYER = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
 vi.mock("@/lib/db", () => ({
   prisma: {
+    tournament: { findUnique: vi.fn() },
     participant: { findMany: vi.fn() },
     joinSubmission: { findMany: vi.fn() },
   },
@@ -14,8 +15,13 @@ vi.mock("@/lib/env", () => ({
 }));
 
 import { prisma } from "@/lib/db";
-import { listPendingJoinSubmissions, listPlayerParticipations } from "./tournaments";
+import {
+  listPendingJoinSubmissions,
+  listPlayerParticipations,
+  getOrganizerParticipants,
+} from "./tournaments";
 
+const findUnique = prisma.tournament.findUnique as unknown as ReturnType<typeof vi.fn>;
 const findMany = prisma.participant.findMany as unknown as ReturnType<typeof vi.fn>;
 const findPending = prisma.joinSubmission.findMany as unknown as ReturnType<typeof vi.fn>;
 
@@ -104,3 +110,62 @@ describe("listPendingJoinSubmissions", () => {
     });
   });
 });
+
+it("free entrants never receive a refund entitlement after cancellation or expiry", async () => {
+  findMany.mockResolvedValue([
+    participation("free_cancel", { entryFee: 0n, status: "CANCELLED" }),
+    participation("free_expired", { entryFee: 0n, settlementDeadline: new Date(0) }),
+  ]);
+  const items = await listPlayerParticipations(PLAYER);
+  expect(items.map((item) => item.displayStatus)).toEqual(["CANCELLED", "EXPIRED"]);
+  expect(
+    items.every(
+      (item) =>
+        item.refundReason === null && item.refund === null && item.state !== "REFUND_AVAILABLE",
+    ),
+  ).toBe(true);
+});
+
+describe("getOrganizerParticipants", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("returns full participant details including confidential contact numbers for organizer", async () => {
+    findUnique.mockResolvedValue({ id: "t_1", organizerId: "org_user" });
+    findMany.mockResolvedValue([
+      {
+        playerAddr: PLAYER,
+        name: "ProPlayer",
+        contactNumber: "+1-555-0199",
+        joinedAt: new Date("2026-10-09T00:00:00.000Z"),
+        joinTxHash: "TX_HASH_1",
+      },
+    ]);
+
+    const result = await getOrganizerParticipants("t_1", "org_user");
+    expect(result).toEqual([
+      {
+        playerAddr: PLAYER,
+        name: "ProPlayer",
+        contactNumber: "+1-555-0199",
+        joinedAt: "2026-10-09T00:00:00.000Z",
+        joinTxHash: "TX_HASH_1",
+      },
+    ]);
+  });
+
+  it("throws 403 Forbidden if non-organizer attempts to access confidential contact numbers", async () => {
+    findUnique.mockResolvedValue({ id: "t_1", organizerId: "org_user" });
+
+    await expect(getOrganizerParticipants("t_1", "other_user")).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+
+  it("returns null if tournament does not exist", async () => {
+    findUnique.mockResolvedValue(null);
+
+    const result = await getOrganizerParticipants("non_existent", "org_user");
+    expect(result).toBeNull();
+  });
+});
+

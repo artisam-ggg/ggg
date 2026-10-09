@@ -14,12 +14,16 @@ const participants: {
   playerAddr: string;
   joinTxHash: string;
   joinedAt?: Date;
+  name?: string | null;
+  contactNumber?: string | null;
 }[] = [];
 const joinSubmissions: {
   txHash: string;
   tournamentId: string;
   playerAddr: string;
   submittedAt: Date;
+  name?: string | null;
+  contactNumber?: string | null;
 }[] = [];
 const payouts: { rank: number; playerAddr: string; amount: bigint; txHash: string }[] = [];
 const tournaments: Record<string, Record<string, unknown>> = {
@@ -144,6 +148,8 @@ describe("applyEvent", () => {
       txHash: "tx-reg-pending",
       tournamentId: "t1",
       playerAddr: "GPLAYER1",
+      name: "PlayerOne",
+      contactNumber: "+1234567890",
       submittedAt: new Date("2026-09-17T14:00:00.000Z"),
     });
 
@@ -156,6 +162,8 @@ describe("applyEvent", () => {
     });
 
     expect(participants[0]?.joinedAt).toEqual(new Date("2026-09-17T14:00:00.000Z"));
+    expect(participants[0]?.name).toBe("PlayerOne");
+    expect(participants[0]?.contactNumber).toBe("+1234567890");
     expect(joinSubmissions).toHaveLength(0);
   });
 
@@ -280,4 +288,37 @@ describe("applyEvent", () => {
     ).resolves.toBeNull();
     expect(events).toHaveLength(0);
   });
+});
+
+it("reconciles confirmed sponsorship once without creating participant or payout records", async () => {
+  const organizer = "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI";
+  const tournament = { id: "t1", contractId: "CABC" };
+  const event = {
+    eventId: "fund-event",
+    type: "PRIZE_FUNDED" as const,
+    ledger: 120,
+    txHash: "fund-tx",
+    data: { organizer, amount: "100", poolAfter: "100" },
+  };
+  expect(await applyEvent(tournament, event)).toMatchObject({ type: "PRIZE_FUNDED" });
+  expect(await applyEvent(tournament, event)).toBeNull();
+  expect(participants).toHaveLength(0);
+  expect(payouts).toHaveLength(0);
+  expect(
+    await applyEvent(tournament, {
+      ...event,
+      eventId: "invalid-fund",
+      txHash: "invalid-fund",
+      data: { ...event.data, amount: "-1" },
+    }),
+  ).toBeNull();
+  const returned = {
+    ...event,
+    type: "SPONSOR_REFUNDED" as const,
+    eventId: "return-event",
+    txHash: "return-tx",
+    data: { organizer, amount: "100" },
+  };
+  expect(await applyEvent(tournament, returned)).toMatchObject({ type: "SPONSOR_REFUNDED" });
+  expect(await applyEvent(tournament, returned)).toBeNull();
 });
