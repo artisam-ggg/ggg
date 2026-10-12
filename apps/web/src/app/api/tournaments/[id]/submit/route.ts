@@ -71,11 +71,14 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     return err("INVALID_REQUEST", parsed.error.issues[0]?.message ?? "Invalid input", 400);
   }
 
-  // 5. Players authorize joins and referees authorize finalization with their
+  // 5. Players authorize joins and refunds, and referees authorize finalization with their
   // wallet. The service validates the exact prepared XDR; the contract then
   // enforces the signer's authorization on-chain.
   let userId: string | null = null;
-  const walletAuthorized = parsed.data.intent === "join" || parsed.data.intent === "finalize";
+  const walletAuthorized =
+    parsed.data.intent === "join" ||
+    parsed.data.intent === "finalize" ||
+    parsed.data.intent === "claim_refund";
   if (!walletAuthorized) {
     try {
       userId = (await requireUser(undefined, false)).id;
