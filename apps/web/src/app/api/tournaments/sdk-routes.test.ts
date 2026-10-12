@@ -725,7 +725,7 @@ describe("SDK-backed tournament routes", () => {
     expect(mocks.participantUpsert).toHaveBeenCalledOnce();
   });
 
-  it.each(["deploy", "cancel", "claim_refund"] as const)(
+  it.each(["deploy", "cancel"] as const)(
     "requires an app session for %s submission",
     async (intent) => {
       vi.mocked(requireUser).mockRejectedValueOnce(new AuthError("Authentication required", 401));
@@ -738,15 +738,18 @@ describe("SDK-backed tournament routes", () => {
     },
   );
 
-  it("submits a wallet-signed referee finalization without an app session", async () => {
-    const response = await deployOrSubmit(
-      request(`/${tournamentId}/submit`, { ...signed, intent: "finalize" }),
-      ctx,
-    );
-    expect(response.status).toBe(200);
-    expect(requireUser).not.toHaveBeenCalled();
-    expect(mocks.validate).toHaveBeenCalledOnce();
-  });
+  it.each(["finalize", "claim_refund"] as const)(
+    "submits a wallet-signed %s without an app session",
+    async (intent) => {
+      const response = await deployOrSubmit(
+        request(`/${tournamentId}/submit`, { ...signed, intent }),
+        ctx,
+      );
+      expect(response.status).toBe(200);
+      expect(requireUser).not.toHaveBeenCalled();
+      expect(mocks.validate).toHaveBeenCalledOnce();
+    },
+  );
 
   it("rejects oversized submit bodies before authentication or submission", async () => {
     const response = await deployOrSubmit(
@@ -785,14 +788,28 @@ describe("SDK-backed tournament routes", () => {
     expect(keys[0]).toContain(`${tournamentId}:finalize:`);
   });
 
-  it("scopes non-deployment idempotency results to the user and intent", async () => {
+  it("scopes public refund claim idempotency to the signed transaction", async () => {
     const body = { ...signed, intent: "claim_refund" };
+    await deployOrSubmit(request(`/${tournamentId}/submit`, body), ctx);
+    await deployOrSubmit(request(`/${tournamentId}/submit`, body), ctx);
+    await deployOrSubmit(
+      request(`/${tournamentId}/submit`, { ...body, signedXdr: "AAAAAgAAAAB=" }),
+      ctx,
+    );
+    const keys = vi.mocked(withIdempotency).mock.calls.map(([key]) => key);
+    expect(keys[0]).toBe(keys[1]);
+    expect(keys[2]).not.toBe(keys[0]);
+    expect(keys[0]).toContain(`${tournamentId}:claim_refund:`);
+  });
+
+  it("scopes non-deployment idempotency results to the user and intent", async () => {
+    const body = { ...signed, intent: "cancel" };
     await deployOrSubmit(request(`/${tournamentId}/submit`, body), ctx);
     mocks.userId = "other";
     await deployOrSubmit(request(`/${tournamentId}/submit`, body), ctx);
     expect(vi.mocked(withIdempotency).mock.calls.map(([key]) => key)).toEqual([
-      `${tournamentId}:owner:claim_refund:key`,
-      `${tournamentId}:other:claim_refund:key`,
+      `${tournamentId}:owner:cancel:key`,
+      `${tournamentId}:other:cancel:key`,
     ]);
   });
 
