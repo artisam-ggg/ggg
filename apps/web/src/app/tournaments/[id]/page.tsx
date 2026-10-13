@@ -74,14 +74,16 @@ export default async function TournamentDetailPage({
         <BackButton href="/tournaments" />
       </div>
 
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-6">
         <div>
           <p className="label-caps text-on-surface-variant">{t.gameTitle}</p>
-          <h1 className="text-[48px] font-extrabold -tracking-[0.04em] text-on-surface">
+          <h1 className="text-[40px] md:text-[48px] font-extrabold -tracking-[0.04em] text-on-surface">
             {t.name}
           </h1>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <span className="data-mono text-xs text-on-surface-variant">ID {t.id}</span>
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <span className="data-mono text-xs rounded-lg bg-surface-container-high px-2.5 py-1 text-on-surface-variant border border-outline-variant/40">
+              ID {t.id}
+            </span>
             {t.contractId && <CopyTournamentLink url={joinUrl} />}
             {t.contractId && <ContractAddress value={t.contractId} />}
             {t.contractUrl && t.contractId && (
@@ -90,7 +92,7 @@ export default async function TournamentDetailPage({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="explorer-link"
-                className="label-caps text-electric-violet underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
+                className="label-caps rounded-lg bg-surface-container-high px-2.5 py-1 text-xs text-electric-violet underline hover:text-acid-yellow transition border border-outline-variant/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
                 aria-label="View contract on Stellar explorer"
               >
                 Explorer ↗
@@ -103,11 +105,14 @@ export default async function TournamentDetailPage({
 
       {t.coverImageUrl && <TournamentCover src={t.coverImageUrl} name={t.name} />}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <TournamentLifecycle {...lifecycleProps} />
         </div>
-        <section aria-label="Settlement timing" className="kinetic-glass h-full rounded-2xl p-6">
+        <section
+          aria-label="Settlement timing"
+          className="kinetic-glass h-full rounded-2xl p-6 shadow-sm"
+        >
           <p className="label-caps text-on-surface-variant">Settlement deadline</p>
           <div className="data-mono mt-4 text-sm text-on-surface">
             {t.settlementDeadline ? (
@@ -126,7 +131,7 @@ export default async function TournamentDetailPage({
       {t.refundsClaimable && (
         <section
           aria-labelledby="cancelled-heading"
-          className="mt-8 rounded-2xl border-2 border-error bg-error-container p-6"
+          className="mt-8 rounded-2xl border-2 border-error bg-error-container p-6 shadow-sm"
         >
           <p id="cancelled-heading" className="label-caps text-error" role="alert">
             {allRefundsClaimed
@@ -159,7 +164,7 @@ export default async function TournamentDetailPage({
       )}
 
       {isOrganiser && t.contractVersion === "CURRENT" && (
-        <div className="mt-4">
+        <div className="mt-6">
           <SponsorshipCard
             tournamentId={t.id}
             organizerAddr={t.organizerAddr}
@@ -175,7 +180,7 @@ export default async function TournamentDetailPage({
       <TournamentEventsProvider tournamentId={t.id}>
         <div
           data-testid="tournament-bento-grid"
-          className="mt-4 grid grid-flow-row-dense gap-4 lg:grid-cols-12 [&>*]:min-w-0"
+          className="mt-6 grid grid-flow-row-dense gap-6 lg:grid-cols-12 [&>*]:min-w-0"
         >
           <div className="lg:col-span-8">
             <PrizePoolCounter

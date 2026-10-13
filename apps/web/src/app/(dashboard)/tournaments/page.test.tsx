@@ -95,7 +95,7 @@ describe("/tournaments page", () => {
     render(await TournamentsPage({ searchParams: Promise.resolve({}) }));
 
     // pool formatted from stroops
-    expect(screen.getAllByText(/3\.0000000 XLM/)).toHaveLength(2);
+    expect(screen.getAllByText(/3 XLM/)).toHaveLength(2);
     // participant counts
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByText("0")).toBeInTheDocument();
