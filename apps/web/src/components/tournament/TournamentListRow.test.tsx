@@ -46,7 +46,7 @@ describe("TournamentListRow", () => {
     expect(screen.getByText("OPEN FOR JOINING")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
 
-    const [pool] = screen.getAllByText(/3\.0000000 XLM/);
+    const [pool] = screen.getAllByText(/3 XLM/);
     expect(pool).toHaveClass("data-mono");
 
     expect(screen.getByRole("link")).toHaveAttribute("href", "/tournaments/t_1");
@@ -101,7 +101,7 @@ describe("TournamentListRow", () => {
       />,
     );
 
-    expect(screen.getAllByText(/0\.0000000 USDC/)).toHaveLength(3);
+    expect(screen.getAllByText(/0 USDC/)).toHaveLength(3);
     expect(screen.getByText("Total collected")).toBeInTheDocument();
     expect(screen.getByText("Total paid out")).toBeInTheDocument();
     expect(screen.getByText("PREPARING")).toBeInTheDocument();

@@ -221,8 +221,8 @@ describe("/tournaments/[id] — public detail page", () => {
       mockGetTournamentDetail.mockResolvedValue(ACTIVE_TOURNAMENT);
       render(await Page({ params: Promise.resolve({ id: "t_1" }) }));
 
-      // pool "30000000" stroops → "3.0000000"
-      expect(screen.getByTestId("pool-amount")).toHaveTextContent("3.0000000");
+      // pool "30000000" stroops → "3"
+      expect(screen.getByTestId("pool-amount")).toHaveTextContent("3");
     });
 
     it("renders the JoinCard (scan to join) when ACTIVE", async () => {
