@@ -1,7 +1,11 @@
 "use client";
 import freighter from "@stellar/freighter-api";
 import { apiResponseSchema } from "@/lib/api";
-import { captureWalletTransactionSucceeded, type WalletTransactionType } from "@/lib/analytics";
+import {
+  captureWalletTransactionSucceeded,
+  type WalletTransactionParticipant,
+  type WalletTransactionType,
+} from "@/lib/analytics";
 import { stellarPublicKey } from "@/lib/validation/tournament";
 import { stellarNetworkLabel } from "@/lib/stellar-network";
 import { z } from "zod";
@@ -81,6 +85,7 @@ export async function signAndSubmit(
   intent: WalletTransactionType,
   submitUrl: string,
   expectedPassphrase: string,
+  participant?: WalletTransactionParticipant,
 ): Promise<SubmitResult> {
   const address = await ensureWallet(expectedPassphrase);
 
@@ -118,7 +123,7 @@ export async function signAndSubmit(
   }
   if (json.data.ok) {
     const result = json.data.data;
-    captureWalletTransactionSucceeded(address, result.txHash, intent);
+    captureWalletTransactionSucceeded(address, result.txHash, intent, participant);
     return result;
   }
   const { code, message, txHash, retryable } = json.data.error;

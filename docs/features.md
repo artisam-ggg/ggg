@@ -308,6 +308,8 @@ The web app supports optional, consent-gated PostHog product analytics and maske
 
 Connected public wallet addresses are captured as `wallet_connected` event properties only after analytics consent and successful wallet/network validation. Wallet addresses do not replace the authenticated account ID, re-checks do not duplicate connection events, and session replay continues to mask all text and element attributes.
 
+Successful wallet transactions emit `wallet_transaction_succeeded` with `wallet_address`, `tx_hash`, and `transaction_type`. Successful tournament joins also include `email`, `username` (the participant name entered in the join form), and `contact_number` from that submission when its wallet matches the signing wallet. These details are event properties, are sent only after analytics consent and a successful submission response, and are not persisted in browser storage or added to person profiles. Failed, rejected, or pending submissions do not emit the success event; other transaction flows keep their existing wallet-only properties. PostHog supplies the event timestamp. The join notice, analytics banner, and privacy policies disclose the additional fields.
+
 ## Issue #262 — Reflect confirmed refund lifecycle in tournament badges
 
 Tournament detail and organizer-list badges now distinguish `ACTIVE`, `REFUNDS OPEN`, and `REFUNDED` using the confirmed settlement deadline, registered-player count, and persisted `REFUND_CLAIMED` events. Empty pools never imply a full refund, while cancelled and finished tournaments retain their terminal history. Refundable and cancelled views also show confirmed claim progress.

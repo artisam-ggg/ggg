@@ -26,6 +26,12 @@ import { ANALYTICS_CONSENT_KEY } from "./analytics";
 import { ensureWallet, signAndSubmit } from "./wallet";
 
 const PASS = "Test SDF Network ; September 2015";
+const participant = {
+  walletAddress: "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI",
+  email: "player@example.com",
+  username: "TestPlayer",
+  contactNumber: "+1 555-0199",
+};
 
 // Cast to mocked versions for .mockResolvedValueOnce usage
 const mocked = freighterApi as unknown as {
@@ -152,6 +158,52 @@ describe("signAndSubmit", () => {
     expect(posthog.capture).toHaveBeenCalledOnce();
   });
 
+  it("sends participant details to analytics only after a successful join response", async () => {
+    localStorage.setItem(ANALYTICS_CONSENT_KEY, "accepted");
+    const fetchMock = vi.fn(async () => {
+      expect(posthog.capture).not.toHaveBeenCalled();
+      return Response.json({ ok: true, data: { txHash: "JOIN_TX" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(signAndSubmit("U", "join", "/x", PASS, participant)).resolves.toEqual({
+      txHash: "JOIN_TX",
+    });
+
+    expect(posthog.capture).toHaveBeenCalledOnce();
+    expect(posthog.capture).toHaveBeenCalledWith("wallet_transaction_succeeded", {
+      wallet_address: participant.walletAddress,
+      tx_hash: "JOIN_TX",
+      transaction_type: "join",
+      email: "player@example.com",
+      username: "TestPlayer",
+      contact_number: "+1 555-0199",
+    });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ signedXdr: "SIGNED", intent: "join" });
+  });
+
+  it("does not send participant details while a submitted join is pending", async () => {
+    localStorage.setItem(ANALYTICS_CONSENT_KEY, "accepted");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          {
+            ok: false,
+            error: { code: "TX_PENDING", message: "Pending", txHash: "TX", retryable: true },
+          },
+          { status: 503 },
+        ),
+      ),
+    );
+
+    await expect(signAndSubmit("U", "join", "/x", PASS, participant)).rejects.toMatchObject({
+      details: { txHash: "TX", retryable: true },
+    });
+    expect(posthog.capture).not.toHaveBeenCalled();
+  });
+
   it("preserves structured submission failure details", async () => {
     localStorage.setItem(ANALYTICS_CONSENT_KEY, "accepted");
     vi.stubGlobal(
@@ -176,7 +228,7 @@ describe("signAndSubmit", () => {
           ),
       ),
     );
-    await expect(signAndSubmit("U", "deploy", "/x", PASS)).rejects.toMatchObject({
+    await expect(signAndSubmit("U", "join", "/x", PASS, participant)).rejects.toMatchObject({
       name: "SubmissionError",
       message: "Transaction failed on-chain",
       details: { code: "TX_FAILED", txHash: "TX_FAIL", retryable: false },
@@ -285,7 +337,7 @@ describe("signAndSubmit", () => {
       error: { code: 4, message: "Signing rejected" },
     });
     vi.stubGlobal("fetch", vi.fn());
-    await expect(signAndSubmit("U", "finalize", "/x", PASS)).rejects.toThrow(
+    await expect(signAndSubmit("U", "join", "/x", PASS, participant)).rejects.toThrow(
       "Transaction signature was not approved. Review the request in Freighter, then try again. Nothing was submitted.",
     );
     expect(posthog.capture).not.toHaveBeenCalled();

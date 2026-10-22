@@ -207,6 +207,7 @@ export function JoinCard(props: JoinCardProps) {
         "join",
         `/api/tournaments/${props.tournamentId}/submit`,
         props.passphrase,
+        { walletAddress: player, email, username: name, contactNumber },
       );
 
       // 3. Success — refresh so the participant list / pool updates.

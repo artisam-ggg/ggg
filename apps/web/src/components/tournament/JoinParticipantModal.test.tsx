@@ -30,6 +30,7 @@ describe("JoinParticipantModal", () => {
     expect(screen.getByLabelText(/contact number/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/email address/i)).toBeRequired();
     expect(screen.getByText(/confidentiality notice/i)).toBeInTheDocument();
+    expect(screen.getByText(/also sent to PostHog.*after a successful join/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /continue to wallet/i })).toBeDisabled();
   });
 
