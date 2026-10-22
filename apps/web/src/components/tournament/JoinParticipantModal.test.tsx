@@ -28,6 +28,7 @@ describe("JoinParticipantModal", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.getByLabelText(/participant name/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/contact number/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/email address/i)).toBeRequired();
     expect(screen.getByText(/confidentiality notice/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /continue to wallet/i })).toBeDisabled();
   });
@@ -70,12 +71,20 @@ describe("JoinParticipantModal", () => {
     fireEvent.change(nameInput, { target: { value: "CoolPlayer99" } });
     fireEvent.change(contactInput, { target: { value: "+1-555-0123" } });
 
+    expect(submitBtn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/email address/i), { target: { value: "invalid" } });
+    expect(submitBtn).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/valid email/i);
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: "player@example.com" },
+    });
     expect(submitBtn).not.toBeDisabled();
     fireEvent.click(submitBtn);
 
     expect(handleSubmit).toHaveBeenCalledWith({
       name: "CoolPlayer99",
       contactNumber: "+1-555-0123",
+      email: "player@example.com",
     });
   });
 

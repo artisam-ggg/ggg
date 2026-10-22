@@ -221,6 +221,7 @@ describe("SDK-backed tournament route integration", () => {
         playerAddress: player.publicKey(),
         name: "Pro Player",
         contactNumber: "+1234567890",
+        email: "player@example.com",
       }),
       {
         params: Promise.resolve({ id: tournamentId }),
@@ -241,6 +242,7 @@ describe("SDK-backed tournament route integration", () => {
         playerAddress: player.publicKey(),
         name: "Pro Player",
         contactNumber: "+1234567890",
+        email: "player@example.com",
       }),
       {
         params: Promise.resolve({ id: tournamentId }),
@@ -256,7 +258,12 @@ describe("SDK-backed tournament route integration", () => {
       await prisma.participant.findUnique({
         where: { tournamentId_playerAddr: { tournamentId, playerAddr: player.publicKey() } },
       }),
-    ).toMatchObject({ joinTxHash: hash, name: "Pro Player", contactNumber: "+1234567890" });
+    ).toMatchObject({
+      joinTxHash: hash,
+      name: "Pro Player",
+      contactNumber: "+1234567890",
+      email: "player@example.com",
+    });
   });
 
   it("does not register a join when RPC confirmation fails", async () => {
@@ -265,6 +272,7 @@ describe("SDK-backed tournament route integration", () => {
         playerAddress: player.publicKey(),
         name: "Pro Player",
         contactNumber: "+1234567890",
+        email: "player@example.com",
       }),
       {
         params: Promise.resolve({ id: tournamentId }),
@@ -288,6 +296,7 @@ describe("SDK-backed tournament route integration", () => {
         playerAddress: player.publicKey(),
         name: "Pro Player",
         contactNumber: "+1234567890",
+        email: "player@example.com",
       }),
       {
         params: Promise.resolve({ id: tournamentId }),
@@ -329,6 +338,7 @@ describe("SDK-backed tournament route integration", () => {
         playerAddress: player.publicKey(),
         name: "Pro Player",
         contactNumber: "+1234567890",
+        email: "player@example.com",
       }),
       {
         params: Promise.resolve({ id: tournamentId }),
@@ -474,6 +484,7 @@ describe("SDK-backed tournament route integration", () => {
             playerAddress: player.publicKey(),
             name: "Pro Player",
             contactNumber: "+1234567890",
+            email: "player@example.com",
           }),
           ctx,
         )
@@ -625,6 +636,7 @@ describe("SDK-backed tournament route integration", () => {
         playerAddress: player.publicKey(),
         name: "Free Player",
         contactNumber: "+1234567890",
+        email: "player@example.com",
       }),
       {
         params: Promise.resolve({ id: tournamentId }),

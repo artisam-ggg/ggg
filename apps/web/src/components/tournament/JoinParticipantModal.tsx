@@ -1,14 +1,16 @@
 "use client";
 
 import { useState, useId, useEffect } from "react";
-import { Lock, User, Phone, X, ShieldCheck } from "lucide-react";
+import { Lock, User, Phone, Mail, X, ShieldCheck } from "lucide-react";
 import { validateParticipantName, validateContactNumber } from "@/lib/validation/name-filter";
+
+import { participantEmailSchema } from "@/lib/validation/tournament";
 
 interface JoinParticipantModalProps {
   open: boolean;
   playerAddress: string;
   onClose: () => void;
-  onSubmit: (data: { name: string; contactNumber: string }) => void;
+  onSubmit: (data: { name: string; contactNumber: string; email: string }) => void;
   isSubmitting?: boolean;
 }
 
@@ -21,6 +23,9 @@ export function JoinParticipantModal({
 }: JoinParticipantModalProps) {
   const [name, setName] = useState("");
   const [contactNumber, setContactNumber] = useState("");
+  const [email, setEmail] = useState("");
+  const [touchedEmail, setTouchedEmail] = useState(false);
+  const emailId = useId();
   const [touchedName, setTouchedName] = useState(false);
   const [touchedContact, setTouchedContact] = useState(false);
 
@@ -52,7 +57,8 @@ export function JoinParticipantModal({
 
   const isNameValid = nameValidation.valid;
   const isContactValid = contactValidation.valid;
-  const canSubmit = isNameValid && isContactValid && !isSubmitting;
+  const emailValidation = participantEmailSchema.safeParse(email);
+  const canSubmit = isNameValid && isContactValid && emailValidation.success && !isSubmitting;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -60,6 +66,7 @@ export function JoinParticipantModal({
     onSubmit({
       name: name.trim(),
       contactNumber: contactNumber.trim(),
+      email: email.trim(),
     });
   }
 
@@ -117,7 +124,8 @@ export function JoinParticipantModal({
           <Lock className="h-3.5 w-3.5 shrink-0 text-acid-yellow mt-0.5" aria-hidden="true" />
           <p className="text-[11px] leading-tight">
             <strong className="font-semibold text-on-surface">Confidentiality Notice:</strong>{" "}
-            Contact number is private and visible only to the tournament organizer.
+            Contact number and email address are private and visible only to the tournament
+            organizer.
           </p>
         </div>
 
@@ -206,6 +214,43 @@ export function JoinParticipantModal({
                 Phone, WhatsApp, or handle for match coordination.
               </p>
             )}
+          </div>
+
+          <div>
+            <label
+              htmlFor={emailId}
+              className="label-caps text-[11px] text-on-surface flex items-center gap-1.5"
+            >
+              <Mail className="h-3 w-3 text-acid-yellow" aria-hidden="true" />
+              Email Address
+            </label>
+            <input
+              id={emailId}
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setTouchedEmail(true);
+              }}
+              onBlur={() => setTouchedEmail(true)}
+              placeholder="e.g. player@example.com"
+              maxLength={254}
+              disabled={isSubmitting}
+              aria-invalid={touchedEmail && !emailValidation.success}
+              aria-describedby={`${emailId}-help`}
+              className={`milled-input mt-1 w-full rounded-lg h-9 px-3 text-base sm:text-xs text-on-surface placeholder:text-on-surface-variant/40 focus:border-acid-yellow focus:outline-none transition-all ${touchedEmail && !emailValidation.success ? "border-error focus:border-error" : ""}`}
+            />
+            <p
+              id={`${emailId}-help`}
+              role={touchedEmail && !emailValidation.success ? "alert" : undefined}
+              className={`mt-1 text-[11px] leading-tight ${touchedEmail && !emailValidation.success ? "text-error" : "text-on-surface-variant/70"}`}
+            >
+              {touchedEmail && !emailValidation.success
+                ? emailValidation.error.issues[0]?.message
+                : "Private email for tournament coordination."}
+            </p>
           </div>
 
           {/* Action Buttons: Responsive mobile-stack, desktop-inline */}

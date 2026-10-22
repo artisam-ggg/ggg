@@ -28,6 +28,8 @@ vi.mock("@/lib/db", () => ({
           {
             playerAddr: "G_P1",
             name: "ApexChampion",
+            email: "private@example.com",
+            contactNumber: "+1234567890",
             joinedAt: new Date("2025-01-01T00:00:00Z"),
             joinTxHash: "JT1",
           },
@@ -64,6 +66,8 @@ describe("GET /api/tournaments/[id]", () => {
     expect(json.data.participants[0].playerAddr).toBe("G_P1");
     expect(json.data.participants[0].name).toBe("ApexChampion");
     expect(json.data.participants[0].contactNumber).toBeUndefined();
+    expect(JSON.stringify(json)).not.toContain("private@example.com");
+    expect(json.data.participants[0]).not.toHaveProperty("email");
   });
 
   it("serializes all BigInt fields as strings", async () => {

@@ -99,6 +99,7 @@ model Participant {
   tournamentId  String
   playerAddr    String
   name          String?
+  email         String?
   contactNumber String?
   joinTxHash    String?
   joinedAt      DateTime   @default(now())
@@ -112,6 +113,7 @@ model JoinSubmission {
   tournamentId  String
   playerAddr    String
   name          String?
+  email         String?
   contactNumber String?
   submittedAt   DateTime
   createdAt     DateTime   @default(now())
