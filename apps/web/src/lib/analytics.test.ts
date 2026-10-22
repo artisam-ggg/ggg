@@ -14,6 +14,13 @@ import {
   captureWalletTransactionSucceeded,
 } from "./analytics";
 
+const participant = {
+  walletAddress: "GPLAYER",
+  email: "player@example.com",
+  username: "TestPlayer",
+  contactNumber: "+1 555-0199",
+};
+
 describe("consent-gated wallet analytics", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -54,11 +61,40 @@ describe("consent-gated wallet analytics", () => {
     expect(posthog.setPersonProperties).not.toHaveBeenCalled();
   });
 
+  it("includes registration details only on the matching wallet's successful transaction", () => {
+    localStorage.setItem(ANALYTICS_CONSENT_KEY, "accepted");
+
+    captureWalletTransactionSucceeded("GPLAYER", "TX_HASH", "join", participant);
+
+    expect(posthog.capture).toHaveBeenCalledWith("wallet_transaction_succeeded", {
+      wallet_address: "GPLAYER",
+      tx_hash: "TX_HASH",
+      transaction_type: "join",
+      email: "player@example.com",
+      username: "TestPlayer",
+      contact_number: "+1 555-0199",
+    });
+    expect(posthog.identify).not.toHaveBeenCalled();
+    expect(posthog.setPersonProperties).not.toHaveBeenCalled();
+  });
+
+  it("does not attach another wallet's registration details", () => {
+    localStorage.setItem(ANALYTICS_CONSENT_KEY, "accepted");
+
+    captureWalletTransactionSucceeded("GOTHER", "TX_HASH", "join", participant);
+
+    expect(posthog.capture).toHaveBeenCalledWith("wallet_transaction_succeeded", {
+      wallet_address: "GOTHER",
+      tx_hash: "TX_HASH",
+      transaction_type: "join",
+    });
+  });
+
   it.each([null, "declined"])("does not capture with consent %s", (consent) => {
     if (consent) localStorage.setItem(ANALYTICS_CONSENT_KEY, consent);
 
     captureWalletConnected("GPLAYER");
-    captureWalletTransactionSucceeded("GPLAYER", "TX_HASH", "join");
+    captureWalletTransactionSucceeded("GPLAYER", "TX_HASH", "join", participant);
 
     expect(posthog.capture).not.toHaveBeenCalled();
   });
@@ -68,7 +104,7 @@ describe("consent-gated wallet analytics", () => {
     localStorage.setItem(ANALYTICS_CONSENT_KEY, "accepted");
 
     captureWalletConnected("GPLAYER");
-    captureWalletTransactionSucceeded("GPLAYER", "TX_HASH", "join");
+    captureWalletTransactionSucceeded("GPLAYER", "TX_HASH", "join", participant);
 
     expect(posthog.capture).not.toHaveBeenCalled();
   });

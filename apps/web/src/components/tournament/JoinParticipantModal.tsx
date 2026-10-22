@@ -124,8 +124,10 @@ export function JoinParticipantModal({
           <Lock className="h-3.5 w-3.5 shrink-0 text-acid-yellow mt-0.5" aria-hidden="true" />
           <p className="text-[11px] leading-tight">
             <strong className="font-semibold text-on-surface">Confidentiality Notice:</strong>{" "}
-            Contact number and email address are private and visible only to the tournament
-            organizer.
+            Contact number and email address are shared with the tournament organizer and are not
+            public. If you accept optional analytics, your participant name (username), email
+            address, and contact number are also sent to PostHog with your wallet address and
+            transaction details after a successful join.
           </p>
         </div>
 

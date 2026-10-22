@@ -183,6 +183,12 @@ describe("JoinCard", () => {
         "join",
         "/api/tournaments/t_1/submit",
         "P",
+        {
+          walletAddress: PLAYER,
+          email: "player@example.com",
+          username: "TestPlayer",
+          contactNumber: "+1 555-0199",
+        },
       ),
     );
 
