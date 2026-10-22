@@ -71,6 +71,9 @@ function triggerJoinAndFillModal(name = "TestPlayer", contact = "+1 555-0199") {
   fireEvent.click(screen.getByRole("button", { name: /join tournament/i }));
   fireEvent.change(screen.getByLabelText(/participant name/i), { target: { value: name } });
   fireEvent.change(screen.getByLabelText(/contact number/i), { target: { value: contact } });
+  fireEvent.change(screen.getByLabelText(/email address/i), {
+    target: { value: "player@example.com" },
+  });
   fireEvent.click(screen.getByRole("button", { name: /continue to wallet/i }));
 }
 
@@ -220,6 +223,7 @@ describe("JoinCard", () => {
       playerAddress: PLAYER,
       name: "ShadowSniper",
       contactNumber: "+1-555-987-6543",
+      email: "player@example.com",
     });
   });
 

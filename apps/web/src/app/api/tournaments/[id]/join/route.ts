@@ -47,6 +47,7 @@ export async function POST(
       parsed.data.playerAddress,
       parsed.data.name,
       parsed.data.contactNumber,
+      parsed.data.email,
     );
     return ok(data);
   } catch (e) {

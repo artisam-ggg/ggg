@@ -165,6 +165,7 @@ import { withIdempotency } from "@/server/services/idempotency";
 import { assertSameOrigin, CsrfError } from "@/lib/csrf";
 import { rateLimit } from "@/lib/rate-limit";
 import { getTournamentDisplayStatus } from "@/server/services/tournaments";
+import { prisma } from "@/lib/db";
 
 const ctx = { params: Promise.resolve({ id: tournamentId }) };
 const deadline = Math.floor(Date.now() / 1000) + 2 * 60 * 60;
@@ -225,6 +226,55 @@ beforeEach(() => {
 });
 
 describe("SDK-backed tournament routes", () => {
+  it.each([undefined, "", "invalid"])(
+    "rejects a missing or invalid join email %s",
+    async (email) => {
+      const response = await join(
+        request(`/${tournamentId}/join`, {
+          playerAddress: players[0],
+          name: "Player 1",
+          contactNumber: "+1234567890",
+          email,
+        }),
+        ctx,
+      );
+      expect(response.status).toBe(400);
+      expect(mocks.built().buildJoin).not.toHaveBeenCalled();
+    },
+  );
+
+  it("persists private email through transaction preparation and confirmation", async () => {
+    const response = await join(
+      request(`/${tournamentId}/join`, {
+        playerAddress: players[0],
+        name: "Player 1",
+        contactNumber: "+1234567890",
+        email: " player@example.com ",
+      }),
+      ctx,
+    );
+    expect(response.status).toBe(200);
+    expect(prisma.joinSubmission.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ email: "player@example.com" }),
+        update: expect.objectContaining({ email: "player@example.com" }),
+      }),
+    );
+    vi.mocked(prisma.joinSubmission.upsert).mockResolvedValueOnce({
+      submittedAt: new Date("2026-09-22T00:00:00Z"),
+      email: "player@example.com",
+    } as never);
+    expect(
+      (await deployOrSubmit(request(`/${tournamentId}/submit`, { ...signed, intent: "join" }), ctx))
+        .status,
+    ).toBe(200);
+    expect(mocks.participantUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ email: "player@example.com" }),
+        update: expect.objectContaining({ email: "player@example.com" }),
+      }),
+    );
+  });
   it("creates one prepared constructor and activates only after confirmed deployment", async () => {
     const created = await create(
       request("", {
@@ -256,6 +306,7 @@ describe("SDK-backed tournament routes", () => {
             playerAddress: players[0],
             name: "Player 1",
             contactNumber: "+1234567890",
+            email: "player@example.com",
           }),
           ctx,
         )
@@ -671,6 +722,7 @@ describe("SDK-backed tournament routes", () => {
             playerAddress: players[0],
             name: "Player 1",
             contactNumber: "+1234567890",
+            email: "player@example.com",
           }),
           ctx,
         )
@@ -838,6 +890,7 @@ describe("SDK-backed tournament routes", () => {
             playerAddress: players[0],
             name: "Player 1",
             contactNumber: "+1234567890",
+            email: "player@example.com",
           }),
           ctx,
         ),

@@ -251,11 +251,35 @@ describe("submitSchema", () => {
 // --- joinSchema ---
 
 describe("joinSchema", () => {
+  it.each([undefined, "", "invalid", "player@", "a".repeat(255) + "@example.com"])(
+    "rejects missing or invalid email %s",
+    (email) => {
+      expect(
+        joinSchema.safeParse({
+          playerAddress: G,
+          name: "Player One",
+          contactNumber: "+1234567890",
+          email,
+        }).success,
+      ).toBe(false);
+    },
+  );
+  it("trims email addresses", () => {
+    expect(
+      joinSchema.parse({
+        playerAddress: G,
+        name: "Player One",
+        contactNumber: "+1234567890",
+        email: "  player@example.com  ",
+      }).email,
+    ).toBe("player@example.com");
+  });
   it("accepts a valid player address, name, and contact number", () => {
     const r = joinSchema.safeParse({
       playerAddress: G,
       name: "Player One",
       contactNumber: "+1-555-123-4567",
+      email: "player@example.com",
     });
     expect(r.success).toBe(true);
   });
@@ -266,6 +290,7 @@ describe("joinSchema", () => {
         playerAddress: "bad",
         name: "Player One",
         contactNumber: "+1-555-123-4567",
+        email: "player@example.com",
       }).success,
     ).toBe(false);
   });
@@ -276,6 +301,7 @@ describe("joinSchema", () => {
         playerAddress: G,
         name: "",
         contactNumber: "+1-555-123-4567",
+        email: "player@example.com",
       }).success,
     ).toBe(false);
   });
@@ -286,6 +312,7 @@ describe("joinSchema", () => {
         playerAddress: G,
         name: "bad_f_u_c_k",
         contactNumber: "+1-555-123-4567",
+        email: "player@example.com",
       }).success,
     ).toBe(false);
   });
@@ -296,6 +323,7 @@ describe("joinSchema", () => {
         playerAddress: G,
         name: "Player One",
         contactNumber: "12",
+        email: "player@example.com",
       }).success,
     ).toBe(false);
   });

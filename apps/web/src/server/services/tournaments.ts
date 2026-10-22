@@ -266,6 +266,7 @@ export async function submitTournamentTx(
   let joinSubmittedAt: Date | null = null;
   let joinName: string | null = null;
   let joinContactNumber: string | null = null;
+  let joinEmail: string | null = null;
   if (input.intent === "join") {
     if (tournament.status !== "ACTIVE" || !tournament.contractId) {
       throw Object.assign(new Error("Tournament is not open for joining"), { status: 409 });
@@ -282,6 +283,7 @@ export async function submitTournamentTx(
       },
       update: {},
     });
+    joinEmail = submission.email ?? null;
     joinSubmittedAt = submission.submittedAt;
     joinName = (submission as { name?: string | null }).name ?? null;
     joinContactNumber = (submission as { contactNumber?: string | null }).contactNumber ?? null;
@@ -410,6 +412,7 @@ export async function submitTournamentTx(
           playerAddr: joinPlayer,
           name: joinName,
           contactNumber: joinContactNumber,
+          email: joinEmail,
           joinTxHash: result.hash,
           joinedAt: joinSubmittedAt,
         },
@@ -418,6 +421,7 @@ export async function submitTournamentTx(
           joinedAt: joinSubmittedAt,
           ...(joinName ? { name: joinName } : {}),
           ...(joinContactNumber ? { contactNumber: joinContactNumber } : {}),
+          ...(joinEmail ? { email: joinEmail } : {}),
         },
       });
       await prisma.joinSubmission.deleteMany({ where: { txHash: joinTxHash } });
@@ -604,6 +608,7 @@ export async function buildJoin(
   playerAddress: string,
   name?: string | null,
   contactNumber?: string | null,
+  email?: string | null,
 ): Promise<{ unsignedXdr: string; network: string }> {
   const t = await prisma.tournament.findUnique({ where: { id } });
   if (!t) {
@@ -624,7 +629,7 @@ export async function buildJoin(
   const prepared = await sdk.buildJoin(playerAddress);
   const saved = await savePrepared(id, prepared);
 
-  if (name || contactNumber) {
+  if (name || contactNumber || email) {
     await prisma.joinSubmission.upsert({
       where: { txHash: prepared.hash },
       create: {
@@ -633,11 +638,13 @@ export async function buildJoin(
         playerAddr: playerAddress,
         name: name?.trim() ?? null,
         contactNumber: contactNumber?.trim() ?? null,
+        email: email?.trim() ?? null,
         submittedAt: new Date(),
       },
       update: {
         ...(name ? { name: name.trim() } : {}),
         ...(contactNumber ? { contactNumber: contactNumber.trim() } : {}),
+        ...(email ? { email: email.trim() } : {}),
       },
     });
   }
@@ -924,6 +931,7 @@ export async function getOrganizerParticipants(id: string, userId: string) {
     playerAddr: p.playerAddr,
     name: p.name,
     contactNumber: p.contactNumber,
+    email: p.email,
     joinedAt: p.joinedAt.toISOString(),
     joinTxHash: p.joinTxHash,
   }));

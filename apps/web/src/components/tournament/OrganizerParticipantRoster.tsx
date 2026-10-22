@@ -7,6 +7,7 @@ export interface OrganizerParticipant {
   playerAddr: string;
   name?: string | null;
   contactNumber?: string | null;
+  email?: string | null;
   joinedAt: string | null;
   joinTxHash?: string | null;
 }
@@ -29,7 +30,7 @@ export function OrganizerParticipantRoster({
     const nameMatch = p.name ? p.name.toLowerCase().includes(q) : false;
     const addrMatch = p.playerAddr.toLowerCase().includes(q);
     const contactMatch = p.contactNumber ? p.contactNumber.toLowerCase().includes(q) : false;
-    return nameMatch || addrMatch || contactMatch;
+    return nameMatch || addrMatch || contactMatch || (p.email?.toLowerCase().includes(q) ?? false);
   });
 
   function handleCopyContact(contact: string, index: number) {
@@ -40,7 +41,10 @@ export function OrganizerParticipantRoster({
 
   function handleCopyAll() {
     const text = participants
-      .map((p) => `${p.name ?? "Anonymous"}: ${p.contactNumber ?? "N/A"} (${p.playerAddr})`)
+      .map(
+        (p) =>
+          `${p.name ?? "Anonymous"}: ${p.contactNumber ?? "N/A"}, ${p.email ?? "N/A"} (${p.playerAddr})`,
+      )
       .join("\n");
     void navigator.clipboard.writeText(text);
     setCopiedAll(true);
@@ -99,7 +103,7 @@ export function OrganizerParticipantRoster({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search participants by name, wallet, or contact…"
+              placeholder="Search participants by name, wallet, contact, or email…"
               className="w-full rounded-lg border border-outline bg-background/50 py-2 pl-9 pr-3 text-xs text-on-surface placeholder:text-on-surface-variant/50 focus:border-acid-yellow focus:outline-none focus:ring-1 focus:ring-acid-yellow"
             />
           </div>
@@ -127,6 +131,9 @@ export function OrganizerParticipantRoster({
                 </th>
                 <th scope="col" className="pb-2.5 font-semibold">
                   Confidential Contact
+                </th>
+                <th scope="col" className="pb-2.5 font-semibold">
+                  Confidential Email
                 </th>
                 <th scope="col" className="pb-2.5 text-right font-semibold">
                   Registered At
@@ -168,6 +175,13 @@ export function OrganizerParticipantRoster({
                             )}
                           </button>
                         </div>
+                      ) : (
+                        <span className="text-on-surface-variant/60 italic">Not provided</span>
+                      )}
+                    </td>
+                    <td className="py-3 pr-3">
+                      {p.email ? (
+                        <span className="data-mono text-electric-violet">{p.email}</span>
                       ) : (
                         <span className="text-on-surface-variant/60 italic">Not provided</span>
                       )}

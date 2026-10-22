@@ -172,10 +172,17 @@ export const participantContactSchema = z
     }
   });
 
+export const participantEmailSchema = z
+  .string()
+  .trim()
+  .max(254, "Email address must be at most 254 characters")
+  .email("Enter a valid email address");
+
 export const joinSchema = z.object({
   playerAddress: stellarPublicKey,
   name: participantNameSchema,
   contactNumber: participantContactSchema,
+  email: participantEmailSchema,
 });
 export type JoinInput = z.infer<typeof joinSchema>;
 

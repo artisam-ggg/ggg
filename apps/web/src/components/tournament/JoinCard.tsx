@@ -159,9 +159,11 @@ export function JoinCard(props: JoinCardProps) {
   async function handleJoinSubmit({
     name,
     contactNumber,
+    email,
   }: {
     name: string;
     contactNumber: string;
+    email: string;
   }) {
     if (
       !player ||
@@ -180,11 +182,11 @@ export function JoinCard(props: JoinCardProps) {
     let network: "testnet" | "public" | null = null;
 
     try {
-      // 1. Build unsigned XDR from the server with participant name and contact number.
+      // 1. Build unsigned XDR and save the participant's registration details on the server.
       const buildRes = await fetch(`/api/tournaments/${props.tournamentId}/join`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ playerAddress: player, name, contactNumber }),
+        body: JSON.stringify({ playerAddress: player, name, contactNumber, email }),
       });
       const built = joinResponseSchema.safeParse(await buildRes.json());
       if (!built.success) throw new Error("Failed to build join transaction");
