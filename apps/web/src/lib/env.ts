@@ -45,7 +45,7 @@ const envSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().min(1),
   S3_FORCE_PATH_STYLE: booleanString.default(false),
 
-  // Optional server-only PostHog query access for the public homepage metrics.
+  // Optional server-only PostHog query access for private admin activity and aggregate homepage metrics.
   POSTHOG_PERSONAL_API_KEY: optionalNonEmptyString,
   POSTHOG_PROJECT_ID: optionalNonEmptyString,
   POSTHOG_API_HOST: httpsUrl.default("https://us.posthog.com"),

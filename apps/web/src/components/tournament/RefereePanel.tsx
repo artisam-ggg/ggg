@@ -27,6 +27,8 @@ export function RefereePanel({
       <div className="mt-4">
         <WalletButton
           expectedPassphrase={passphrase}
+          analyticsRole="REFEREE"
+          tournamentId={tournamentId}
           onConnected={(address) => {
             if (address === null) setState("idle");
             else setState(address === refereeAddr ? "match" : "mismatch");

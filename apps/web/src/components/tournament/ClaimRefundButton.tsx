@@ -129,7 +129,12 @@ export function ClaimRefundButton({
         Claim Refund requests one transaction that returns the escrowed entry fee to the joined
         wallet.
       </WalletActionNotice>
-      <WalletButton expectedPassphrase={passphrase} onConnected={setPlayer} />
+      <WalletButton
+        expectedPassphrase={passphrase}
+        onConnected={setPlayer}
+        analyticsRole="PLAYER"
+        tournamentId={tournamentId}
+      />
       {hasRefundEntitlement && (
         <p className="text-sm text-on-surface-variant">
           Confirmed refund: {formatStroops(entryFee)} {asset} to {player}.

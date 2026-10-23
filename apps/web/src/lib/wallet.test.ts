@@ -138,6 +138,9 @@ describe("signAndSubmit", () => {
       wallet_address: "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI",
       tx_hash: "TX",
       transaction_type: "deploy",
+      role: "ORGANIZER",
+      tournament_id: "t_1",
+      network: "Stellar Testnet",
     });
   });
 
@@ -175,6 +178,8 @@ describe("signAndSubmit", () => {
       wallet_address: participant.walletAddress,
       tx_hash: "JOIN_TX",
       transaction_type: "join",
+      role: "PLAYER",
+      network: "Stellar Testnet",
       email: "player@example.com",
       username: "TestPlayer",
       contact_number: "+1 555-0199",

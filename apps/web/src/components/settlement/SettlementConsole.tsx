@@ -298,7 +298,12 @@ export function SettlementConsole({
             </WalletActionNotice>
           </div>
           <div className="mt-8 flex flex-wrap items-center gap-4">
-            <WalletButton expectedPassphrase={passphrase} onConnected={setWallet} />
+            <WalletButton
+              expectedPassphrase={passphrase}
+              onConnected={setWallet}
+              analyticsRole="REFEREE"
+              tournamentId={tournamentId}
+            />
             <button
               type="button"
               disabled={!ready}

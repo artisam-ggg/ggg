@@ -138,6 +138,8 @@ export function SponsorshipCard(props: {
         <div className="mt-4">
           <WalletButton
             expectedPassphrase={props.passphrase}
+            analyticsRole="ORGANIZER"
+            tournamentId={props.tournamentId}
             onConnected={(address) => setWallet(address ?? "")}
           />
           {wallet && !matchingWallet && (

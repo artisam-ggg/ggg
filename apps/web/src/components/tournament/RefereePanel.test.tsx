@@ -78,7 +78,10 @@ describe("RefereePanel", () => {
         "/tournaments/t_1/settle",
       ),
     );
-    expect(captureWalletConnected).toHaveBeenCalledWith(REF);
+    expect(captureWalletConnected).toHaveBeenCalledWith(REF, "REFEREE", {
+      network: "the configured Stellar network",
+      tournamentId: "t_1",
+    });
     expect(screen.getByText(/configured referee wallet verified/i)).toHaveAttribute(
       "aria-live",
       "polite",

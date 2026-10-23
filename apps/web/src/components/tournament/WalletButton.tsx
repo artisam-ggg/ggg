@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import { Wallet } from "lucide-react";
 import { ensureWallet } from "@/lib/wallet";
-import { captureWalletConnected } from "@/lib/analytics";
+import { captureWalletConnected, type WalletRole } from "@/lib/analytics";
+import { trackWalletSignup } from "@/lib/wallet-signup";
 import { stellarNetworkLabel } from "@/lib/stellar-network";
 import { cn } from "@/lib/utils";
 
@@ -11,12 +12,16 @@ interface WalletButtonProps {
   expectedPassphrase: string;
   onConnected: (address: string | null) => void;
   buttonClassName?: string;
+  analyticsRole?: WalletRole;
+  tournamentId?: string;
 }
 
 export function WalletButton({
   expectedPassphrase,
   onConnected,
   buttonClassName,
+  analyticsRole = "UNKNOWN",
+  tournamentId,
 }: WalletButtonProps) {
   const [address, setAddress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,6 +93,10 @@ export function WalletButton({
     try {
       const a = await ensureWallet(expectedPassphrase);
       if (currentAttempt !== attemptId.current) return;
+      void trackWalletSignup(a, analyticsRole, {
+        network: networkLabel,
+        ...(tournamentId ? { tournamentId } : {}),
+      });
       if (a === address) {
         setNotice("Wallet re-checked");
         if (needsRecheck) {
@@ -97,7 +106,10 @@ export function WalletButton({
       } else {
         setAddress(a);
         setNeedsRecheck(false);
-        captureWalletConnected(a);
+        captureWalletConnected(a, analyticsRole, {
+          network: networkLabel,
+          ...(tournamentId ? { tournamentId } : {}),
+        });
         onConnected(a);
       }
     } catch (e: unknown) {
@@ -137,8 +149,8 @@ export function WalletButton({
         )}
       </button>
       <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">
-        Connect on {networkLabel}. This shares your public address; it does not approve a
-        transaction.
+        Connect on {networkLabel}. Your public address creates a wallet profile. Transactions
+        require your approval.
       </p>
       {error && (
         <p role="alert" className="mt-2 text-sm text-error">

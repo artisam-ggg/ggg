@@ -314,7 +314,19 @@ describe("getTournamentAdminDetail", () => {
   it("returns tournament detail with organizer and serialized dates", async () => {
     tournamentMocks.findUnique.mockResolvedValue(
       mockTournament({
-        participants: [{ playerAddr: "p1", joinedAt: new Date(1000), joinTxHash: "tx1" }],
+        deployTxHash: "deploy-tx",
+        pendingDeployTxHash: "pending-tx",
+        initializeTxHash: null,
+        participants: [
+          {
+            playerAddr: "p1",
+            name: "Player",
+            email: "private@example.com",
+            contactNumber: "+123456789",
+            joinedAt: new Date(1000),
+            joinTxHash: "tx1",
+          },
+        ],
         payouts: [{ rank: 1, playerAddr: "p1", amount: BigInt(100), txHash: "tx2" }],
       }),
     );
@@ -323,6 +335,11 @@ describe("getTournamentAdminDetail", () => {
     expect(detail).not.toBeNull();
     expect(detail!.organizerUsername).toBe("organizer");
     expect(detail!.participants).toHaveLength(1);
+    expect(detail!.participants[0]).toMatchObject({
+      email: "private@example.com",
+      contactNumber: "+123456789",
+    });
+    expect(detail!.deployTxHash).toBe("deploy-tx");
     expect(detail!.payouts).toHaveLength(1);
     expect(detail!.pool).toBe("100");
   });

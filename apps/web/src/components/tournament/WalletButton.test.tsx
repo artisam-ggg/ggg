@@ -8,6 +8,7 @@ vi.mock("@/lib/wallet", () => ({
 vi.mock("@/lib/analytics", () => ({
   captureWalletConnected: vi.fn(),
 }));
+vi.mock("@/lib/wallet-signup", () => ({ trackWalletSignup: vi.fn() }));
 
 import { WalletButton } from "./WalletButton";
 import { ensureWallet } from "@/lib/wallet";
@@ -36,7 +37,7 @@ describe("WalletButton", () => {
     );
 
     expect(screen.getByText(/connect on stellar testnet/i)).toHaveTextContent(
-      /shares your public address.*does not approve a transaction/i,
+      /public address creates a wallet profile.*transactions require your approval/i,
     );
   });
 
@@ -52,7 +53,27 @@ describe("WalletButton", () => {
     render(<WalletButton onConnected={onConnected} expectedPassphrase="P" />);
     fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
     await waitFor(() => expect(onConnected).toHaveBeenCalledWith("GABCDEFGHIJABCDEFGHIJ"));
-    expect(captureWalletConnected).toHaveBeenCalledWith("GABCDEFGHIJABCDEFGHIJ");
+    expect(captureWalletConnected).toHaveBeenCalledWith("GABCDEFGHIJABCDEFGHIJ", "UNKNOWN", {
+      network: "the configured Stellar network",
+    });
+  });
+
+  it("passes the flow role, network, and tournament after validating the connection", async () => {
+    render(
+      <WalletButton
+        expectedPassphrase="Test SDF Network ; September 2015"
+        onConnected={vi.fn()}
+        analyticsRole="REFEREE"
+        tournamentId="t_1"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
+    await waitFor(() =>
+      expect(captureWalletConnected).toHaveBeenCalledWith("GABCDEFGHIJABCDEFGHIJ", "REFEREE", {
+        network: "Stellar Testnet",
+        tournamentId: "t_1",
+      }),
+    );
   });
 
   it("shows a truncated acid wallet chip after successful connection", async () => {

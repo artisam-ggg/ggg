@@ -14,6 +14,10 @@ vi.mock("@/lib/auth-guards", () => ({
 vi.mock("@/server/services/admin", () => ({
   getAdminOverview: mockGetAdminOverview,
 }));
+vi.mock("@/server/services/wallet-signups", () => ({
+  getWalletSignupOverview: vi.fn(async () => ({ total: 0, confirmed: 0 })),
+  listWalletSignups: vi.fn(async () => ({ items: [], nextCursor: null })),
+}));
 
 import AdminPage from "./page";
 

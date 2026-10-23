@@ -1,0 +1,209 @@
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+
+const mocks = vi.hoisted(() => ({
+  participant: vi.fn(),
+  submission: vi.fn(),
+  event: vi.fn(),
+  requireUser: vi.fn(),
+  rateLimit: vi.fn(),
+  env: {
+    POSTHOG_PERSONAL_API_KEY: "phx_private",
+    POSTHOG_PROJECT_ID: "123",
+    POSTHOG_API_HOST: "https://us.posthog.com",
+  },
+}));
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    participant: { findMany: mocks.participant },
+    joinSubmission: { findMany: mocks.submission },
+    contractEvent: { findMany: mocks.event },
+  },
+}));
+vi.mock("@/lib/auth-guards", () => ({ requireUser: mocks.requireUser }));
+vi.mock("@/lib/env", () => ({ env: mocks.env }));
+vi.mock("@/lib/rate-limit", () => ({ rateLimit: mocks.rateLimit }));
+
+import { getAdminActivity } from "./admin-activity";
+import { adminActivityQuerySchema } from "@/lib/validation/admin-activity";
+
+const registration = (id: string) => ({
+  id,
+  playerAddr: "GPLAYER",
+  name: "Player",
+  email: "private@example.com",
+  contactNumber: "+123456789",
+  joinedAt: new Date(0),
+  joinTxHash: "hash",
+  tournament: { id: "t1", name: "Cup", status: "ACTIVE" },
+});
+const uuid = "123e4567-e89b-42d3-a456-426614174000";
+const analyticsRow = [
+  "2026-10-23 01:02:03.123456",
+  uuid,
+  "wallet_transaction_succeeded",
+  "GPLAYER",
+  "PLAYER",
+  "Player",
+  "private@example.com",
+  "+123456789",
+  null,
+  "t1",
+  "hash",
+  "join",
+];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.requireUser.mockResolvedValue({ id: "admin", role: "ADMIN" });
+  mocks.rateLimit.mockResolvedValue({ ok: true });
+  mocks.env.POSTHOG_PERSONAL_API_KEY = "phx_private";
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("private admin activity", () => {
+  it("checks authorization before accessing any database or analytics", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    mocks.requireUser.mockRejectedValue(new Error("Forbidden"));
+    await expect(getAdminActivity(adminActivityQuerySchema.parse({}))).rejects.toThrow("Forbidden");
+    expect(mocks.requireUser).toHaveBeenCalledWith("ADMIN", false);
+    expect(mocks.participant).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows stored contact details and uses the last displayed row as the pagination cursor", async () => {
+    mocks.participant.mockResolvedValue([
+      registration("p1"),
+      registration("p2"),
+      registration("p3"),
+    ]);
+    const result = await getAdminActivity(
+      adminActivityQuerySchema.parse({ take: 2, search: "private@example.com" }),
+    );
+    expect(result.items).toHaveLength(2);
+    expect(result.nextCursor).toBe("p2");
+    expect(result.items[0]).toMatchObject({
+      email: "private@example.com",
+      contactNumber: "+123456789",
+      role: "PLAYER",
+      status: "CONFIRMED",
+      txHash: "hash",
+    });
+    expect(mocks.participant.mock.calls[0]?.[0].where.OR).toContainEqual({
+      email: { contains: "private@example.com", mode: "insensitive" },
+    });
+    await getAdminActivity(adminActivityQuerySchema.parse({ cursor: result.nextCursor }));
+    expect(mocks.participant.mock.calls[1]?.[0]).toMatchObject({ cursor: { id: "p2" }, skip: 1 });
+  });
+
+  it("labels unverified submissions separately from confirmed registrations", async () => {
+    mocks.submission.mockResolvedValue([
+      { ...registration("unused"), txHash: "submitted", submittedAt: new Date(0) },
+    ]);
+    const result = await getAdminActivity(
+      adminActivityQuerySchema.parse({ source: "submissions" }),
+    );
+    expect(result.items[0]).toMatchObject({ status: "SUBMITTED", txHash: "submitted" });
+  });
+
+  it("extracts only known contract fields and does not expose the raw payload", async () => {
+    mocks.event.mockResolvedValue([
+      {
+        id: "e1",
+        createdAt: new Date(0),
+        type: "REFUND_CLAIMED",
+        txHash: "hash",
+        ledger: 123,
+        payload: { player: "GPLAYER", amount: "10000000000000000000", secret: "do not forward" },
+        tournament: registration("p").tournament,
+      },
+    ]);
+    const result = await getAdminActivity(adminActivityQuerySchema.parse({ source: "events" }));
+    expect(result.items[0]).toMatchObject({
+      walletAddress: "GPLAYER",
+      role: "PLAYER",
+      status: "CONFIRMED",
+    });
+    expect(JSON.stringify(result)).toContain("10000000000000000000");
+    expect(JSON.stringify(result)).not.toContain("do not forward");
+  });
+
+  it("reads PostHog on the server and returns only the selected event fields", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ results: [analyticsRow], secret: "upstream metadata" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await getAdminActivity(adminActivityQuerySchema.parse({ source: "analytics" }));
+    expect(result.items[0]).toMatchObject({
+      email: "private@example.com",
+      status: "REPORTED",
+      txHash: "hash",
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://us.posthog.com/api/projects/123/query/",
+      expect.objectContaining({
+        cache: "no-store",
+        redirect: "error",
+        headers: expect.objectContaining({ Authorization: "Bearer phx_private" }),
+      }),
+    );
+    expect(JSON.stringify(result)).not.toMatch(/phx_private|upstream metadata/);
+  });
+
+  it("paginates PostHog with a timestamp and UUID without losing timestamp precision", async () => {
+    const secondRow = [...analyticsRow];
+    secondRow[1] = uuid.replace(/0$/, "1");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(Response.json({ results: [analyticsRow, secondRow] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const first = await getAdminActivity(
+      adminActivityQuerySchema.parse({ source: "analytics", take: 1 }),
+    );
+    expect(first.nextCursor).toBeTruthy();
+    await getAdminActivity(
+      adminActivityQuerySchema.parse({ source: "analytics", take: 1, cursor: first.nextCursor }),
+    );
+    const query = JSON.parse(fetchMock.mock.calls[1]?.[1].body).query.query;
+    expect(query).toContain("timestamp < '2026-10-23 01:02:03.123456'");
+    expect(query).toContain(`uuid < '${uuid}'`);
+    expect(query).not.toContain("OFFSET");
+  });
+
+  it("rejects a malicious analytics cursor before making a request", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const cursor = Buffer.from(JSON.stringify({ timestamp: "' OR 1=1 --", id: uuid })).toString(
+      "base64url",
+    );
+    await expect(
+      getAdminActivity(adminActivityQuerySchema.parse({ source: "analytics", cursor })),
+    ).rejects.toThrow("Invalid analytics cursor");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["unconfigured", "failed", "malformed", "rate-limited"])(
+    "handles %s analytics without returning credentials or upstream errors",
+    async (condition) => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(
+          condition === "failed"
+            ? new Response("phx_private SQL error", { status: 500 })
+            : Response.json({ results: [["bad"]] }),
+        );
+      vi.stubGlobal("fetch", fetchMock);
+      if (condition === "unconfigured") mocks.env.POSTHOG_PERSONAL_API_KEY = "";
+      if (condition === "rate-limited") mocks.rateLimit.mockResolvedValue({ ok: false });
+      const result = await getAdminActivity(
+        adminActivityQuerySchema.parse({ source: "analytics" }),
+      );
+      expect(result.items).toEqual([]);
+      expect(result.notice).toBeTruthy();
+      expect(JSON.stringify(result)).not.toContain("phx_private");
+      if (condition === "unconfigured" || condition === "rate-limited")
+        expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+});
