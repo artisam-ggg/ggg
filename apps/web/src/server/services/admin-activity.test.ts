@@ -62,6 +62,99 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("private admin activity", () => {
+  it.each(["registrations", "submissions", "events"])(
+    "applies inclusive UTC dates before paginating %s",
+    async (source) => {
+      const mock =
+        source === "registrations"
+          ? mocks.participant
+          : source === "submissions"
+            ? mocks.submission
+            : mocks.event;
+      mock.mockResolvedValue([]);
+      await getAdminActivity(
+        adminActivityQuerySchema.parse({ source, startDate: "2026-10-20", endDate: "2026-10-23" }),
+      );
+      const field =
+        source === "registrations"
+          ? "joinedAt"
+          : source === "submissions"
+            ? "submittedAt"
+            : "createdAt";
+      expect(mock.mock.calls[0]?.[0].where[field]).toEqual({
+        gte: new Date("2026-10-20T00:00:00Z"),
+        lt: new Date("2026-10-24T00:00:00Z"),
+      });
+    },
+  );
+  it.each([{ role: "ORGANIZER" }, { status: "SUBMITTED" }, { activity: "FINALIZED" }])(
+    "returns no registrations for incompatible filters %j",
+    async (filters) => {
+      expect(await getAdminActivity(adminActivityQuerySchema.parse(filters))).toEqual({
+        items: [],
+        nextCursor: null,
+      });
+      expect(mocks.participant).not.toHaveBeenCalled();
+    },
+  );
+  it("fills event pages across nonmatching roles and keeps the last matching cursor", async () => {
+    const event = (id: string, organizer: boolean) => ({
+      id,
+      createdAt: new Date(0),
+      type: "PRIZE_FUNDED",
+      txHash: "hash",
+      ledger: 1,
+      payload: organizer ? { organizer: "GORGANIZER" } : { player: "GPLAYER" },
+      tournament: registration("p").tournament,
+    });
+    mocks.event
+      .mockResolvedValueOnce([event("a", false), event("b", false)])
+      .mockResolvedValueOnce([event("c", true), event("d", false)])
+      .mockResolvedValueOnce([event("e", true)]);
+    const result = await getAdminActivity(
+      adminActivityQuerySchema.parse({
+        source: "events",
+        role: ["ORGANIZER", "REFEREE"],
+        activity: "PRIZE_FUNDED",
+        take: 1,
+      }),
+    );
+    expect(result.items.map((item) => item.id)).toEqual(["c"]);
+    expect(result.nextCursor).toBe("c");
+    expect(mocks.event.mock.calls[1]?.[0].cursor).toEqual({ id: "b" });
+    expect(mocks.event.mock.calls[2]?.[0].cursor).toEqual({ id: "d" });
+    expect(mocks.event.mock.calls[0]?.[0].where.type).toEqual({ in: ["PRIZE_FUNDED"] });
+  });
+  it("binds analytics selections and search as data, with explicit dates overriding last days", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ results: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const search = "' OR 1=1 --";
+    await getAdminActivity(
+      adminActivityQuerySchema.parse({
+        source: "analytics",
+        search,
+        startDate: "2026-10-01",
+        endDate: "2026-10-23",
+        role: ["PLAYER", "REFEREE"],
+        status: "REPORTED",
+        activity: "wallet_connected",
+      }),
+    );
+    const query = JSON.parse(fetchMock.mock.calls[0]?.[1].body).query;
+    expect(query.values).toEqual({
+      startDate: "2026-10-01 00:00:00",
+      endDate: "2026-10-24 00:00:00",
+      role0: "PLAYER",
+      role1: "REFEREE",
+      status0: "REPORTED",
+      activity0: "wallet_connected",
+      search,
+    });
+    expect(query.query).toContain("timestamp < toDateTime({endDate}, 'UTC')");
+    expect(query.query).toContain("IN ({role0}, {role1})");
+    expect(query.query).not.toContain(search);
+    expect(query.query).not.toContain("INTERVAL");
+  });
   it("checks authorization before accessing any database or analytics", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

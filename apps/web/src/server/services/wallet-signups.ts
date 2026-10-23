@@ -3,7 +3,11 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { walletSignupSchema, type WalletSignupInput } from "@/lib/validation/wallet-signup";
 import { requireUser } from "@/lib/auth-guards";
-import { adminActivityQuerySchema, type AdminActivityQuery } from "@/lib/validation/admin-activity";
+import {
+  adminActivityQuerySchema,
+  activityDateRange,
+  type AdminActivityQuery,
+} from "@/lib/validation/admin-activity";
 import type { AdminActivityPage } from "./admin-activity";
 
 // Include ledger-backed historical/future activity directly: no analytics consent,
@@ -86,11 +90,19 @@ export async function recordWalletSignup(input: WalletSignupInput): Promise<{ cr
 export async function listWalletSignups(input: AdminActivityQuery): Promise<AdminActivityPage> {
   await requireUser("ADMIN", false);
   const q = adminActivityQuerySchema.parse(input);
+  if (q.activity.length && !q.activity.includes("WALLET_SIGNUP"))
+    return { items: [], nextCursor: null };
+  const dates = activityDateRange(q);
+  const roles = Prisma.sql`ARRAY[${Prisma.join(q.role.length ? q.role : [""])}]::text[]`;
   // Escape LIKE metacharacters so a search is a literal substring, never a pattern.
   const search = `%${q.search.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
   const rows = await prisma.$queryRaw<WalletProfileRow[]>(Prisma.sql`${walletIdentities}
     SELECT * FROM profiles WHERE
       (${q.search} = '' OR address ILIKE ${search} OR username ILIKE ${search} OR email ILIKE ${search} OR contact_number ILIKE ${search} OR tx_hash ILIKE ${search})
+      AND (${dates.gte ?? null}::timestamptz IS NULL OR first_seen >= ${dates.gte ?? null})
+      AND (${dates.lt ?? null}::timestamptz IS NULL OR first_seen < ${dates.lt ?? null})
+      AND (${q.role.length} = 0 OR roles && ${roles} OR (${q.role.includes("UNKNOWN")} AND cardinality(roles) = 0))
+      AND (${q.status.length} = 0 OR (confirmed AND ${q.status.includes("ON_CHAIN_ACTIVITY")}) OR (NOT confirmed AND ${q.status.includes("CONNECTED")}))
       AND (${q.cursor ?? null}::text IS NULL OR address > ${q.cursor ?? null})
     ORDER BY address ASC LIMIT ${q.take + 1}
   `);

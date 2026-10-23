@@ -31,9 +31,28 @@ describe("report collection", () => {
       .mockResolvedValueOnce({ items: [item], nextCursor: "next" })
       .mockResolvedValueOnce({ items: [{ ...item, id: "b" }], nextCursor: null });
     const result = await collectActivityReport(
-      adminActivityQuerySchema.parse({ cursor: "visible-page", take: 1, search: "Name" }),
+      adminActivityQuerySchema.parse({
+        cursor: "visible-page",
+        take: 1,
+        search: "Name",
+        startDate: "2026-10-01",
+        endDate: "2026-10-23",
+        status: ["CONFIRMED", "SUBMITTED"],
+        role: ["PLAYER", "REFEREE"],
+        activity: "REGISTERED",
+      }),
     );
     expect(result.items).toHaveLength(2);
+    const filters = {
+      startDate: "2026-10-01",
+      endDate: "2026-10-23",
+      status: ["CONFIRMED", "SUBMITTED"],
+      role: ["PLAYER", "REFEREE"],
+      activity: ["REGISTERED"],
+    };
+    expect(result).toMatchObject(filters);
+    for (const [query] of vi.mocked(getAdminActivity).mock.calls)
+      expect(query).toMatchObject(filters);
     expect(getAdminActivity).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({ cursor: undefined, take: 100, search: "Name" }),

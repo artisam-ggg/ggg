@@ -45,6 +45,27 @@ describe("GET /api/admin/activity", () => {
     expect(response.headers.get("X-Robots-Tag")).toContain("noindex");
     expect(await response.json()).toEqual({ ok: true, data: { items: [], nextCursor: null } });
   });
+  it("preserves multiple selections and date filters", async () => {
+    const response = await GET(
+      request(
+        "?source=events&role=PLAYER&role=REFEREE&status=CONFIRMED&activity=REGISTERED&activity=FINALIZED&startDate=2026-10-01&endDate=2026-10-23",
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(getAdminActivity).toHaveBeenCalledWith(
+      expect.objectContaining({
+        role: ["PLAYER", "REFEREE"],
+        status: ["CONFIRMED"],
+        activity: ["REGISTERED", "FINALIZED"],
+        startDate: "2026-10-01",
+        endDate: "2026-10-23",
+      }),
+    );
+  });
+  it("rejects reversed dates before fetching private data", async () => {
+    expect((await GET(request("?startDate=2026-10-24&endDate=2026-10-23"))).status).toBe(400);
+    expect(getAdminActivity).not.toHaveBeenCalled();
+  });
   it.each(["?source=secrets", "?take=101", "?days=0", "?source=analytics&cursor=bad"])(
     "validates %s",
     async (query) => {

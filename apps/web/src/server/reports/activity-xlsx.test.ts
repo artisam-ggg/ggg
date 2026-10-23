@@ -114,4 +114,27 @@ describe("XLSX report contents", () => {
     expect(summary!.rows).toContainEqual(["Exported records", "0"]);
     expect(summary!.rows).toContainEqual(["Search", "no-such-player"]);
   });
+  it("records all selected filters in the XLSX summary", async () => {
+    const [, summary] = readWorkbook(
+      await createActivityXlsx({
+        ...sample,
+        source: "analytics",
+        startDate: "2026-10-01",
+        endDate: "2026-10-23",
+        role: ["PLAYER", "REFEREE"],
+        status: ["REPORTED", "CONFIRMED"],
+        activity: ["wallet_connected"],
+      }),
+    );
+    expect(summary!.rows).toEqual(
+      expect.arrayContaining([
+        ["From (UTC)", "2026-10-01"],
+        ["Through (UTC)", "2026-10-23"],
+        ["Role", "PLAYER, REFEREE"],
+        ["Status", "REPORTED, CONFIRMED"],
+        ["Activity", "wallet_connected"],
+        ["Analytics window (days)", "Not applicable"],
+      ]),
+    );
+  });
 });

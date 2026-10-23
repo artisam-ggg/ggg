@@ -1,11 +1,13 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { EventType } from "@/generated/prisma/client";
 import { env } from "@/lib/env";
 import { requireUser } from "@/lib/auth-guards";
 import {
   adminActivityQuerySchema,
   analyticsCursorSchema,
   decodeAnalyticsCursor,
+  activityDateRange,
   type AdminActivityQuery,
 } from "@/lib/validation/admin-activity";
 import { z } from "zod";
@@ -61,32 +63,59 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
   }
 
   const search = { contains: q.search, mode: "insensitive" as const };
+  const dateRange = activityDateRange(q);
+  const selected = (values: string[], value: string) => !values.length || values.includes(value);
+  if (q.source === "registrations" || q.source === "submissions") {
+    const submission = q.source === "submissions";
+    if (
+      !selected(q.role, "PLAYER") ||
+      !selected(q.status, submission ? "SUBMITTED" : "CONFIRMED") ||
+      !selected(q.activity, submission ? "JOIN_SUBMITTED" : "REGISTERED")
+    ) {
+      return { items: [], nextCursor: null };
+    }
+  }
   const page = {
     take: q.take + 1,
     ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
   };
 
   if (q.source === "events") {
-    const rows = await prisma.contractEvent.findMany({
-      ...page,
-      where: q.search
-        ? { OR: [{ txHash: search }, { tournamentId: search }, { tournament: { name: search } }] }
-        : {},
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: {
-        id: true,
-        createdAt: true,
-        type: true,
-        txHash: true,
-        ledger: true,
-        payload: true,
-        tournament: { select: tournamentSelect },
-      },
-    });
-    const result = paginate(rows, q.take, (r) => r.id);
-    return {
-      ...result,
-      items: result.items.map((r) => {
+    if (!selected(q.status, "CONFIRMED")) return { items: [], nextCursor: null };
+    const types = Object.values(EventType).filter((type) => selected(q.activity, type));
+    if (!types.length) return { items: [], nextCursor: null };
+    let cursor = q.cursor;
+    const matches: AdminActivityItem[] = [];
+    const seen = new Set<string>();
+    do {
+      const rows = await prisma.contractEvent.findMany({
+        ...page,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        where: {
+          createdAt: dateRange,
+          type: { in: types },
+          ...(q.search
+            ? {
+                OR: [
+                  { txHash: search },
+                  { tournamentId: search },
+                  { tournament: { name: search } },
+                ],
+              }
+            : {}),
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: {
+          id: true,
+          createdAt: true,
+          type: true,
+          txHash: true,
+          ledger: true,
+          payload: true,
+          tournament: { select: tournamentSelect },
+        },
+      });
+      const items = rows.map((r): AdminActivityItem => {
         const payload = z
           .object({
             player: z.string().optional(),
@@ -124,8 +153,17 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
               .filter(Boolean)
               .join(" · ") || null,
         };
-      }),
-    };
+      });
+      matches.push(...items.filter((item) => selected(q.role, item.role ?? "UNKNOWN")));
+      // Roles come from validated event payloads. Scan until we have a full filtered
+      // page plus lookahead, so sparse role matches never disappear between pages.
+      if (rows.length <= q.take || matches.length > q.take) break;
+      const last = rows.at(-1)!;
+      if (seen.has(last.id)) throw new Error("Unable to paginate contract events");
+      seen.add(last.id);
+      cursor = last.id;
+    } while (true);
+    return paginate(matches, q.take, (item) => item.id);
   }
 
   const where = q.search
@@ -154,19 +192,22 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
       take: q.take + 1,
       ...(q.cursor ? { cursor: { txHash: q.cursor }, skip: 1 } : {}),
       // Keep model-specific transaction fields out of the shared Prisma where type.
-      where: q.search
-        ? {
-            OR: [
-              { playerAddr: search },
-              { name: search },
-              { email: search },
-              { contactNumber: search },
-              { tournamentId: search },
-              { tournament: { name: search } },
-              { txHash: search },
-            ],
-          }
-        : {},
+      where: {
+        submittedAt: dateRange,
+        ...(q.search
+          ? {
+              OR: [
+                { playerAddr: search },
+                { name: search },
+                { email: search },
+                { contactNumber: search },
+                { tournamentId: search },
+                { tournament: { name: search } },
+                { txHash: search },
+              ],
+            }
+          : {}),
+      },
       orderBy: [{ submittedAt: "desc" }, { txHash: "desc" }],
       select: { ...select, txHash: true, submittedAt: true },
     });
@@ -193,7 +234,7 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
 
   const rows = await prisma.participant.findMany({
     ...page,
-    where,
+    where: { ...where, joinedAt: dateRange },
     orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
     select: { ...select, id: true, joinedAt: true, joinTxHash: true },
   });
@@ -252,6 +293,48 @@ async function getAnalyticsActivity(q: AdminActivityQuery): Promise<AdminActivit
   const before = cursor?.success
     ? `AND (timestamp < '${cursor.data.timestamp}' OR (timestamp = '${cursor.data.timestamp}' AND uuid < '${cursor.data.id}'))`
     : "";
+  const values: Record<string, string> = {};
+  const conditions: string[] = [];
+  const dates = activityDateRange(q);
+  if (dates.gte) {
+    values.startDate = `${q.startDate} 00:00:00`;
+    conditions.push("timestamp >= toDateTime({startDate}, 'UTC')");
+  }
+  if (dates.lt) {
+    values.endDate = dates.lt.toISOString().slice(0, 19).replace("T", " ");
+    conditions.push("timestamp < toDateTime({endDate}, 'UTC')");
+  }
+  if (!q.startDate && !q.endDate) conditions.push(`timestamp >= now() - INTERVAL ${q.days} DAY`);
+  for (const [key, expression] of [
+    ["activity", "event"],
+    ["role", "coalesce(properties.role, 'UNKNOWN')"],
+    ["status", "coalesce(properties.status, 'REPORTED')"],
+  ] as const) {
+    if (q[key].length) {
+      const placeholders = q[key].map((value, index) => {
+        const name = `${key}${index}`;
+        values[name] = value;
+        return `{${name}}`;
+      });
+      conditions.push(`${expression} IN (${placeholders.join(", ")})`);
+    }
+  }
+  if (q.search) {
+    values.search = q.search;
+    conditions.push(
+      `(${[
+        "event",
+        "properties.wallet_address",
+        "coalesce(properties.username, person.properties.username)",
+        "properties.email",
+        "properties.contact_number",
+        "properties.tournament_id",
+        "properties.tx_hash",
+      ]
+        .map((field) => `positionCaseInsensitive(toString(coalesce(${field}, '')), {search}) > 0`)
+        .join(" OR ")})`,
+    );
+  }
   try {
     const response = await fetch(
       `${env.POSTHOG_API_HOST}/api/projects/${encodeURIComponent(env.POSTHOG_PROJECT_ID)}/query/`,
@@ -268,11 +351,12 @@ async function getAnalyticsActivity(q: AdminActivityQuery): Promise<AdminActivit
           name: "GGG private admin activity",
           query: {
             kind: "HogQLQuery",
+            values,
             query: `SELECT toString(timestamp), toString(uuid), event, properties.wallet_address,
           properties.role, coalesce(properties.username, person.properties.username), properties.email,
           properties.contact_number, properties.status, properties.tournament_id,
           properties.tx_hash, properties.transaction_type
-          FROM events WHERE timestamp >= now() - INTERVAL ${q.days} DAY ${before}
+          FROM events WHERE ${conditions.length ? conditions.join(" AND ") : "1 = 1"} ${before}
           ORDER BY timestamp DESC, uuid DESC LIMIT ${q.take + 1}`,
           },
         }),

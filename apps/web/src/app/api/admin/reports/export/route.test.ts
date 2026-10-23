@@ -95,11 +95,22 @@ describe("private report export endpoint", () => {
       };
       vi.mocked(collectActivityReport).mockResolvedValue(report);
       const response = await GET(
-        req(`format=${format}&source=analytics&search=Player%20%26%20Cup&days=7`),
+        req(
+          `format=${format}&source=analytics&search=Player%20%26%20Cup&days=7&startDate=2026-10-01&endDate=2026-10-23&role=PLAYER&role=REFEREE&status=REPORTED&activity=wallet_connected`,
+        ),
       );
       expect(response.status).toBe(200);
       expect(collectActivityReport).toHaveBeenCalledWith(
-        expect.objectContaining({ source: "analytics", search: report.search, days: 7 }),
+        expect.objectContaining({
+          source: "analytics",
+          search: report.search,
+          days: 7,
+          startDate: "2026-10-01",
+          endDate: "2026-10-23",
+          role: ["PLAYER", "REFEREE"],
+          status: ["REPORTED"],
+          activity: ["wallet_connected"],
+        }),
       );
       const renderer = format === "pdf" ? createActivityPdf : createActivityXlsx;
       expect(renderer).toHaveBeenCalledWith(report);

@@ -2,19 +2,27 @@ import { z } from "zod";
 import { requireUser, AuthError } from "@/lib/auth-guards";
 import { err } from "@/lib/api";
 import { rateLimit } from "@/lib/rate-limit";
-import { adminActivityQuerySchema } from "@/lib/validation/admin-activity";
+import {
+  adminActivityQuerySchema,
+  readActivitySearchParams,
+} from "@/lib/validation/admin-activity";
 import { collectActivityReport, ReportError } from "@/server/services/admin-reports";
 import { createActivityPdf, createActivityXlsx } from "@/server/reports/activity-report";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-const exportQuerySchema = adminActivityQuerySchema.extend({ format: z.enum(["pdf", "xlsx"]) });
+const exportQuerySchema = z.intersection(
+  adminActivityQuerySchema,
+  z.object({ format: z.enum(["pdf", "xlsx"]) }),
+);
 
 export async function GET(req: Request): Promise<Response> {
   let response: Response;
   try {
     const user = await requireUser("ADMIN", false);
-    const parsed = exportQuerySchema.safeParse(Object.fromEntries(new URL(req.url).searchParams));
+    const parsed = exportQuerySchema.safeParse(
+      readActivitySearchParams(new URL(req.url).searchParams),
+    );
     if (!parsed.success)
       response = err("INVALID_REQUEST", "Invalid report filters or format.", 400);
     else {
