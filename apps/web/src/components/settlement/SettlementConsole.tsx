@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { CandidateCard } from "./CandidateCard";
 import { PodiumSlot } from "./PodiumSlot";
 import { SettlementModal } from "./SettlementModal";
+import { RandomWinnerReveal } from "./RandomWinnerReveal";
 import { WalletButton } from "@/components/tournament/WalletButton";
 import { WalletActionNotice } from "@/components/tournament/WalletActionNotice";
 import { PrizeBreakdown } from "@/components/tournament/PrizeBreakdown";
@@ -53,12 +54,13 @@ export function SettlementConsole({
   const [selectionKind, setSelectionKind] = useState<"manual" | "random">("manual");
   const [replaceSelection, setReplaceSelection] = useState(false);
   const [reviewedWinners, setReviewedWinners] = useState<string[] | null>(null);
+  const [revealingWinners, setRevealingWinners] = useState<string[] | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  const editing = phase === "idle" || phase === "error";
+  const editing = (phase === "idle" || phase === "error") && revealingWinners === null;
   const eligible = [...new Set(participants.map((p) => p.playerAddr))];
   const expired = settlementDeadline != null && settlementDeadline * 1000 <= now;
 
@@ -99,14 +101,25 @@ export function SettlementConsole({
   function draw() {
     if (!canDraw) return;
     try {
-      setSlots(selectRandomWinners(eligible, distributionBps.length));
-      setSelectionKind("random");
+      const winners = selectRandomWinners(eligible, distributionBps.length);
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        setSlots(winners);
+        setSelectionKind("random");
+      } else {
+        setRevealingWinners(winners);
+      }
       setReplaceSelection(false);
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Random selection unavailable");
     }
   }
+  const completeReveal = useCallback(() => {
+    if (!revealingWinners) return;
+    setSlots(revealingWinners);
+    setSelectionKind("random");
+    setRevealingWinners(null);
+  }, [revealingWinners]);
   function review() {
     if (!ready) return;
     setReviewedWinners(slots.filter((s): s is string => s !== null));
@@ -187,9 +200,13 @@ export function SettlementConsole({
   return (
     <>
       <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {slots[0] && `1st place: ${slots[0].slice(0, 6)}…${slots[0].slice(-6)}`}
-        {slots[1] && ` | 2nd place: ${slots[1].slice(0, 6)}…${slots[1].slice(-6)}`}
-        {slots[2] && ` | 3rd place: ${slots[2].slice(0, 6)}…${slots[2].slice(-6)}`}
+        {!revealingWinners &&
+          slots
+            .map((addr, index) =>
+              addr ? `Rank ${index + 1}: ${addr.slice(0, 6)}…${addr.slice(-6)}` : null,
+            )
+            .filter(Boolean)
+            .join(" | ")}
       </div>
 
       <div className="grid gap-8 lg:grid-cols-12">
@@ -226,7 +243,7 @@ export function SettlementConsole({
               className="label-caps rounded-lg border border-primary px-4 py-3 text-on-surface disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               aria-describedby="random-selection-help"
             >
-              Randomly select winners
+              {revealingWinners ? "Revealing winners…" : "Randomly select winners"}
             </button>
             <p id="random-selection-help" className="mt-2 text-xs text-on-surface-variant">
               {expired
@@ -259,35 +276,50 @@ export function SettlementConsole({
                 </button>
               </div>
             )}
-            {selectionKind === "random" && (
+            {revealingWinners ? (
+              <p role="status" className="mt-2 text-sm text-primary">
+                Revealing all {revealingWinners.length} winners together…
+              </p>
+            ) : selectionKind === "random" ? (
               <p role="status" className="mt-2 text-sm text-on-surface">
                 Randomly selected winners — review before signing.
               </p>
-            )}
+            ) : null}
           </div>
 
           {/* Podium slots */}
           <div
             className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
             aria-label="Payout ranks"
+            aria-busy={revealingWinners !== null}
           >
-            {slots.map((_, index) => {
-              const r = index + 1;
-              const slotAddr = slots[r - 1] ?? null;
-              const slotParticipant = slotAddr
-                ? participants.find((p) => p.playerAddr === slotAddr)
-                : null;
-              return (
-                <PodiumSlot
-                  key={r}
-                  rank={r}
-                  addr={slotAddr}
-                  name={slotParticipant?.name ?? null}
-                  onAssign={(addr) => assign(r, addr)}
-                  onClear={() => clear(r)}
-                />
-              );
-            })}
+            {revealingWinners ? (
+              <RandomWinnerReveal
+                winners={revealingWinners.map((addr) => ({
+                  addr,
+                  name: participants.find((p) => p.playerAddr === addr)?.name ?? null,
+                }))}
+                onComplete={completeReveal}
+              />
+            ) : (
+              slots.map((_, index) => {
+                const r = index + 1;
+                const slotAddr = slots[r - 1] ?? null;
+                const slotParticipant = slotAddr
+                  ? participants.find((p) => p.playerAddr === slotAddr)
+                  : null;
+                return (
+                  <PodiumSlot
+                    key={r}
+                    rank={r}
+                    addr={slotAddr}
+                    name={slotParticipant?.name ?? null}
+                    onAssign={(addr) => assign(r, addr)}
+                    onClear={() => clear(r)}
+                  />
+                );
+              })
+            )}
           </div>
 
           {/* Wallet connect + finalize */}
@@ -413,6 +445,7 @@ export function SettlementConsole({
                   addr={p.playerAddr}
                   name={p.name ?? null}
                   used={assignedSet.has(p.playerAddr)}
+                  disabled={!editing}
                   ranks={slots.map((_, index) => index + 1)}
                   onAssign={(rank) => assign(rank, p.playerAddr)}
                 />
