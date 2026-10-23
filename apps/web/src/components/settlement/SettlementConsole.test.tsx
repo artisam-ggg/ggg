@@ -1,5 +1,5 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("@/lib/wallet", () => ({
   ensureWallet: vi.fn(async () => "GREFREFREFREFREFREFREFREFREFREFREFREFREFREFREFREFREFREFRE"),
@@ -58,6 +58,11 @@ describe("SettlementConsole", () => {
     push.mockReset();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   it("draws distinct winners and reviews them without broadcasting", async () => {
     const request = vi.fn<typeof fetch>(
       async () =>
@@ -83,6 +88,7 @@ describe("SettlementConsole", () => {
     fireEvent.click(draw);
     expect(request).not.toHaveBeenCalled();
     expect(signAndSubmit).not.toHaveBeenCalled();
+    await screen.findByText(/randomly selected winners/i, {}, { timeout: 3_000 });
     fireEvent.click(draw);
     expect(screen.getByRole("button", { name: /replace current selection/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /keep current selection/i }));
@@ -94,6 +100,73 @@ describe("SettlementConsole", () => {
     await waitFor(() => expect(signAndSubmit).toHaveBeenCalledTimes(1));
     const body = JSON.parse(String(request.mock.calls[0]?.[1]?.body));
     expect(new Set(body.winners)).toEqual(new Set(players.map((p) => p.playerAddr)));
+  });
+
+  it.each([1, 4, 10])("reveals all %i organizer-defined ranks simultaneously", async (count) => {
+    const participants = Array.from({ length: count }, (_, i) => ({
+      playerAddr: `G${String(i).padStart(55, "A")}`,
+      name: `Player ${i + 1}`,
+      joinedAt: "",
+    }));
+    render(
+      <SettlementConsole
+        tournamentId="t_1"
+        refereeAddr={REF}
+        participants={participants}
+        distributionBps={Array.from({ length: count }, () => 10_000 / count)}
+        passphrase="P"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
+    await screen.findByText(/GREFRE…REFRE/i);
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: /randomly select winners/i }));
+
+    const ranks = screen.getByLabelText("Payout ranks");
+    expect(ranks).toHaveAttribute("aria-busy", "true");
+    expect(within(ranks).getAllByRole("group", { name: /revealing winner/i })).toHaveLength(count);
+    expect(screen.getByRole("button", { name: /revealing winners/i })).toBeDisabled();
+    const finalize = screen.getByRole("button", { name: /finalize payouts/i });
+    expect(finalize).toBeDisabled();
+    for (const button of screen.getAllByRole("button", { name: /assign/i })) {
+      expect(button).toBeDisabled();
+    }
+    expect(within(ranks).queryByText("Player 1")).not.toBeInTheDocument();
+    const initialText = ranks.textContent;
+    act(() => vi.advanceTimersByTime(900));
+    expect(ranks.textContent).not.toBe(initialText);
+    expect(ranks).toHaveAttribute("aria-busy", "true");
+    act(() => vi.advanceTimersByTime(899));
+    expect(within(ranks).getAllByRole("group", { name: /revealing winner/i })).toHaveLength(count);
+    act(() => vi.advanceTimersByTime(1));
+
+    expect(ranks).toHaveAttribute("aria-busy", "false");
+    expect(within(ranks).getAllByRole("group", { name: /assigned/i })).toHaveLength(count);
+    for (const participant of participants) {
+      expect(within(ranks).getByText(participant.name)).toBeInTheDocument();
+    }
+    expect(finalize).toBeEnabled();
+  });
+
+  it("honors reduced motion by showing the selected winners without scrambling", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: true })),
+    );
+    render(
+      <SettlementConsole
+        tournamentId="t_1"
+        refereeAddr={REF}
+        participants={players}
+        passphrase="P"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
+    await screen.findByText(/GREFRE…REFRE/i);
+    fireEvent.click(screen.getByRole("button", { name: /randomly select winners/i }));
+    expect(screen.queryByText(/revealing all/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /finalize payouts/i })).toBeEnabled();
+    expect(screen.getByText(/randomly selected winners/i)).toBeInTheDocument();
   });
 
   it("disables drawing with insufficient participants or an expired deadline", async () => {
