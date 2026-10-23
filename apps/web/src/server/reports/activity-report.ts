@@ -91,14 +91,20 @@ export async function createActivityXlsx(report: ActivityReport): Promise<Uint8A
       })),
     ),
   ];
+  if (!report.items.length) {
+    rows.push([
+      {
+        value: "No matching records.",
+        type: String,
+        columnSpan: reportColumns.length,
+        height: 36,
+        alignVertical: "center",
+      },
+    ]);
+  }
   return new Uint8Array(
     await writeXlsxFile([
-      {
-        sheet: "Summary",
-        data: styledSummary,
-        columns: [{ width: 30 }, { width: 105 }],
-        showGridLines: false,
-      },
+      // Open on the matching records, including in viewers that preview only the first sheet.
       {
         sheet: "Activity",
         data: rows,
@@ -106,6 +112,12 @@ export async function createActivityXlsx(report: ActivityReport): Promise<Uint8A
         stickyRowsCount: 1,
         showGridLines: false,
         orientation: "landscape",
+      },
+      {
+        sheet: "Summary",
+        data: styledSummary,
+        columns: [{ width: 30 }, { width: 105 }],
+        showGridLines: false,
       },
     ]).toBuffer(),
   );

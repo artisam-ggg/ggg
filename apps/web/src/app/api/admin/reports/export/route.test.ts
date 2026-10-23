@@ -29,6 +29,11 @@ vi.mock("@/server/reports/activity-report", () => ({
 import { requireUser, AuthError } from "@/lib/auth-guards";
 import { rateLimit } from "@/lib/rate-limit";
 import { collectActivityReport } from "@/server/services/admin-reports";
+import {
+  createActivityPdf,
+  createActivityXlsx,
+  type ActivityReport,
+} from "@/server/reports/activity-report";
 import { GET } from "./route";
 const req = (query = "format=pdf&source=wallets") =>
   new Request(`http://localhost:3000/api/admin/reports/export?${query}`);
@@ -62,6 +67,44 @@ describe("private report export endpoint", () => {
     expect(response.headers.get("Cache-Control")).toContain("private, no-store");
     expect(response.headers.get("X-Robots-Tag")).toContain("noindex");
   });
+  it.each(["pdf", "xlsx"])(
+    "passes the selected filters and complete report to %s",
+    async (format) => {
+      const report: ActivityReport = {
+        source: "analytics",
+        search: "Player & Cup",
+        days: 7,
+        generatedAt: "2026-10-23T00:00:00Z",
+        items: [
+          {
+            id: "filtered-record",
+            timestamp: "2026-10-22T10:20:30Z",
+            activity: "wallet_connected",
+            walletAddress: "GPLAYER",
+            role: "PLAYER",
+            username: "Player & Cup",
+            email: null,
+            contactNumber: null,
+            status: "TRACKED",
+            tournamentId: null,
+            tournamentName: null,
+            txHash: null,
+            details: "Filtered details",
+          },
+        ],
+      };
+      vi.mocked(collectActivityReport).mockResolvedValue(report);
+      const response = await GET(
+        req(`format=${format}&source=analytics&search=Player%20%26%20Cup&days=7`),
+      );
+      expect(response.status).toBe(200);
+      expect(collectActivityReport).toHaveBeenCalledWith(
+        expect.objectContaining({ source: "analytics", search: report.search, days: 7 }),
+      );
+      const renderer = format === "pdf" ? createActivityPdf : createActivityXlsx;
+      expect(renderer).toHaveBeenCalledWith(report);
+    },
+  );
   it("rejects unknown formats", async () => {
     expect((await GET(req("format=csv"))).status).toBe(400);
     expect(collectActivityReport).not.toHaveBeenCalled();
