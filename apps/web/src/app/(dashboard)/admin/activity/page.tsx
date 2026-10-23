@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-guards";
 import { getAdminActivity } from "@/server/services/admin-activity";
-import { adminActivityQuerySchema, decodeAnalyticsCursor } from "@/lib/validation/admin-activity";
+import {
+  adminActivityQuerySchema,
+  decodeAnalyticsCursor,
+  activityQueryParams,
+} from "@/lib/validation/admin-activity";
+import { ActivityFilters } from "@/components/admin/ActivityFilters";
 import { ReportExportButtons } from "@/components/admin/ReportExportButtons";
 
 const sources = [
@@ -28,7 +33,9 @@ export default async function AdminActivityPage({
     return (
       <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12">
         <h1 className="text-3xl font-bold text-on-surface">Activity</h1>
-        <p className="mt-4 text-on-surface-variant">Invalid activity filters.</p>
+        <p className="mt-4 text-on-surface-variant">
+          Invalid activity filters. Check that the start date is on or before the end date.
+        </p>
         <Link href="/admin/activity" className="text-primary underline">
           Reset filters
         </Link>
@@ -46,12 +53,8 @@ export default async function AdminActivityPage({
       notice: "Activity is temporarily unavailable. Please try again.",
     };
   }
-  const next = new URLSearchParams({
-    source: q.source,
-    take: String(q.take),
-    search: q.search,
-    days: String(q.days),
-  });
+  const newest = activityQueryParams({ ...q, cursor: undefined });
+  const next = new URLSearchParams(newest);
   if (data.nextCursor) next.set("cursor", data.nextCursor);
 
   return (
@@ -71,7 +74,7 @@ export default async function AdminActivityPage({
         {sources.map(([source, label]) => (
           <Link
             key={source}
-            href={`/admin/activity?source=${source}`}
+            href={`/admin/activity?${activityQueryParams({ ...q, source, cursor: undefined })}`}
             aria-current={q.source === source ? "page" : undefined}
             className={`rounded-lg border px-4 py-2 focus-visible:outline-2 focus-visible:outline-acid-yellow ${q.source === source ? "border-primary text-primary" : "border-outline-variant text-on-surface"}`}
           >
@@ -79,53 +82,9 @@ export default async function AdminActivityPage({
           </Link>
         ))}
       </nav>
-      <form className="mt-6 flex flex-wrap items-end gap-4" action="/admin/activity">
-        <input type="hidden" name="source" value={q.source} />
-        {q.source === "analytics" ? (
-          <label className="text-on-surface">
-            Last days
-            <input
-              name="days"
-              type="number"
-              min="1"
-              max="365"
-              defaultValue={q.days}
-              className="ml-3 w-24 rounded border border-outline-variant bg-surface p-2"
-            />
-          </label>
-        ) : (
-          <label className="grow text-on-surface">
-            {q.source === "events"
-              ? "Search tournament or transaction hash"
-              : "Search name, email, contact, wallet, tournament, or hash"}
-            <input
-              name="search"
-              maxLength={120}
-              defaultValue={q.search}
-              className="mt-2 block w-full rounded border border-outline-variant bg-surface p-2"
-            />
-          </label>
-        )}
-        <label className="text-on-surface">
-          Rows
-          <select
-            name="take"
-            defaultValue={q.take}
-            className="ml-3 rounded border border-outline-variant bg-surface p-2"
-          >
-            {[25, 50, 100].map((take) => (
-              <option key={take} value={take}>
-                {take}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="rounded-lg bg-primary px-4 py-2 text-on-primary">
-          Apply filters
-        </button>
-      </form>
+      <ActivityFilters key={newest.toString()} query={q} />
       <div className="mt-5">
-        <ReportExportButtons source={q.source} search={q.search} days={q.days} />
+        <ReportExportButtons source={q.source} search={q.search} days={q.days} filters={q} />
       </div>
       {q.source === "submissions" && (
         <p className="mt-4 text-on-surface-variant">
@@ -216,10 +175,7 @@ export default async function AdminActivityPage({
         </table>
       </section>
       <div className="mt-6 flex gap-6">
-        <Link
-          href={`/admin/activity?${new URLSearchParams({ source: q.source, take: String(q.take), search: q.search, days: String(q.days) })}`}
-          className="text-primary underline"
-        >
+        <Link href={`/admin/activity?${newest}`} className="text-primary underline">
           Refresh / newest
         </Link>
         {data.nextCursor && (

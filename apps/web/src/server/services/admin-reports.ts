@@ -21,6 +21,11 @@ export async function collectActivityReport(input: AdminActivityQuery): Promise<
     source: q.source,
     search: q.search,
     days: q.days,
+    startDate: q.startDate,
+    endDate: q.endDate,
+    status: q.status,
+    role: q.role,
+    activity: q.activity,
     generatedAt: new Date().toISOString(),
     items: [],
   };

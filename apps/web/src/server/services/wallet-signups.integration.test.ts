@@ -8,11 +8,49 @@ import { prisma } from "@/lib/db";
 import { adminActivityQuerySchema } from "@/lib/validation/admin-activity";
 import { recordWalletSignup, listWalletSignups, getWalletSignupOverview } from "./wallet-signups";
 const address = Keypair.random().publicKey();
+const filterAddress = Keypair.random().publicKey();
 afterAll(async () => {
-  await prisma.walletSignup.deleteMany({ where: { walletAddress: address } });
+  await prisma.walletSignup.deleteMany({
+    where: { walletAddress: { in: [address, filterAddress] } },
+  });
   await prisma.$disconnect();
 });
 describe("unique wallet signup persistence", () => {
+  it("combines date, status, activity, and any selected wallet role before pagination", async () => {
+    await prisma.walletSignup.create({
+      data: {
+        walletAddress: filterAddress,
+        firstSeenAt: new Date("2026-10-23T23:59:59.999Z"),
+        roles: ["PLAYER", "REFEREE"],
+        networks: ["testnet"],
+      },
+    });
+    const query = adminActivityQuerySchema.parse({
+      source: "wallets",
+      search: filterAddress,
+      startDate: "2026-10-23",
+      endDate: "2026-10-23",
+      status: ["CONNECTED", "ON_CHAIN_ACTIVITY"],
+      role: ["ORGANIZER", "REFEREE"],
+      activity: "WALLET_SIGNUP",
+      take: 1,
+    });
+    expect((await listWalletSignups(query)).items).toHaveLength(1);
+    for (const excluded of [
+      { endDate: "2026-10-22", startDate: "" },
+      { startDate: "2026-10-24", endDate: "" },
+      { role: ["ORGANIZER"] },
+      { status: ["ON_CHAIN_ACTIVITY"] },
+      { activity: ["REGISTERED"] },
+    ]) {
+      expect((await listWalletSignups({ ...query, ...excluded })).items).toHaveLength(0);
+    }
+    await prisma.walletSignup.update({
+      where: { walletAddress: filterAddress },
+      data: { roles: [] },
+    });
+    expect((await listWalletSignups({ ...query, role: ["UNKNOWN"] })).items).toHaveLength(1);
+  });
   it("counts concurrent connections exactly once and preserves every observed role/network", async () => {
     const before = await getWalletSignupOverview();
     const results = await Promise.all(

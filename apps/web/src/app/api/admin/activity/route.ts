@@ -1,6 +1,10 @@
 import { requireAdminApi, ok, err, AuthError } from "../lib/guard";
 import { getAdminActivity } from "@/server/services/admin-activity";
-import { adminActivityQuerySchema, decodeAnalyticsCursor } from "@/lib/validation/admin-activity";
+import {
+  adminActivityQuerySchema,
+  decodeAnalyticsCursor,
+  readActivitySearchParams,
+} from "@/lib/validation/admin-activity";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +21,7 @@ async function handle(req: Request): Promise<Response> {
   const authError = await requireAdminApi();
   if (authError) return authError;
   const parsed = adminActivityQuerySchema.safeParse(
-    Object.fromEntries(new URL(req.url).searchParams),
+    readActivitySearchParams(new URL(req.url).searchParams),
   );
   if (!parsed.success) return err("INVALID_REQUEST", "Invalid activity filters", 400);
   if (

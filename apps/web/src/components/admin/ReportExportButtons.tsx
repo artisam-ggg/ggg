@@ -2,15 +2,18 @@
 
 import { useState } from "react";
 import { apiEnvelopeSchema } from "@/lib/api";
+import { activityQueryParams, type ActivityFilters } from "@/lib/validation/admin-activity";
 
 export function ReportExportButtons({
   source,
   search = "",
   days = 30,
+  filters = {},
 }: {
   source: string;
   search?: string;
   days?: number;
+  filters?: Partial<ActivityFilters>;
 }) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +21,11 @@ export function ReportExportButtons({
     setPending(format);
     setError(null);
     try {
-      const query = new URLSearchParams({ source, search, days: String(days), format });
+      const query = activityQueryParams({ ...filters, search, days });
+      query.delete("cursor");
+      query.delete("take");
+      query.set("source", source);
+      query.set("format", format);
       const response = await fetch(`/api/admin/reports/export?${query}`, { cache: "no-store" });
       if (!response.ok) {
         const body = apiEnvelopeSchema.safeParse(await response.json());

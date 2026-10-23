@@ -25,9 +25,17 @@ The latest nonempty contact/name values come from confirmed participant registra
 
 Wallet signup storage is operational and works without PostHog or optional analytics consent. After the server reports a new signup, the client captures `wallet_signed_up` with `signup_method: wallet`, address, flow role, and available context only if optional analytics consent is accepted. Repeated connections and wallets already represented in confirmed records do not emit another signup. The existing `user_registered` event continues to represent password-based account registrations.
 
+## Filters and selected values
+
+Use **From date (UTC)** and **Through date (UTC)** to include both calendar days in a date range. Wallet signup dates use the wallet's first-seen timestamp; other sources use the record time shown in the table. Either date can be left blank. PostHog uses its rolling 1–365 day window only when neither date is selected.
+
+Expand **Status**, **Role**, or **Activity** to check multiple values, then select **Apply filters**. Values within one filter match any selection; separate filters and search must all match. Available choices follow the selected source. Selected-filter chips show the applied values: remove a chip to remove that value immediately, or use **Clear all filters** to reset the current source. Applying or removing filters restarts pagination; source navigation, refresh, and older-record links retain the selected values.
+
+The activity and export APIs accept `startDate=YYYY-MM-DD`, `endDate=YYYY-MM-DD`, and repeated `status`, `role`, and `activity` parameters, for example `source=events&role=PLAYER&role=REFEREE&activity=REGISTERED&activity=FINALIZED`. Invalid dates, reversed date ranges, and unknown roles are rejected before reading data. Activity roles describe wallet flows, not account permissions.
+
 ## PDF and XLSX reports
 
-Use **Export PDF** or **Export XLSX** on the overview or activity page. Exports follow the selected source, search, and analytics window and collect all matching pages, starting from the beginning. The display page cursor and row count do not limit the exported records. Reports above 1,000 matching rows are rejected with a request to narrow the filters; reports are never silently truncated. An unavailable PostHog source returns an error instead of a misleading empty report.
+Use **Export PDF** or **Export XLSX** on the overview or activity page. Exports follow the selected source, search, date range, statuses, roles, activities, and applicable analytics window and collect all matching pages, starting from the beginning. Applied filters are listed in the PDF header and XLSX summary. XLSX opens on the detailed Activity sheet, with an explicit message when no records match. The display page cursor and row count do not limit the exported records. Reports above 1,000 matching rows are rejected with a request to narrow the filters; reports are never silently truncated. An unavailable PostHog source returns an error instead of a misleading empty report.
 
 The private download endpoint is `/api/admin/reports/export?format=pdf|xlsx&source=...`. It rechecks the admin session/current database role, allows five exports per admin per minute, applies private no-store headers, and sends attachments without saving reports to public storage. The PDF uses embedded open-license Latin and CJK fonts, wrapping, page numbering, and an attachment containing the original report data; uncommon unsupported glyphs use explicit Unicode escapes. The XLSX contains a summary and detailed activity sheet with a frozen header. User fields, phone numbers, addresses, hashes, and base-unit amounts are exported as literal text, preserving precision and preventing formulas or injected links.
 

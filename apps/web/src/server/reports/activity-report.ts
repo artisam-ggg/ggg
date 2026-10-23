@@ -5,8 +5,9 @@ import { PDFDocument, rgb, type PDFFont } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import writeXlsxFile, { type SheetData, type CellObject } from "write-excel-file/node";
 import type { AdminActivityItem } from "@/server/services/admin-activity";
+import { activityFilterLabels, type ActivityFilters } from "@/lib/validation/admin-activity";
 
-export interface ActivityReport {
+export interface ActivityReport extends Partial<ActivityFilters> {
   source: string;
   search: string;
   days: number;
@@ -39,8 +40,11 @@ export async function createActivityXlsx(report: ActivityReport): Promise<Uint8A
     ["Search", report.search || "All records"],
     [
       "Analytics window (days)",
-      report.source === "analytics" ? String(report.days) : "Not applicable",
+      report.source === "analytics" && !report.startDate && !report.endDate
+        ? String(report.days)
+        : "Not applicable",
     ],
+    ...activityFilterLabels(report),
     ["Exported records", report.items.length],
     ["Scope", "All matching records; page cursor and display row limit are ignored."],
     [
@@ -232,10 +236,11 @@ export async function createActivityPdf(report: ActivityReport): Promise<Uint8Ar
   draw(`Generated (UTC): ${report.generatedAt}`, 9, muted);
   draw(`Source: ${report.source} | Records: ${report.items.length}`, 9, muted);
   draw(
-    `Search: ${report.search || "All records"}${report.source === "analytics" ? ` | Last ${report.days} days` : ""}`,
+    `Search: ${report.search || "All records"}${report.source === "analytics" && !report.startDate && !report.endDate ? ` | Last ${report.days} days` : ""}`,
     9,
     muted,
   );
+  for (const [label, value] of activityFilterLabels(report)) draw(`${label}: ${value}`, 9, muted);
   draw("All matching records. Display pagination is excluded from the export.", 9, muted);
   if (report.notice) draw(report.notice, 9, muted);
   if (
