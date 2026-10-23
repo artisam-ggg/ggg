@@ -3,6 +3,7 @@ import { act } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+vi.mock("@/lib/wallet-signup", () => ({ trackWalletSignup: vi.fn() }));
 
 // Valid Stellar public keys (56 chars, real base32-encoded Ed25519)
 const MOCK_ORGANIZER = "GCFXHS4GXL6BVUCXBWXGTITROWLVYXQKQLF4YH5O5JT3YZXCYPAFBJZB";

@@ -16,12 +16,12 @@ vi.mock("@/components/ui/LogoutButton", () => ({
 import { DashboardNav } from "./DashboardNav";
 
 describe("DashboardNav", () => {
-  it("renders Admin and Tournaments links for ADMIN", async () => {
+  it("keeps private dashboard links out of shared navigation, including for ADMIN", async () => {
     mockGetCurrentUser.mockResolvedValue({ id: "u1", username: "admin", role: "ADMIN" });
 
     render(await DashboardNav());
 
-    expect(screen.getByRole("link", { name: "Admin" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Admin" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Tournaments" })).toBeInTheDocument();
     expect(screen.getByTestId("logout-button")).toBeInTheDocument();
   });

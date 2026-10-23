@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { isSessionValid } from "@/lib/session-store";
+import { prisma } from "@/lib/db";
 import type { AppRole } from "../../types/next-auth";
 
 export interface SessionUser {
@@ -54,6 +55,15 @@ export async function requireUser(
   }
   if (role && !hasRole(user.role, role)) {
     throw new AuthError("Forbidden", 403);
+  }
+  if (role === "ADMIN") {
+    // Recheck privileged access against the database even if a JWT still says ADMIN.
+    // This also closes the interval between a role update and Redis revocation.
+    const current = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { role: true },
+    });
+    if (current?.role !== "ADMIN") throw new AuthError("Forbidden", 403);
   }
   return user;
 }

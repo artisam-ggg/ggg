@@ -151,7 +151,11 @@ export function PlayerParticipations({ expectedPassphrase }: { expectedPassphras
       </p>
 
       <div className="mt-6">
-        <WalletButton expectedPassphrase={expectedPassphrase} onConnected={handleConnected} />
+        <WalletButton
+          expectedPassphrase={expectedPassphrase}
+          onConnected={handleConnected}
+          analyticsRole="PLAYER"
+        />
       </div>
 
       {state === "loading" && (

@@ -1124,6 +1124,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
             <div className="mt-5 grid gap-3">
               <WalletButton
                 expectedPassphrase={expectedPassphrase}
+                analyticsRole="ORGANIZER"
                 onConnected={(address) => setOrganizerAddress(address ?? "")}
                 buttonClassName="h-12 w-full"
               />

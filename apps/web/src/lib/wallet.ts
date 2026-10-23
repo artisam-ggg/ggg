@@ -123,7 +123,11 @@ export async function signAndSubmit(
   }
   if (json.data.ok) {
     const result = json.data.data;
-    captureWalletTransactionSucceeded(address, result.txHash, intent, participant);
+    const tournamentId = /^\/api\/tournaments\/([^/?#]+)\/submit$/.exec(submitUrl)?.[1];
+    captureWalletTransactionSucceeded(address, result.txHash, intent, participant, {
+      network: stellarNetworkLabel(expectedPassphrase),
+      ...(tournamentId ? { tournamentId } : {}),
+    });
     return result;
   }
   const { code, message, txHash, retryable } = json.data.error;

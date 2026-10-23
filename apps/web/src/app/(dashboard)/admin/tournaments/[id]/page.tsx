@@ -81,6 +81,93 @@ export default async function AdminTournamentDetailPage({ params }: PageProps) {
           </div>
         </section>
       </div>
+      <section aria-label="Deployment transactions" className="glass-panel mt-8 rounded-xl p-6">
+        <h2 className="mb-4 text-lg font-semibold text-on-surface">Deployment transactions</h2>
+        <dl className="space-y-3 text-on-surface">
+          {(
+            [
+              ["Confirmed deployment", tournament.deployTxHash],
+              ["Pending deployment (unconfirmed)", tournament.pendingDeployTxHash],
+              ["Legacy initialization", tournament.initializeTxHash],
+            ] as const
+          ).map(([label, hash]) => (
+            <div key={label}>
+              <dt className="text-on-surface-variant">{label}</dt>
+              <dd className="break-all font-mono">{hash || "—"}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <section aria-label="Participant details" className="mt-8 overflow-x-auto">
+        <h2 className="mb-4 text-lg font-semibold text-on-surface">Participant details</h2>
+        <table className="w-full min-w-[1200px] table-fixed text-left text-sm text-on-surface">
+          <thead>
+            <tr>
+              {["Wallet address", "Name", "Email", "Contact", "Joined (UTC)", "tx_hash"].map(
+                (heading) => (
+                  <th key={heading} scope="col" className="px-3 py-2 text-on-surface-variant">
+                    {heading}
+                  </th>
+                ),
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {tournament.participants.map((participant) => (
+              <tr key={participant.playerAddr} className="border-t border-outline-variant">
+                {[
+                  participant.playerAddr,
+                  participant.name,
+                  participant.email,
+                  participant.contactNumber,
+                  participant.joinedAt,
+                  participant.joinTxHash,
+                ].map((value, index) => (
+                  <td key={index} className="max-w-80 break-all px-3 py-3 align-top">
+                    {value || "—"}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!tournament.participants.length && (
+          <p className="mt-4 text-on-surface-variant">No confirmed participants.</p>
+        )}
+      </section>
+      <section aria-label="Payout transactions" className="mt-8 overflow-x-auto">
+        <h2 className="mb-4 text-lg font-semibold text-on-surface">Payout transactions</h2>
+        <table className="w-full min-w-[900px] table-fixed text-left text-sm text-on-surface">
+          <thead>
+            <tr>
+              {["Rank", "Wallet address", "Amount (base units)", "tx_hash"].map((heading) => (
+                <th key={heading} scope="col" className="px-3 py-2 text-on-surface-variant">
+                  {heading}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {tournament.payouts.map((payout) => (
+              <tr
+                key={`${payout.rank}:${payout.playerAddr}`}
+                className="border-t border-outline-variant"
+              >
+                {[payout.rank, payout.playerAddr, payout.amount, payout.txHash].map(
+                  (value, index) => (
+                    <td key={index} className="max-w-80 break-all px-3 py-3 align-top">
+                      {value ?? "—"}
+                    </td>
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!tournament.payouts.length && (
+          <p className="mt-4 text-on-surface-variant">No recorded payouts.</p>
+        )}
+      </section>
     </main>
   );
 }

@@ -43,6 +43,17 @@ model User {
   updatedAt    DateTime     @updatedAt
 }
 
+// A reported wallet connection is an analytics signup, never an authentication credential.
+model WalletSignup {
+  walletAddress String   @id
+  firstSeenAt   DateTime @default(now())
+  lastSeenAt    DateTime @default(now())
+  roles         String[]
+  networks      String[]
+
+  @@index([firstSeenAt])
+}
+
 model Tournament {
   id                 String           @id @default(cuid())
   name               String
@@ -105,6 +116,7 @@ model Participant {
   joinedAt      DateTime   @default(now())
 
   @@unique([tournamentId, playerAddr])
+  @@index([playerAddr, joinedAt])
 }
 
 model JoinSubmission {

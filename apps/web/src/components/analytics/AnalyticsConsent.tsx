@@ -43,10 +43,12 @@ export function AnalyticsConsent() {
       <p className="font-semibold text-on-surface">Help us improve GGG</p>
       <p className="mt-1 text-sm text-on-surface-variant">
         We use optional product analytics and session replay to understand how GGG is used. If you
-        connect a wallet, its public address may be sent to PostHog. After a successful transaction,
-        its hash and type may also be sent with that address. For a successful tournament join, your
-        participant name (username), email address, and contact number may also be sent. Sensitive
-        form text is masked, and nothing is collected unless you accept. Read our{" "}
+        connect a wallet, its public address may be sent to PostHog, along with its role in the
+        current flow, Stellar network, and tournament ID when available. After a successful
+        transaction, its hash and type may also be sent with that address. For a successful
+        tournament join, your participant name (username), email address, and contact number may
+        also be sent. Sensitive form text is masked. Optional analytics is collected only if you
+        accept. Read our{" "}
         <Link href="/privacy" className="text-primary underline underline-offset-2">
           Privacy Policy
         </Link>

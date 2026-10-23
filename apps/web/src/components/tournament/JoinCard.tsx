@@ -298,7 +298,12 @@ export function JoinCard(props: JoinCardProps) {
         )}
 
         <div data-testid="join-actions" className="flex flex-col items-start gap-3">
-          <WalletButton expectedPassphrase={props.passphrase} onConnected={handleConnected} />
+          <WalletButton
+            expectedPassphrase={props.passphrase}
+            onConnected={handleConnected}
+            analyticsRole="PLAYER"
+            tournamentId={props.tournamentId}
+          />
 
           {!registered && (
             <button

@@ -34,6 +34,17 @@ describe("middleware", () => {
   });
 
   describe("authentication gate", () => {
+    it.each(["/admin/activity", "/api/admin/activity"])(
+      "marks %s private and prevents referrer leakage",
+      async (path) => {
+        const req = new NextRequest(new URL(`http://localhost${path}`));
+        req.headers.set("x-test-token", "valid-token");
+        const res = await middleware(req);
+        expect(res.headers.get("Cache-Control")).toBe("private, no-store, max-age=0");
+        expect(res.headers.get("X-Robots-Tag")).toContain("noindex");
+        expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+      },
+    );
     it("redirects unauthenticated from /tournaments", async () => {
       const req = new NextRequest(new URL("http://localhost/tournaments"));
       const res = await middleware(req);
