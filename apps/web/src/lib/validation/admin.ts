@@ -7,6 +7,12 @@ export const adminListQuerySchema = z.object({
 });
 export type AdminListQueryInput = z.infer<typeof adminListQuerySchema>;
 
+export const adminUserListQuerySchema = adminListQuerySchema.extend({
+  search: z.string().trim().max(100).optional(),
+  role: z.preprocess((value) => (value === "" ? undefined : value), z.enum(Role).optional()),
+});
+export type AdminUserListQueryInput = z.infer<typeof adminUserListQuerySchema>;
+
 export const adminUpdateUserSchema = z
   .object({
     role: z.enum(Role).optional(),

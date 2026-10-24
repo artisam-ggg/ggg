@@ -5,6 +5,7 @@ import { revokeAllForUser } from "@/lib/session-store";
 import type { AppRole } from "../../../types/next-auth";
 import type {
   AdminListQueryInput,
+  AdminUserListQueryInput,
   AdminUpdateTournamentInput,
   AdminUpdateUserInput,
 } from "@/lib/validation/admin";
@@ -41,8 +42,12 @@ export async function getAdminOverview() {
   };
 }
 
-export async function listUsers(q: AdminListQueryInput) {
+export async function listUsers(q: AdminUserListQueryInput) {
   const rows = await prisma.user.findMany({
+    where: {
+      ...(q.search ? { username: { contains: q.search, mode: "insensitive" } } : {}),
+      ...(q.role ? { role: q.role } : {}),
+    },
     select: { id: true, username: true, role: true, createdAt: true },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: q.take + 1,
@@ -54,7 +59,7 @@ export async function listUsers(q: AdminListQueryInput) {
     createdAt: u.createdAt.toISOString(),
   }));
 
-  const nextCursor = rows.length > q.take ? (rows[q.take]?.id ?? null) : null;
+  const nextCursor = rows.length > q.take ? (items.at(-1)?.id ?? null) : null;
 
   return { items, nextCursor };
 }

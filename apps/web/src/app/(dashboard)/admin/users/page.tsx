@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-guards";
 import { listUsers } from "@/server/services/admin";
-import { adminListQuerySchema } from "@/lib/validation/admin";
+import { adminUserListQuerySchema } from "@/lib/validation/admin";
 
 interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -10,14 +10,30 @@ interface PageProps {
 export default async function AdminUsersPage({ searchParams }: PageProps) {
   await requireUser("ADMIN");
 
-  const rawParams = await searchParams;
-  const parsed = adminListQuerySchema.safeParse({
-    cursor: rawParams.cursor,
-    take: rawParams.take,
-  });
-  const q = parsed.success ? parsed.data : { take: 20 };
+  const parsed = adminUserListQuerySchema.safeParse(await searchParams);
+  if (!parsed.success) {
+    return (
+      <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12 md:px-(--spacing-margin-desktop)">
+        <h1 className="text-[32px] font-bold text-on-surface">Users</h1>
+        <p role="alert" className="mt-4 text-on-surface-variant">
+          Invalid user filters. Use a search of up to 100 characters and select a valid role.
+        </p>
+        <Link
+          href="/admin/users"
+          className="mt-4 inline-block text-primary underline focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          Reset filters
+        </Link>
+      </main>
+    );
+  }
+  const q = parsed.data;
 
   const { items, nextCursor } = await listUsers(q);
+  const nextParams = new URLSearchParams({ take: String(q.take) });
+  if (q.search) nextParams.set("search", q.search);
+  if (q.role) nextParams.set("role", q.role);
+  if (nextCursor) nextParams.set("cursor", nextCursor);
 
   return (
     <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12 md:px-(--spacing-margin-desktop)">
@@ -31,17 +47,79 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
         </Link>
       </div>
 
-      <section aria-label="User list" className="mt-8">
-        <table className="w-full">
+      <form
+        key={`${q.search ?? ""}:${q.role ?? ""}:${q.take}`}
+        action="/admin/users"
+        method="get"
+        aria-label="Search and filter users"
+        className="mt-8 flex flex-col gap-4 rounded-xl border border-outline-variant bg-surface-container-low p-5 sm:flex-row sm:flex-wrap sm:items-end"
+      >
+        <input type="hidden" name="take" value={q.take} />
+        <label className="flex-1 text-sm text-on-surface">
+          Search username
+          <input
+            type="search"
+            name="search"
+            defaultValue={q.search ?? ""}
+            maxLength={100}
+            placeholder="Enter a username"
+            className="mt-2 block w-full rounded border border-outline-variant bg-surface p-2 text-on-surface focus-visible:outline-2 focus-visible:outline-primary"
+          />
+        </label>
+        <label className="text-sm text-on-surface sm:min-w-44">
+          Role
+          <select
+            name="role"
+            defaultValue={q.role ?? ""}
+            className="mt-2 block w-full rounded border border-outline-variant bg-surface p-2 text-on-surface focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            <option value="">All roles</option>
+            <option value="ADMIN">Admin</option>
+            <option value="ORGANIZER">Organizer</option>
+          </select>
+        </label>
+        <button
+          type="submit"
+          className="label-caps rounded-lg bg-primary px-5 py-3 text-on-primary transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+        >
+          Apply filters
+        </button>
+        <Link
+          href="/admin/users"
+          className="py-3 text-center text-sm text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          Clear filters
+        </Link>
+      </form>
+
+      <section aria-label="User list" className="mt-8 overflow-x-auto">
+        <table className="w-full min-w-[540px]">
           <thead>
             <tr className="label-caps text-left text-on-surface-variant">
-              <th className="py-2 pr-4">Username</th>
-              <th className="py-2 pr-4">Role</th>
-              <th className="py-2 pr-4">Created</th>
-              <th className="py-2">Actions</th>
+              <th scope="col" className="py-2 pr-4">
+                Username
+              </th>
+              <th scope="col" className="py-2 pr-4">
+                Role
+              </th>
+              <th scope="col" className="py-2 pr-4">
+                Created
+              </th>
+              <th scope="col" className="py-2">
+                Actions
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-outline-variant">
+            {!items.length && (
+              <tr>
+                <td colSpan={4} className="py-8 text-center text-on-surface-variant">
+                  {q.search || q.role
+                    ? "No users match your search and filters. Try another username or role."
+                    : "No users to display."}
+                </td>
+              </tr>
+            )}
             {items.map((u) => (
               <tr key={u.id} className="text-on-surface">
                 <td className="data-mono py-3 pr-4">{u.username}</td>
@@ -66,7 +144,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
       {nextCursor && (
         <div className="mt-8 text-center">
           <Link
-            href={`/admin/users?cursor=${encodeURIComponent(nextCursor)}`}
+            href={`/admin/users?${nextParams}`}
             className="label-caps inline-block rounded-lg border border-primary px-6 py-3 text-primary transition hover:bg-primary hover:text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
           >
             Load more
