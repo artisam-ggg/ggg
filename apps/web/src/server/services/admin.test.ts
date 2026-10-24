@@ -338,7 +338,70 @@ describe("listAllTournaments", () => {
 
     const { items, nextCursor } = await listAllTournaments({ take: 20 });
     expect(items).toHaveLength(20);
-    expect(nextCursor).toBe("t20");
+    expect(nextCursor).toBe("t19");
+  });
+
+  it("combines search across name, game and organizer with status and asset filters", async () => {
+    tournamentMocks.findMany.mockResolvedValue([]);
+    await listAllTournaments({
+      take: 10,
+      search: "Cup",
+      status: "ACTIVE",
+      asset: "USDC",
+      cursor: "t9",
+    });
+    expect(tournamentMocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            { name: { contains: "Cup", mode: "insensitive" } },
+            { gameTitle: { contains: "Cup", mode: "insensitive" } },
+            { organizer: { username: { contains: "Cup", mode: "insensitive" } } },
+          ],
+          status: "ACTIVE",
+          asset: "USDC",
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 11,
+        cursor: { id: "t9" },
+        skip: 1,
+      }),
+    );
+  });
+
+  it.each([
+    [{ take: 20, search: "" }, {}],
+    [{ take: 20, status: "FINISHED" as const }, { status: "FINISHED" }],
+    [{ take: 20, asset: "XLM" as const }, { asset: "XLM" }],
+  ])("supports empty filters and individual filters: %j", async (query, where) => {
+    tournamentMocks.findMany.mockResolvedValue([]);
+    await listAllTournaments(query);
+    expect(tournamentMocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+  });
+
+  it("does not skip or repeat tournaments between filtered pages", async () => {
+    const tournaments = Array.from({ length: 5 }, (_, i) =>
+      mockTournament({ id: `t${i}`, _count: { participants: 0 } }),
+    );
+    tournamentMocks.findMany.mockImplementation(({ cursor, skip = 0, take }) => {
+      const start = cursor ? tournaments.findIndex((t) => t.id === cursor.id) + skip : 0;
+      return Promise.resolve(tournaments.slice(start, start + take));
+    });
+    const first = await listAllTournaments({ take: 2, status: "ACTIVE" });
+    const second = await listAllTournaments({
+      take: 2,
+      status: "ACTIVE",
+      cursor: first.nextCursor!,
+    });
+    const third = await listAllTournaments({
+      take: 2,
+      status: "ACTIVE",
+      cursor: second.nextCursor!,
+    });
+    expect([...first.items, ...second.items, ...third.items].map((t) => t.id)).toEqual(
+      tournaments.map((t) => t.id),
+    );
+    expect(third.nextCursor).toBeNull();
   });
 });
 
