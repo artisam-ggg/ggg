@@ -156,7 +156,7 @@ describe("listUsers", () => {
 
     const { items, nextCursor } = await listUsers({ take: 20 });
     expect(items).toHaveLength(20);
-    expect(nextCursor).toBe("u20");
+    expect(nextCursor).toBe("u19");
   });
 
   it("returns null nextCursor when there are no more pages", async () => {
@@ -167,6 +167,42 @@ describe("listUsers", () => {
     const { items, nextCursor } = await listUsers({ take: 20 });
     expect(items).toHaveLength(1);
     expect(nextCursor).toBeNull();
+  });
+
+  it("combines case-insensitive username search and role filtering before pagination", async () => {
+    userMocks.findMany.mockResolvedValue([]);
+    await listUsers({ take: 10, search: "Alex", role: "ORGANIZER", cursor: "u9" });
+    expect(userMocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { username: { contains: "Alex", mode: "insensitive" }, role: "ORGANIZER" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 11,
+        cursor: { id: "u9" },
+        skip: 1,
+        select: { id: true, username: true, role: true, createdAt: true },
+      }),
+    );
+  });
+
+  it("does not skip the lookahead user on the next page", async () => {
+    const users = Array.from({ length: 5 }, (_, i) => mockUser({ id: `u${i}` }));
+    userMocks.findMany.mockImplementation(({ cursor, skip = 0, take }) => {
+      const start = cursor ? users.findIndex((user) => user.id === cursor.id) + skip : 0;
+      return Promise.resolve(users.slice(start, start + take));
+    });
+    const first = await listUsers({ take: 2, role: "ADMIN" });
+    const second = await listUsers({ take: 2, role: "ADMIN", cursor: first.nextCursor! });
+    const third = await listUsers({ take: 2, role: "ADMIN", cursor: second.nextCursor! });
+    expect([...first.items, ...second.items, ...third.items].map((user) => user.id)).toEqual(
+      users.map((user) => user.id),
+    );
+    expect(third.nextCursor).toBeNull();
+  });
+
+  it("leaves the list unrestricted when filters are empty", async () => {
+    userMocks.findMany.mockResolvedValue([]);
+    await listUsers({ take: 20, search: "" });
+    expect(userMocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {} }));
   });
 });
 
@@ -302,7 +338,70 @@ describe("listAllTournaments", () => {
 
     const { items, nextCursor } = await listAllTournaments({ take: 20 });
     expect(items).toHaveLength(20);
-    expect(nextCursor).toBe("t20");
+    expect(nextCursor).toBe("t19");
+  });
+
+  it("combines search across name, game and organizer with status and asset filters", async () => {
+    tournamentMocks.findMany.mockResolvedValue([]);
+    await listAllTournaments({
+      take: 10,
+      search: "Cup",
+      status: "ACTIVE",
+      asset: "USDC",
+      cursor: "t9",
+    });
+    expect(tournamentMocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            { name: { contains: "Cup", mode: "insensitive" } },
+            { gameTitle: { contains: "Cup", mode: "insensitive" } },
+            { organizer: { username: { contains: "Cup", mode: "insensitive" } } },
+          ],
+          status: "ACTIVE",
+          asset: "USDC",
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 11,
+        cursor: { id: "t9" },
+        skip: 1,
+      }),
+    );
+  });
+
+  it.each([
+    [{ take: 20, search: "" }, {}],
+    [{ take: 20, status: "FINISHED" as const }, { status: "FINISHED" }],
+    [{ take: 20, asset: "XLM" as const }, { asset: "XLM" }],
+  ])("supports empty filters and individual filters: %j", async (query, where) => {
+    tournamentMocks.findMany.mockResolvedValue([]);
+    await listAllTournaments(query);
+    expect(tournamentMocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+  });
+
+  it("does not skip or repeat tournaments between filtered pages", async () => {
+    const tournaments = Array.from({ length: 5 }, (_, i) =>
+      mockTournament({ id: `t${i}`, _count: { participants: 0 } }),
+    );
+    tournamentMocks.findMany.mockImplementation(({ cursor, skip = 0, take }) => {
+      const start = cursor ? tournaments.findIndex((t) => t.id === cursor.id) + skip : 0;
+      return Promise.resolve(tournaments.slice(start, start + take));
+    });
+    const first = await listAllTournaments({ take: 2, status: "ACTIVE" });
+    const second = await listAllTournaments({
+      take: 2,
+      status: "ACTIVE",
+      cursor: first.nextCursor!,
+    });
+    const third = await listAllTournaments({
+      take: 2,
+      status: "ACTIVE",
+      cursor: second.nextCursor!,
+    });
+    expect([...first.items, ...second.items, ...third.items].map((t) => t.id)).toEqual(
+      tournaments.map((t) => t.id),
+    );
+    expect(third.nextCursor).toBeNull();
   });
 });
 

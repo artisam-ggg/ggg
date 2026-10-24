@@ -4,7 +4,8 @@ import { hashPassword } from "@/lib/password";
 import { revokeAllForUser } from "@/lib/session-store";
 import type { AppRole } from "../../../types/next-auth";
 import type {
-  AdminListQueryInput,
+  AdminTournamentListQueryInput,
+  AdminUserListQueryInput,
   AdminUpdateTournamentInput,
   AdminUpdateUserInput,
 } from "@/lib/validation/admin";
@@ -41,8 +42,12 @@ export async function getAdminOverview() {
   };
 }
 
-export async function listUsers(q: AdminListQueryInput) {
+export async function listUsers(q: AdminUserListQueryInput) {
   const rows = await prisma.user.findMany({
+    where: {
+      ...(q.search ? { username: { contains: q.search, mode: "insensitive" } } : {}),
+      ...(q.role ? { role: q.role } : {}),
+    },
     select: { id: true, username: true, role: true, createdAt: true },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: q.take + 1,
@@ -54,7 +59,7 @@ export async function listUsers(q: AdminListQueryInput) {
     createdAt: u.createdAt.toISOString(),
   }));
 
-  const nextCursor = rows.length > q.take ? (rows[q.take]?.id ?? null) : null;
+  const nextCursor = rows.length > q.take ? (items.at(-1)?.id ?? null) : null;
 
   return { items, nextCursor };
 }
@@ -171,8 +176,21 @@ export async function deleteUser(id: string, actorId: string) {
   console.log(`[admin:audit] user deleted by ${actorId}: user ${id}`);
 }
 
-export async function listAllTournaments(q: AdminListQueryInput) {
+export async function listAllTournaments(q: AdminTournamentListQueryInput) {
   const rows = await prisma.tournament.findMany({
+    where: {
+      ...(q.search
+        ? {
+            OR: [
+              { name: { contains: q.search, mode: "insensitive" as const } },
+              { gameTitle: { contains: q.search, mode: "insensitive" as const } },
+              { organizer: { username: { contains: q.search, mode: "insensitive" as const } } },
+            ],
+          }
+        : {}),
+      ...(q.status ? { status: q.status } : {}),
+      ...(q.asset ? { asset: q.asset } : {}),
+    },
     include: {
       organizer: { select: { id: true, username: true } },
       _count: { select: { participants: true } },
@@ -196,7 +214,7 @@ export async function listAllTournaments(q: AdminListQueryInput) {
     createdAt: t.createdAt.toISOString(),
   }));
 
-  const nextCursor = rows.length > q.take ? (rows[q.take]?.id ?? null) : null;
+  const nextCursor = rows.length > q.take ? (items.at(-1)?.id ?? null) : null;
 
   return { items, nextCursor };
 }

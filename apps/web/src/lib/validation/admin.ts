@@ -1,11 +1,27 @@
 import { z } from "zod";
-import { Role } from "@/generated/prisma/enums";
+import { Asset, Role, TournamentStatus } from "@/generated/prisma/enums";
 
 export const adminListQuerySchema = z.object({
   cursor: z.string().optional(),
   take: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type AdminListQueryInput = z.infer<typeof adminListQuerySchema>;
+
+export const adminUserListQuerySchema = adminListQuerySchema.extend({
+  search: z.string().trim().max(100).optional(),
+  role: z.preprocess((value) => (value === "" ? undefined : value), z.enum(Role).optional()),
+});
+export type AdminUserListQueryInput = z.infer<typeof adminUserListQuerySchema>;
+
+export const adminTournamentListQuerySchema = adminListQuerySchema.extend({
+  search: z.string().trim().max(120).optional(),
+  status: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(TournamentStatus).optional(),
+  ),
+  asset: z.preprocess((value) => (value === "" ? undefined : value), z.enum(Asset).optional()),
+});
+export type AdminTournamentListQueryInput = z.infer<typeof adminTournamentListQuerySchema>;
 
 export const adminUpdateUserSchema = z
   .object({
