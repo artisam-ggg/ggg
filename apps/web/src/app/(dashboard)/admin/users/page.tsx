@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth-guards";
 import { listUsers } from "@/server/services/admin";
 import { adminUserListQuerySchema } from "@/lib/validation/admin";
+import { Pagination } from "@/components/admin/Pagination";
 
 interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -33,7 +34,6 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
   const nextParams = new URLSearchParams({ take: String(q.take) });
   if (q.search) nextParams.set("search", q.search);
   if (q.role) nextParams.set("role", q.role);
-  if (nextCursor) nextParams.set("cursor", nextCursor);
 
   return (
     <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12 md:px-(--spacing-margin-desktop)">
@@ -54,7 +54,22 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
         aria-label="Search and filter users"
         className="mt-8 flex flex-col gap-4 rounded-xl border border-outline-variant bg-surface-container-low p-5 sm:flex-row sm:flex-wrap sm:items-end"
       >
-        <input type="hidden" name="take" value={q.take} />
+        <label className="text-sm text-on-surface">
+          Rows per page
+          <select
+            name="take"
+            defaultValue={q.take}
+            className="mt-2 block w-full rounded border border-outline-variant bg-surface p-2 text-on-surface focus-visible:outline-2 focus-visible:outline-primary"
+          >
+            {[...new Set([10, 20, 25, 50, 100, q.take])]
+              .sort((a, b) => a - b)
+              .map((take) => (
+                <option key={take} value={take}>
+                  {take}
+                </option>
+              ))}
+          </select>
+        </label>
         <label className="flex-1 text-sm text-on-surface">
           Search username
           <input
@@ -141,16 +156,14 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
         </table>
       </section>
 
-      {nextCursor && (
-        <div className="mt-8 text-center">
-          <Link
-            href={`/admin/users?${nextParams}`}
-            className="label-caps inline-block rounded-lg border border-primary px-6 py-3 text-primary transition hover:bg-primary hover:text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
-          >
-            Load more
-          </Link>
-        </div>
-      )}
+      <Pagination
+        pathname="/admin/users"
+        params={nextParams}
+        page={q.page ?? 1}
+        count={items.length}
+        hasNext={!!nextCursor}
+        label="Users"
+      />
     </main>
   );
 }

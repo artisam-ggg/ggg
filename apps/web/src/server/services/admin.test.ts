@@ -92,6 +92,9 @@ function mockTournament(overrides: Partial<Record<string, unknown>> = {}) {
     refereeAddr: "referee-addr",
     coverImageKey: null,
     participants: [],
+    _count: {
+      participants: Array.isArray(overrides.participants) ? overrides.participants.length : 0,
+    },
     payouts: [],
     createdAt: new Date(0),
     finalizedAt: null,
@@ -119,6 +122,18 @@ describe("getAdminOverview", () => {
     expect(o.users[0]!.username).toBe("admin");
   });
 
+  it("limits recent users to the requested page while preserving overall totals", async () => {
+    userMocks.findMany.mockResolvedValue(
+      Array.from({ length: 3 }, (_, i) => mockUser({ id: `u${i}` })),
+    );
+    const o = await getAdminOverview({ page: 2, take: 2 });
+    expect(userMocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 2, take: 3 }));
+    expect(o.users).toHaveLength(2);
+    expect(o.usersNextCursor).toBe("u1");
+    expect(o.userCount).toBe(4);
+    expect(o.tournamentCount).toBe(7);
+  });
+
   it("initialises zero counts for statuses not returned by groupBy", async () => {
     const o = await getAdminOverview();
     expect(o.byStatus.DRAFT).toBe(0);
@@ -143,6 +158,18 @@ describe("getAdminOverview", () => {
 describe("listUsers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("skips earlier pages without changing user filters", async () => {
+    userMocks.findMany.mockResolvedValue([]);
+    await listUsers({ page: 3, take: 10, search: "Alex", role: "ORGANIZER" });
+    expect(userMocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skip: 20,
+        take: 11,
+        where: { username: { contains: "Alex", mode: "insensitive" }, role: "ORGANIZER" },
+      }),
+    );
   });
 
   it("paginates users and returns a nextCursor", async () => {
@@ -207,6 +234,21 @@ describe("listUsers", () => {
 });
 
 describe("getUserAdminDetail", () => {
+  it("limits the user's tournament history to one page plus lookahead", async () => {
+    userMocks.findUnique.mockResolvedValue(
+      mockUser({ tournaments: [mockTournament(), mockTournament(), mockTournament()] }),
+    );
+    const detail = await getUserAdminDetail("u1", { page: 3, take: 2 });
+    expect(userMocks.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({
+          tournaments: expect.objectContaining({ skip: 4, take: 3 }),
+        }),
+      }),
+    );
+    expect(detail!.tournaments).toHaveLength(2);
+    expect(detail!.hasMoreTournaments).toBe(true);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -315,6 +357,17 @@ describe("deleteUser", () => {
 });
 
 describe("listAllTournaments", () => {
+  it("skips earlier pages without changing tournament filters", async () => {
+    tournamentMocks.findMany.mockResolvedValue([]);
+    await listAllTournaments({ page: 3, take: 10, status: "ACTIVE", asset: "USDC" });
+    expect(tournamentMocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skip: 20,
+        take: 11,
+        where: { status: "ACTIVE", asset: "USDC" },
+      }),
+    );
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -406,6 +459,37 @@ describe("listAllTournaments", () => {
 });
 
 describe("getTournamentAdminDetail", () => {
+  it("pages participants and payouts independently while using all participants for the pool", async () => {
+    tournamentMocks.findUnique.mockResolvedValue(
+      mockTournament({
+        _count: { participants: 80 },
+        participants: Array.from({ length: 26 }, (_, i) => ({
+          playerAddr: `p${i}`,
+          joinedAt: new Date(0),
+        })),
+        payouts: Array.from({ length: 26 }, (_, i) => ({
+          rank: i + 1,
+          playerAddr: `p${i}`,
+          amount: 100n,
+        })),
+      }),
+    );
+    const detail = await getTournamentAdminDetail("t1", { participantsPage: 2, payoutsPage: 3 });
+    expect(tournamentMocks.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          participants: expect.objectContaining({ skip: 25, take: 26 }),
+          payouts: expect.objectContaining({ skip: 50, take: 26 }),
+          _count: { select: { participants: true } },
+        }),
+      }),
+    );
+    expect(detail!.participants).toHaveLength(25);
+    expect(detail!.payouts).toHaveLength(25);
+    expect(detail!.hasMoreParticipants).toBe(true);
+    expect(detail!.hasMorePayouts).toBe(true);
+    expect(detail!.pool).toBe("8000");
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });

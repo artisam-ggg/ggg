@@ -4,15 +4,42 @@ import { requireUser } from "@/lib/auth-guards";
 import { getTournamentAdminDetail } from "@/server/services/admin";
 import { TournamentEditForm } from "@/components/admin/TournamentEditForm";
 import { TournamentCancelButton } from "@/components/admin/TournamentCancelButton";
+import { Pagination } from "@/components/admin/Pagination";
+import { adminTournamentDetailQuerySchema } from "@/lib/validation/admin";
 
 interface PageProps {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function AdminTournamentDetailPage({ params }: PageProps) {
+export default async function AdminTournamentDetailPage({
+  params,
+  searchParams = Promise.resolve({}),
+}: PageProps) {
   await requireUser("ADMIN");
   const { id } = await params;
-  const tournament = await getTournamentAdminDetail(id);
+  const parsed = adminTournamentDetailQuerySchema.safeParse(await searchParams);
+  if (!parsed.success) {
+    return (
+      <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12">
+        <h1 className="text-3xl font-bold text-on-surface">Tournament details</h1>
+        <p role="alert" className="mt-4 text-on-surface-variant">
+          Invalid page. Choose a positive page number.
+        </p>
+        <Link
+          href={`/admin/tournaments/${encodeURIComponent(id)}`}
+          className="text-primary underline"
+        >
+          Reset pagination
+        </Link>
+      </main>
+    );
+  }
+  const q = parsed.data;
+  const pageParams = new URLSearchParams();
+  if (q.participantsPage > 1) pageParams.set("participantsPage", String(q.participantsPage));
+  if (q.payoutsPage > 1) pageParams.set("payoutsPage", String(q.payoutsPage));
+  const tournament = await getTournamentAdminDetail(id, q);
 
   if (!tournament) notFound();
 
@@ -135,6 +162,15 @@ export default async function AdminTournamentDetailPage({ params }: PageProps) {
           <p className="mt-4 text-on-surface-variant">No confirmed participants.</p>
         )}
       </section>
+      <Pagination
+        pathname={`/admin/tournaments/${encodeURIComponent(id)}`}
+        params={pageParams}
+        page={q.participantsPage}
+        pageParam="participantsPage"
+        count={tournament.participants.length}
+        hasNext={tournament.hasMoreParticipants}
+        label="Participants"
+      />
       <section aria-label="Payout transactions" className="mt-8 overflow-x-auto">
         <h2 className="mb-4 text-lg font-semibold text-on-surface">Payout transactions</h2>
         <table className="w-full min-w-[900px] table-fixed text-left text-sm text-on-surface">
@@ -168,6 +204,15 @@ export default async function AdminTournamentDetailPage({ params }: PageProps) {
           <p className="mt-4 text-on-surface-variant">No recorded payouts.</p>
         )}
       </section>
+      <Pagination
+        pathname={`/admin/tournaments/${encodeURIComponent(id)}`}
+        params={pageParams}
+        page={q.payoutsPage}
+        pageParam="payoutsPage"
+        count={tournament.payouts.length}
+        hasNext={tournament.hasMorePayouts}
+        label="Payouts"
+      />
     </main>
   );
 }

@@ -33,6 +33,7 @@ describe("report collection", () => {
     const result = await collectActivityReport(
       adminActivityQuerySchema.parse({
         cursor: "visible-page",
+        page: 3,
         take: 1,
         search: "Name",
         startDate: "2026-10-01",
@@ -55,7 +56,7 @@ describe("report collection", () => {
       expect(query).toMatchObject(filters);
     expect(getAdminActivity).toHaveBeenNthCalledWith(
       1,
-      expect.objectContaining({ cursor: undefined, take: 100, search: "Name" }),
+      expect.objectContaining({ cursor: undefined, page: undefined, take: 100, search: "Name" }),
     );
     expect(getAdminActivity).toHaveBeenNthCalledWith(
       2,

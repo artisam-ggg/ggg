@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pageNumberSchema } from "./pagination";
 
 export const activitySourceSchema = z.enum([
   "wallets",
@@ -21,6 +22,7 @@ const dateFilter = z.union([z.literal(""), z.iso.date()]).default("");
 export const adminActivityQuerySchema = z
   .object({
     source: activitySourceSchema.default("registrations"),
+    page: pageNumberSchema.optional(),
     cursor: z.string().min(1).max(1000).optional(),
     take: z.coerce.number().int().min(1).max(100).default(25),
     search: z.string().trim().max(120).default(""),
@@ -57,6 +59,7 @@ export function activityQueryParams(q: Partial<AdminActivityQuery>) {
     if (q[key]) params.set(key, q[key]);
   }
   if (q.take && q.take !== 25) params.set("take", String(q.take));
+  if (q.page && q.page !== 1) params.set("page", String(q.page));
   if (q.days && q.days !== 30) params.set("days", String(q.days));
   for (const key of ["status", "role", "activity"] as const) {
     for (const value of q[key] ?? []) params.append(key, value);

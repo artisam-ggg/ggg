@@ -24,6 +24,7 @@ export function ReportExportButtons({
       const query = activityQueryParams({ ...filters, search, days });
       query.delete("cursor");
       query.delete("take");
+      query.delete("page");
       query.set("source", source);
       query.set("format", format);
       const response = await fetch(`/api/admin/reports/export?${query}`, { cache: "no-store" });

@@ -62,6 +62,57 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("private admin activity", () => {
+  it.each(["registrations", "submissions"])(
+    "fetches only the requested page of %s",
+    async (source) => {
+      const mock = source === "registrations" ? mocks.participant : mocks.submission;
+      mock.mockResolvedValue([]);
+      await getAdminActivity(
+        adminActivityQuerySchema.parse({ source, page: 3, take: 10, search: "Player" }),
+      );
+      expect(mock).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 11 }));
+      expect(mock.mock.calls[0]?.[0]).not.toHaveProperty("cursor");
+    },
+  );
+
+  it("applies the requested page to analytics while retaining its filters", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ results: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    await getAdminActivity(
+      adminActivityQuerySchema.parse({ source: "analytics", page: 3, take: 10, search: "Player" }),
+    );
+    const query = JSON.parse(fetchMock.mock.calls[0]?.[1].body).query;
+    expect(query.query).toContain("LIMIT 11 OFFSET 20");
+    expect(query.values.search).toBe("Player");
+  });
+
+  it("counts matching event roles before skipping earlier pages", async () => {
+    const event = (id: string, organizer: boolean) => ({
+      id,
+      createdAt: new Date(0),
+      type: "PRIZE_FUNDED",
+      txHash: "hash",
+      ledger: 1,
+      payload: organizer ? { organizer: "GORGANIZER" } : { player: "GPLAYER" },
+      tournament: registration("p").tournament,
+    });
+    mocks.event
+      .mockResolvedValueOnce([event("a", false), event("b", true)])
+      .mockResolvedValueOnce([event("c", false), event("d", true)])
+      .mockResolvedValueOnce([event("e", true)]);
+    const result = await getAdminActivity(
+      adminActivityQuerySchema.parse({ source: "events", page: 2, take: 1, role: "ORGANIZER" }),
+    );
+    expect(result.items.map((item) => item.id)).toEqual(["d"]);
+    expect(result.nextCursor).toBe("d");
+    expect(mocks.event.mock.calls[0]?.[0]).not.toHaveProperty("skip");
+  });
+
+  it("skips directly to later event pages when there is no payload role filter", async () => {
+    mocks.event.mockResolvedValue([]);
+    await getAdminActivity(adminActivityQuerySchema.parse({ source: "events", page: 3, take: 10 }));
+    expect(mocks.event).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 11 }));
+  });
   it.each(["registrations", "submissions", "events"])(
     "applies inclusive UTC dates before paginating %s",
     async (source) => {

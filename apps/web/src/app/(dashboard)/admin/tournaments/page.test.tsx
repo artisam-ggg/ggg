@@ -31,6 +31,37 @@ beforeEach(() => {
 });
 
 describe("admin tournament search and filters", () => {
+  it("can return to the previous page without losing filters", async () => {
+    render(
+      await AdminTournamentsPage({
+        searchParams: Promise.resolve({
+          page: "3",
+          take: "10",
+          search: "Cup",
+          status: "ACTIVE",
+          asset: "USDC",
+        }),
+      }),
+    );
+    expect(listAllTournaments).toHaveBeenCalledWith({
+      page: 3,
+      take: 10,
+      search: "Cup",
+      status: "ACTIVE",
+      asset: "USDC",
+    });
+    const previous = new URL(
+      screen.getByRole("link", { name: "Previous" }).getAttribute("href")!,
+      "http://localhost",
+    );
+    expect(Object.fromEntries(previous.searchParams)).toEqual({
+      page: "2",
+      take: "10",
+      search: "Cup",
+      status: "ACTIVE",
+      asset: "USDC",
+    });
+  });
   it("shows current filters and retains them on the next page", async () => {
     render(
       await AdminTournamentsPage({
@@ -55,7 +86,7 @@ describe("admin tournament search and filters", () => {
     expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("ACTIVE");
     expect(screen.getByRole("combobox", { name: "Asset" })).toHaveValue("USDC");
     const next = new URL(
-      screen.getByRole("link", { name: "Load more" }).getAttribute("href")!,
+      screen.getByRole("link", { name: "Next" }).getAttribute("href")!,
       "http://localhost",
     );
     expect(Object.fromEntries(next.searchParams)).toEqual({
@@ -63,7 +94,7 @@ describe("admin tournament search and filters", () => {
       status: "ACTIVE",
       asset: "USDC",
       take: "10",
-      cursor: "t1",
+      page: "2",
     });
     expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute(
       "href",
@@ -112,7 +143,7 @@ describe("admin tournament search and filters", () => {
     vi.mocked(listAllTournaments).mockResolvedValue({ items: [], nextCursor: null });
     render(await AdminTournamentsPage({ searchParams: Promise.resolve({ status: "CANCELLED" }) }));
     expect(screen.getByText(/No tournaments match your search and filters/)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Load more" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Next" })).not.toBeInTheDocument();
   });
 
   it.each([
