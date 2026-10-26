@@ -8,6 +8,7 @@ import {
 } from "@/lib/validation/admin-activity";
 import { ActivityFilters } from "@/components/admin/ActivityFilters";
 import { ReportExportButtons } from "@/components/admin/ReportExportButtons";
+import { Pagination } from "@/components/admin/Pagination";
 
 const sources = [
   ["wallets", "Wallet signups"],
@@ -53,9 +54,7 @@ export default async function AdminActivityPage({
       notice: "Activity is temporarily unavailable. Please try again.",
     };
   }
-  const newest = activityQueryParams({ ...q, cursor: undefined });
-  const next = new URLSearchParams(newest);
-  if (data.nextCursor) next.set("cursor", data.nextCursor);
+  const newest = activityQueryParams({ ...q, cursor: undefined, page: undefined });
 
   return (
     <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12 md:px-(--spacing-margin-desktop)">
@@ -74,7 +73,7 @@ export default async function AdminActivityPage({
         {sources.map(([source, label]) => (
           <Link
             key={source}
-            href={`/admin/activity?${activityQueryParams({ ...q, source, cursor: undefined })}`}
+            href={`/admin/activity?${activityQueryParams({ ...q, source, cursor: undefined, page: undefined })}`}
             aria-current={q.source === source ? "page" : undefined}
             className={`rounded-lg border px-4 py-2 focus-visible:outline-2 focus-visible:outline-acid-yellow ${q.source === source ? "border-primary text-primary" : "border-outline-variant text-on-surface"}`}
           >
@@ -174,15 +173,18 @@ export default async function AdminActivityPage({
           </tbody>
         </table>
       </section>
-      <div className="mt-6 flex gap-6">
+      <Pagination
+        pathname="/admin/activity"
+        params={newest}
+        page={q.page ?? 1}
+        count={data.items.length}
+        hasNext={!!data.nextCursor}
+        label="Activity"
+      />
+      <div className="mt-4">
         <Link href={`/admin/activity?${newest}`} className="text-primary underline">
           Refresh / newest
         </Link>
-        {data.nextCursor && (
-          <Link href={`/admin/activity?${next}`} className="text-primary underline">
-            Older activity
-          </Link>
-        )}
       </div>
     </main>
   );

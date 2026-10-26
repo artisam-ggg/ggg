@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit";
 import { listWalletSignups } from "./wallet-signups";
+import { adminPageOffset } from "@/lib/validation/pagination";
 
 export interface AdminActivityItem {
   id: string;
@@ -77,6 +78,7 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
   }
   const page = {
     take: q.take + 1,
+    ...(q.page && !q.cursor ? { skip: adminPageOffset(q) } : {}),
     ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
   };
 
@@ -85,11 +87,14 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
     const types = Object.values(EventType).filter((type) => selected(q.activity, type));
     if (!types.length) return { items: [], nextCursor: null };
     let cursor = q.cursor;
+    let remaining = q.role.length ? adminPageOffset(q) : 0;
+    let offset = q.role.length ? 0 : adminPageOffset(q);
     const matches: AdminActivityItem[] = [];
     const seen = new Set<string>();
     do {
       const rows = await prisma.contractEvent.findMany({
-        ...page,
+        take: q.take + 1,
+        ...(offset ? { skip: offset } : {}),
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         where: {
           createdAt: dateRange,
@@ -154,7 +159,10 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
               .join(" · ") || null,
         };
       });
-      matches.push(...items.filter((item) => selected(q.role, item.role ?? "UNKNOWN")));
+      const filtered = items.filter((item) => selected(q.role, item.role ?? "UNKNOWN"));
+      const skipped = Math.min(remaining, filtered.length);
+      remaining -= skipped;
+      matches.push(...filtered.slice(skipped));
       // Roles come from validated event payloads. Scan until we have a full filtered
       // page plus lookahead, so sparse role matches never disappear between pages.
       if (rows.length <= q.take || matches.length > q.take) break;
@@ -162,6 +170,7 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
       if (seen.has(last.id)) throw new Error("Unable to paginate contract events");
       seen.add(last.id);
       cursor = last.id;
+      offset = 0;
     } while (true);
     return paginate(matches, q.take, (item) => item.id);
   }
@@ -190,6 +199,7 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
   if (q.source === "submissions") {
     const rows = await prisma.joinSubmission.findMany({
       take: q.take + 1,
+      ...(q.page && !q.cursor ? { skip: adminPageOffset(q) } : {}),
       ...(q.cursor ? { cursor: { txHash: q.cursor }, skip: 1 } : {}),
       // Keep model-specific transaction fields out of the shared Prisma where type.
       where: {
@@ -357,7 +367,7 @@ async function getAnalyticsActivity(q: AdminActivityQuery): Promise<AdminActivit
           properties.contact_number, properties.status, properties.tournament_id,
           properties.tx_hash, properties.transaction_type
           FROM events WHERE ${conditions.length ? conditions.join(" AND ") : "1 = 1"} ${before}
-          ORDER BY timestamp DESC, uuid DESC LIMIT ${q.take + 1}`,
+          ORDER BY timestamp DESC, uuid DESC LIMIT ${q.take + 1}${adminPageOffset(q) ? ` OFFSET ${adminPageOffset(q)}` : ""}`,
           },
         }),
       },

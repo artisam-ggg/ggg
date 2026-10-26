@@ -5,15 +5,36 @@ import { getUserAdminDetail } from "@/server/services/admin";
 import { UserRoleForm } from "@/components/admin/UserRoleForm";
 import { ResetPasswordButton } from "@/components/admin/ResetPasswordButton";
 import { DeleteUserButton } from "@/components/admin/DeleteUserButton";
+import { Pagination } from "@/components/admin/Pagination";
+import { adminListQuerySchema } from "@/lib/validation/admin";
 
 interface PageProps {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function AdminUserDetailPage({ params }: PageProps) {
+export default async function AdminUserDetailPage({
+  params,
+  searchParams = Promise.resolve({}),
+}: PageProps) {
   const admin = await requireUser("ADMIN");
   const { id } = await params;
-  const user = await getUserAdminDetail(id);
+  const parsed = adminListQuerySchema.safeParse(await searchParams);
+  if (!parsed.success) {
+    return (
+      <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12">
+        <h1 className="text-3xl font-bold text-on-surface">User details</h1>
+        <p role="alert" className="mt-4 text-on-surface-variant">
+          Invalid page or page size.
+        </p>
+        <Link href={`/admin/users/${encodeURIComponent(id)}`} className="text-primary underline">
+          Reset pagination
+        </Link>
+      </main>
+    );
+  }
+  const q = parsed.data;
+  const user = await getUserAdminDetail(id, q);
 
   if (!user) notFound();
 
@@ -93,6 +114,14 @@ export default async function AdminUserDetailPage({ params }: PageProps) {
             ))}
           </ul>
         )}
+        <Pagination
+          pathname={`/admin/users/${encodeURIComponent(id)}`}
+          params={new URLSearchParams({ take: String(q.take) })}
+          page={q.page ?? 1}
+          count={user.tournaments.length}
+          hasNext={user.hasMoreTournaments}
+          label="User tournaments"
+        />
       </section>
     </main>
   );

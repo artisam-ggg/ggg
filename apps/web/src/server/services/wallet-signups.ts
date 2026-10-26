@@ -9,6 +9,7 @@ import {
   type AdminActivityQuery,
 } from "@/lib/validation/admin-activity";
 import type { AdminActivityPage } from "./admin-activity";
+import { adminPageOffset } from "@/lib/validation/pagination";
 
 // Include ledger-backed historical/future activity directly: no analytics consent,
 // backfill job, or duplicate identity table is needed for on-chain participants.
@@ -104,7 +105,7 @@ export async function listWalletSignups(input: AdminActivityQuery): Promise<Admi
       AND (${q.role.length} = 0 OR roles && ${roles} OR (${q.role.includes("UNKNOWN")} AND cardinality(roles) = 0))
       AND (${q.status.length} = 0 OR (confirmed AND ${q.status.includes("ON_CHAIN_ACTIVITY")}) OR (NOT confirmed AND ${q.status.includes("CONNECTED")}))
       AND (${q.cursor ?? null}::text IS NULL OR address > ${q.cursor ?? null})
-    ORDER BY address ASC LIMIT ${q.take + 1}
+    ORDER BY address ASC LIMIT ${q.take + 1} OFFSET ${adminPageOffset(q)}
   `);
   const visible = rows.slice(0, q.take);
   return {

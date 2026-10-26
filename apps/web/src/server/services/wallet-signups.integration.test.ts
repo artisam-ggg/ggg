@@ -36,6 +36,7 @@ describe("unique wallet signup persistence", () => {
       take: 1,
     });
     expect((await listWalletSignups(query)).items).toHaveLength(1);
+    expect((await listWalletSignups({ ...query, page: 2 })).items).toHaveLength(0);
     for (const excluded of [
       { endDate: "2026-10-22", startDate: "" },
       { startDate: "2026-10-24", endDate: "" },

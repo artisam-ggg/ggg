@@ -42,7 +42,7 @@ const pretty = (value: string) =>
 
 export function ActivityFilters({ query: q }: { query: AdminActivityQuery }) {
   const href = (query: Partial<AdminActivityQuery>) =>
-    `/admin/activity?${activityQueryParams(query)}`;
+    `/admin/activity?${activityQueryParams({ ...query, page: undefined })}`;
   const chips: { label: string; href: string }[] = [];
   for (const key of ["search", "startDate", "endDate"] as const) {
     if (q[key])
@@ -127,11 +127,13 @@ export function ActivityFilters({ query: q }: { query: AdminActivityQuery }) {
         <label className="text-sm text-on-surface">
           Rows
           <select name="take" defaultValue={q.take} className={inputClass}>
-            {[25, 50, 100].map((take) => (
-              <option key={take} value={take}>
-                {take}
-              </option>
-            ))}
+            {[...new Set([10, 25, 50, 100, q.take])]
+              .sort((a, b) => a - b)
+              .map((take) => (
+                <option key={take} value={take}>
+                  {take}
+                </option>
+              ))}
           </select>
         </label>
         {q.source === "analytics" && (

@@ -17,6 +17,29 @@ beforeEach(() => {
 });
 
 describe("admin user search and filters", () => {
+  it("can return to the previous page without losing filters", async () => {
+    render(
+      await AdminUsersPage({
+        searchParams: Promise.resolve({ page: "3", take: "10", search: "Alex", role: "ORGANIZER" }),
+      }),
+    );
+    expect(listUsers).toHaveBeenCalledWith({
+      page: 3,
+      take: 10,
+      search: "Alex",
+      role: "ORGANIZER",
+    });
+    const previous = new URL(
+      screen.getByRole("link", { name: "Previous" }).getAttribute("href")!,
+      "http://localhost",
+    );
+    expect(Object.fromEntries(previous.searchParams)).toEqual({
+      page: "2",
+      take: "10",
+      search: "Alex",
+      role: "ORGANIZER",
+    });
+  });
   it("shows the current filters and preserves them on the next page", async () => {
     render(
       await AdminUsersPage({
@@ -28,14 +51,14 @@ describe("admin user search and filters", () => {
     expect(screen.getByRole("searchbox", { name: "Search username" })).toHaveValue("Alex");
     expect(screen.getByRole("combobox", { name: "Role" })).toHaveValue("ORGANIZER");
     const next = new URL(
-      screen.getByRole("link", { name: "Load more" }).getAttribute("href")!,
+      screen.getByRole("link", { name: "Next" }).getAttribute("href")!,
       "http://localhost",
     );
     expect(Object.fromEntries(next.searchParams)).toEqual({
       search: "Alex",
       role: "ORGANIZER",
       take: "10",
-      cursor: "u1",
+      page: "2",
     });
     expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute(
       "href",
@@ -49,7 +72,9 @@ describe("admin user search and filters", () => {
       await AdminUsersPage({ searchParams: Promise.resolve({ cursor: "old-page", take: "10" }) }),
     );
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "new user" } });
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "ADMIN" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Role" }), {
+      target: { value: "ADMIN" },
+    });
     const form = screen.getByRole("form", { name: "Search and filter users" }) as HTMLFormElement;
     expect(form).toHaveAttribute("action", "/admin/users");
     expect(form).toHaveAttribute("method", "get");
@@ -64,7 +89,7 @@ describe("admin user search and filters", () => {
     vi.mocked(listUsers).mockResolvedValue({ items: [], nextCursor: null });
     render(await AdminUsersPage({ searchParams: Promise.resolve({ search: "missing" }) }));
     expect(screen.getByText(/No users match your search and filters/)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Load more" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Next" })).not.toBeInTheDocument();
   });
 
   it.each([{ role: "PLAYER" }, { search: ["one", "two"] }, { search: "a".repeat(101) }])(

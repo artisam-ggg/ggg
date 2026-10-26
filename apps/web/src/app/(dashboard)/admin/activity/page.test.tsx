@@ -37,6 +37,60 @@ beforeEach(() => {
 });
 
 describe("admin activity page", () => {
+  it.each(["wallets", "registrations", "submissions", "events", "analytics"])(
+    "paginates %s in both directions and resets pages when filters or sources change",
+    async (source) => {
+      render(
+        await AdminActivityPage({
+          searchParams: Promise.resolve({
+            source,
+            page: "3",
+            take: "10",
+            search: "Player",
+            role: ["PLAYER", "REFEREE"],
+          }),
+        }),
+      );
+      expect(getAdminActivity).toHaveBeenCalledWith(
+        expect.objectContaining({ source, page: 3, take: 10 }),
+      );
+      for (const [name, page] of [
+        ["Previous", "2"],
+        ["Next", "4"],
+      ] as const) {
+        const params = new URL(
+          screen.getByRole("link", { name }).getAttribute("href")!,
+          "http://localhost",
+        ).searchParams;
+        expect(params.get("page")).toBe(page);
+        expect(params.get("take")).toBe("10");
+        expect(params.get("search")).toBe("Player");
+        expect(params.getAll("role")).toEqual(["PLAYER", "REFEREE"]);
+        expect(params.has("cursor")).toBe(false);
+      }
+      expect(screen.getByText(/Page 3/)).toBeInTheDocument();
+      for (const name of [
+        "First page",
+        "Refresh / newest",
+        "Remove Role: Player",
+        "PostHog activity",
+      ]) {
+        const params = new URL(
+          screen.getByRole("link", { name }).getAttribute("href")!,
+          "http://localhost",
+        ).searchParams;
+        expect(params.has("page")).toBe(false);
+      }
+    },
+  );
+
+  it("keeps a way back from an empty later page and disables Next", async () => {
+    vi.mocked(getAdminActivity).mockResolvedValue({ items: [], nextCursor: null });
+    render(await AdminActivityPage({ searchParams: Promise.resolve({ page: "2" }) }));
+    expect(screen.getByRole("link", { name: "Previous" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Next" })).not.toBeInTheDocument();
+    expect(screen.getByText("Next")).toHaveAttribute("aria-disabled", "true");
+  });
   it("renders private contact and transaction information and source navigation", async () => {
     render(await AdminActivityPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("heading", { name: "Activity" })).toBeInTheDocument();
@@ -57,9 +111,7 @@ describe("admin activity page", () => {
       "href",
       "/admin/activity?source=analytics",
     );
-    expect(screen.getByRole("link", { name: "Older activity" }).getAttribute("href")).toContain(
-      "cursor=p1",
-    );
+    expect(screen.getByRole("link", { name: "Next" }).getAttribute("href")).toContain("page=2");
   });
   it("shows selected filters with removable chips and retains them during navigation", async () => {
     render(
@@ -83,7 +135,7 @@ describe("admin activity page", () => {
     expect(params.getAll("activity")).toEqual(["REGISTERED", "FINALIZED"]);
     expect(params.has("cursor")).toBe(false);
     const next = new URL(
-      screen.getByRole("link", { name: "Older activity" }).getAttribute("href")!,
+      screen.getByRole("link", { name: "Next" }).getAttribute("href")!,
       "http://localhost",
     ).searchParams;
     expect(next.getAll("role")).toEqual(["PLAYER", "REFEREE"]);

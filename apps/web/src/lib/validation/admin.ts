@@ -1,11 +1,24 @@
 import { z } from "zod";
 import { Asset, Role, TournamentStatus } from "@/generated/prisma/enums";
+import { pageNumberSchema } from "./pagination";
 
 export const adminListQuerySchema = z.object({
+  page: pageNumberSchema.optional(),
   cursor: z.string().optional(),
   take: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type AdminListQueryInput = z.infer<typeof adminListQuerySchema>;
+
+export const adminOverviewQuerySchema = z.object({
+  walletsPage: pageNumberSchema.default(1),
+  usersPage: pageNumberSchema.default(1),
+});
+
+export const adminTournamentDetailQuerySchema = z.object({
+  participantsPage: pageNumberSchema.default(1),
+  payoutsPage: pageNumberSchema.default(1),
+});
+export type AdminTournamentDetailQuery = z.infer<typeof adminTournamentDetailQuerySchema>;
 
 export const adminUserListQuerySchema = adminListQuerySchema.extend({
   search: z.string().trim().max(100).optional(),

@@ -3,7 +3,11 @@ import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { revokeAllForUser } from "@/lib/session-store";
 import type { AppRole } from "../../../types/next-auth";
+import { adminListQuerySchema, adminTournamentDetailQuerySchema } from "@/lib/validation/admin";
+import { adminPageOffset } from "@/lib/validation/pagination";
 import type {
+  AdminListQueryInput,
+  AdminTournamentDetailQuery,
   AdminTournamentListQueryInput,
   AdminUserListQueryInput,
   AdminUpdateTournamentInput,
@@ -14,15 +18,17 @@ function generateTempPassword(): string {
   return randomBytes(24).toString("hex");
 }
 
-export async function getAdminOverview() {
+export async function getAdminOverview(input?: AdminListQueryInput) {
+  const q = adminListQuerySchema.parse(input ?? { take: 10 });
   const [userCount, tournamentCount, grouped, users] = await Promise.all([
     prisma.user.count(),
     prisma.tournament.count(),
     prisma.tournament.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.user.findMany({
       select: { id: true, username: true, role: true, createdAt: true },
-      orderBy: { createdAt: "desc" },
-      take: 100,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: q.take + 1,
+      skip: adminPageOffset(q),
     }),
   ]);
 
@@ -38,7 +44,8 @@ export async function getAdminOverview() {
     userCount,
     tournamentCount,
     byStatus,
-    users: users.map((u) => ({ ...u, createdAt: u.createdAt.toISOString() })),
+    users: users.slice(0, q.take).map((u) => ({ ...u, createdAt: u.createdAt.toISOString() })),
+    usersNextCursor: users.length > q.take ? (users[q.take - 1]?.id ?? null) : null,
   };
 }
 
@@ -51,6 +58,7 @@ export async function listUsers(q: AdminUserListQueryInput) {
     select: { id: true, username: true, role: true, createdAt: true },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: q.take + 1,
+    ...(q.page && !q.cursor ? { skip: adminPageOffset(q) } : {}),
     ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
   });
 
@@ -64,7 +72,8 @@ export async function listUsers(q: AdminUserListQueryInput) {
   return { items, nextCursor };
 }
 
-export async function getUserAdminDetail(id: string) {
+export async function getUserAdminDetail(id: string, input?: AdminListQueryInput) {
+  const q = input ? adminListQuerySchema.parse(input) : undefined;
   const user = await prisma.user.findUnique({
     where: { id },
     select: {
@@ -81,7 +90,8 @@ export async function getUserAdminDetail(id: string) {
           status: true,
           createdAt: true,
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        ...(q ? { take: q.take + 1, skip: adminPageOffset(q) } : {}),
       },
     },
   });
@@ -92,7 +102,8 @@ export async function getUserAdminDetail(id: string) {
     ...user,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
-    tournaments: user.tournaments.map((t) => ({
+    hasMoreTournaments: !!q && user.tournaments.length > q.take,
+    tournaments: (q ? user.tournaments.slice(0, q.take) : user.tournaments).map((t) => ({
       ...t,
       createdAt: t.createdAt.toISOString(),
     })),
@@ -197,6 +208,7 @@ export async function listAllTournaments(q: AdminTournamentListQueryInput) {
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: q.take + 1,
+    ...(q.page && !q.cursor ? { skip: adminPageOffset(q) } : {}),
     ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
   });
 
@@ -219,19 +231,28 @@ export async function listAllTournaments(q: AdminTournamentListQueryInput) {
   return { items, nextCursor };
 }
 
-export async function getTournamentAdminDetail(id: string) {
+export async function getTournamentAdminDetail(id: string, input?: AdminTournamentDetailQuery) {
+  const q = input ? adminTournamentDetailQuerySchema.parse(input) : undefined;
+  const take = 25;
   const t = await prisma.tournament.findUnique({
     where: { id },
     include: {
       organizer: { select: { id: true, username: true } },
-      participants: { orderBy: { joinedAt: "asc" } },
-      payouts: { orderBy: { rank: "asc" } },
+      _count: { select: { participants: true } },
+      participants: {
+        orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
+        ...(q ? { take: take + 1, skip: (q.participantsPage - 1) * take } : {}),
+      },
+      payouts: {
+        orderBy: [{ rank: "asc" }, { id: "asc" }],
+        ...(q ? { take: take + 1, skip: (q.payoutsPage - 1) * take } : {}),
+      },
     },
   });
 
   if (!t) return null;
 
-  const pool = (t.entryFee * BigInt(t.participants.length)).toString();
+  const pool = (t.entryFee * BigInt(t._count.participants)).toString();
 
   return {
     id: t.id,
@@ -252,7 +273,9 @@ export async function getTournamentAdminDetail(id: string) {
     deployTxHash: t.deployTxHash,
     pendingDeployTxHash: t.pendingDeployTxHash,
     initializeTxHash: t.initializeTxHash,
-    participants: t.participants.map((p) => ({
+    hasMoreParticipants: !!q && t.participants.length > take,
+    hasMorePayouts: !!q && t.payouts.length > take,
+    participants: (q ? t.participants.slice(0, take) : t.participants).map((p) => ({
       playerAddr: p.playerAddr,
       name: p.name,
       email: p.email,
@@ -260,7 +283,7 @@ export async function getTournamentAdminDetail(id: string) {
       joinedAt: p.joinedAt.toISOString(),
       joinTxHash: p.joinTxHash,
     })),
-    payouts: t.payouts.map((p) => ({
+    payouts: (q ? t.payouts.slice(0, take) : t.payouts).map((p) => ({
       rank: p.rank,
       playerAddr: p.playerAddr,
       amount: p.amount.toString(),

@@ -4,13 +4,39 @@ import Link from "next/link";
 import { getWalletSignupOverview, listWalletSignups } from "@/server/services/wallet-signups";
 import { adminActivityQuerySchema } from "@/lib/validation/admin-activity";
 import { ReportExportButtons } from "@/components/admin/ReportExportButtons";
+import { Pagination } from "@/components/admin/Pagination";
+import { adminOverviewQuerySchema } from "@/lib/validation/admin";
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams = Promise.resolve({}),
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+} = {}) {
   await requireUser("ADMIN");
+  const parsed = adminOverviewQuerySchema.safeParse(await searchParams);
+  if (!parsed.success) {
+    return (
+      <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12">
+        <h1 className="text-3xl font-bold text-on-surface">Admin</h1>
+        <p role="alert" className="mt-4 text-on-surface-variant">
+          Invalid page. Choose a positive page number.
+        </p>
+        <Link href="/admin" className="text-primary underline">
+          Reset pagination
+        </Link>
+      </main>
+    );
+  }
+  const q = parsed.data;
+  const params = new URLSearchParams();
+  if (q.walletsPage > 1) params.set("walletsPage", String(q.walletsPage));
+  if (q.usersPage > 1) params.set("usersPage", String(q.usersPage));
   const [o, walletOverview, wallets] = await Promise.all([
-    getAdminOverview(),
+    getAdminOverview({ page: q.usersPage, take: 10 }),
     getWalletSignupOverview(),
-    listWalletSignups(adminActivityQuerySchema.parse({ source: "wallets", take: 10 })),
+    listWalletSignups(
+      adminActivityQuerySchema.parse({ source: "wallets", take: 10, page: q.walletsPage }),
+    ),
   ]);
 
   return (
@@ -95,9 +121,22 @@ export default async function AdminPage() {
             </tbody>
           </table>
           {!wallets.items.length && (
-            <p className="px-4 py-6 text-on-surface-variant">No wallet signups recorded yet.</p>
+            <p className="px-4 py-6 text-on-surface-variant">
+              {q.walletsPage > 1
+                ? "No wallet signups on this page."
+                : "No wallet signups recorded yet."}
+            </p>
           )}
         </div>
+        <Pagination
+          pathname="/admin"
+          params={params}
+          page={q.walletsPage}
+          pageParam="walletsPage"
+          count={wallets.items.length}
+          hasNext={!!wallets.nextCursor}
+          label="Wallet profiles"
+        />
       </section>
 
       <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-5">
@@ -135,6 +174,13 @@ export default async function AdminPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-outline-variant">
+            {!o.users.length && (
+              <tr>
+                <td colSpan={3} className="py-6 text-on-surface-variant">
+                  No users on this page.
+                </td>
+              </tr>
+            )}
             {o.users.map((u) => (
               <tr key={u.id} className="text-on-surface">
                 <td className="data-mono py-3 pr-4">{u.username}</td>
@@ -146,6 +192,15 @@ export default async function AdminPage() {
             ))}
           </tbody>
         </table>
+        <Pagination
+          pathname="/admin"
+          params={params}
+          page={q.usersPage}
+          pageParam="usersPage"
+          count={o.users.length}
+          hasNext={!!o.usersNextCursor}
+          label="Recent users"
+        />
       </section>
     </main>
   );

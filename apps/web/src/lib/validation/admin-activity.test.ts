@@ -12,6 +12,7 @@ describe("activity filters", () => {
       source: "events",
       search: "Cup & Player",
       take: 50,
+      page: 3,
       days: 7,
       startDate: "2024-02-29",
       endDate: "2024-02-29",
@@ -28,6 +29,11 @@ describe("activity filters", () => {
     });
   });
   it.each([
+    { page: 0 },
+    { page: -1 },
+    { page: 1.5 },
+    { page: "invalid" },
+    { page: 1_000_001 },
     { startDate: "2026-02-30" },
     { endDate: "2026-13-01" },
     { startDate: "2026-10-24", endDate: "2026-10-23" },

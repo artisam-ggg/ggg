@@ -32,7 +32,7 @@ export async function collectActivityReport(input: AdminActivityQuery): Promise<
   let cursor: string | undefined;
   const seen = new Set<string>();
   do {
-    const result = await getAdminActivity({ ...q, cursor, take: 100 });
+    const result = await getAdminActivity({ ...q, page: undefined, cursor, take: 100 });
     if (result.available === false)
       throw new ReportError("This report source is currently unavailable.", 503);
     if (result.notice) report.notice = result.notice;
