@@ -168,6 +168,8 @@ export default async function AdminTournamentDetailPage({
         page={q.participantsPage}
         pageParam="participantsPage"
         count={tournament.participants.length}
+        total={tournament.totalParticipants}
+        pageSize={25}
         hasNext={tournament.hasMoreParticipants}
         label="Participants"
       />
@@ -210,6 +212,8 @@ export default async function AdminTournamentDetailPage({
         page={q.payoutsPage}
         pageParam="payoutsPage"
         count={tournament.payouts.length}
+        total={tournament.totalPayouts}
+        pageSize={25}
         hasNext={tournament.hasMorePayouts}
         label="Payouts"
       />

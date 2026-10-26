@@ -5,6 +5,9 @@ const mocks = vi.hoisted(() => ({
   participant: vi.fn(),
   submission: vi.fn(),
   event: vi.fn(),
+  participantCount: vi.fn(),
+  submissionCount: vi.fn(),
+  eventCount: vi.fn(),
   requireUser: vi.fn(),
   rateLimit: vi.fn(),
   env: {
@@ -15,9 +18,9 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/db", () => ({
   prisma: {
-    participant: { findMany: mocks.participant },
-    joinSubmission: { findMany: mocks.submission },
-    contractEvent: { findMany: mocks.event },
+    participant: { findMany: mocks.participant, count: mocks.participantCount },
+    joinSubmission: { findMany: mocks.submission, count: mocks.submissionCount },
+    contractEvent: { findMany: mocks.event, count: mocks.eventCount },
   },
 }));
 vi.mock("@/lib/auth-guards", () => ({ requireUser: mocks.requireUser }));
@@ -62,6 +65,88 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("private admin activity", () => {
+  it.each(["registrations", "submissions", "events"])(
+    "counts all filtered %s, independently of the displayed page",
+    async (source) => {
+      const find =
+        source === "registrations"
+          ? mocks.participant
+          : source === "submissions"
+            ? mocks.submission
+            : mocks.event;
+      const count =
+        source === "registrations"
+          ? mocks.participantCount
+          : source === "submissions"
+            ? mocks.submissionCount
+            : mocks.eventCount;
+      find.mockResolvedValue([]);
+      count.mockResolvedValue(81);
+      const result = await getAdminActivity(
+        adminActivityQuerySchema.parse({
+          source,
+          page: 3,
+          take: 10,
+          search: "Cup",
+          startDate: "2026-10-01",
+        }),
+        { includeTotal: true },
+      );
+      expect(result.total).toBe(81);
+      expect(count).toHaveBeenCalledWith({ where: find.mock.calls[0]?.[0].where });
+      expect(count.mock.calls[0]?.[0]).not.toHaveProperty("skip");
+    },
+  );
+
+  it("counts analytics using all filters without applying the display offset or cursor", async () => {
+    const fetchMock = vi.fn().mockImplementation((_url, options) => {
+      const query = JSON.parse(options.body).query.query;
+      return Promise.resolve(
+        Response.json({ results: query.startsWith("SELECT count()") ? [[81]] : [analyticsRow] }),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await getAdminActivity(
+      adminActivityQuerySchema.parse({
+        source: "analytics",
+        page: 3,
+        take: 10,
+        search: "Cup",
+        role: "PLAYER",
+      }),
+      { includeTotal: true },
+    );
+    expect(result.total).toBe(81);
+    const queries = fetchMock.mock.calls.map((call) => JSON.parse(call[1].body).query);
+    expect(queries[1].values).toEqual(queries[0].values);
+    expect(queries[1].query).not.toMatch(/OFFSET|LIMIT/);
+  });
+
+  it("counts only matching event roles across the complete report", async () => {
+    const event = (id: string, organizer: boolean) => ({
+      id,
+      createdAt: new Date(0),
+      type: "PRIZE_FUNDED",
+      txHash: "hash",
+      ledger: 1,
+      payload: organizer ? { organizer: "GORGANIZER" } : { player: "GPLAYER" },
+      tournament: registration("p").tournament,
+    });
+    mocks.event.mockResolvedValueOnce([
+      event("a", true),
+      event("b", false),
+      event("c", true),
+      event("d", true),
+    ]);
+    const result = await getAdminActivity(
+      adminActivityQuerySchema.parse({ source: "events", page: 2, take: 1, role: "ORGANIZER" }),
+      { includeTotal: true },
+    );
+    expect(result.items.map((item) => item.id)).toEqual(["c"]);
+    expect(result.total).toBe(3);
+    expect(result.nextCursor).toBe("c");
+    expect(mocks.eventCount).not.toHaveBeenCalled();
+  });
   it.each(["registrations", "submissions"])(
     "fetches only the requested page of %s",
     async (source) => {

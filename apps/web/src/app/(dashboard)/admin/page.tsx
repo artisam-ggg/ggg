@@ -134,6 +134,8 @@ export default async function AdminPage({
           page={q.walletsPage}
           pageParam="walletsPage"
           count={wallets.items.length}
+          total={walletOverview.total}
+          pageSize={10}
           hasNext={!!wallets.nextCursor}
           label="Wallet profiles"
         />
@@ -198,6 +200,8 @@ export default async function AdminPage({
           page={q.usersPage}
           pageParam="usersPage"
           count={o.users.length}
+          total={o.userCount}
+          pageSize={10}
           hasNext={!!o.usersNextCursor}
           label="Recent users"
         />

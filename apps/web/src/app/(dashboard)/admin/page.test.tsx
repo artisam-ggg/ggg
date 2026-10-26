@@ -37,7 +37,11 @@ const SAMPLE_OVERVIEW = {
 describe("/admin page", () => {
   it("paginates wallet profiles and recent users independently", async () => {
     mockRequireUser.mockResolvedValue(ADMIN_USER);
-    mockGetAdminOverview.mockResolvedValue({ ...SAMPLE_OVERVIEW, usersNextCursor: "next-user" });
+    mockGetAdminOverview.mockResolvedValue({
+      ...SAMPLE_OVERVIEW,
+      userCount: 30,
+      usersNextCursor: "next-user",
+    });
     render(
       await AdminPage({ searchParams: Promise.resolve({ walletsPage: "3", usersPage: "2" }) }),
     );

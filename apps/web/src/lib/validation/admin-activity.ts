@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { pageNumberSchema } from "./pagination";
+import { calendarDateSchema } from "./date-range";
+export { utcDateRange as activityDateRange } from "./date-range";
 
 export const activitySourceSchema = z.enum([
   "wallets",
@@ -18,7 +20,7 @@ const selectedValues = (schema: z.ZodType<string>) =>
       .max(30)
       .transform((values) => [...new Set(values)]),
   );
-const dateFilter = z.union([z.literal(""), z.iso.date()]).default("");
+const dateFilter = calendarDateSchema.default("");
 export const adminActivityQuerySchema = z
   .object({
     source: activitySourceSchema.default("registrations"),
@@ -65,14 +67,6 @@ export function activityQueryParams(q: Partial<AdminActivityQuery>) {
     for (const value of q[key] ?? []) params.append(key, value);
   }
   return params;
-}
-
-/** Inclusive UTC calendar days, represented as a half-open timestamp interval. */
-export function activityDateRange(q: Pick<AdminActivityQuery, "startDate" | "endDate">) {
-  const gte = q.startDate ? new Date(`${q.startDate}T00:00:00.000Z`) : undefined;
-  const lt = q.endDate ? new Date(`${q.endDate}T00:00:00.000Z`) : undefined;
-  if (lt) lt.setUTCDate(lt.getUTCDate() + 1);
-  return { ...(gte ? { gte } : {}), ...(lt ? { lt } : {}) };
 }
 
 export function activityFilterLabels(q: Partial<ActivityFilters>) {

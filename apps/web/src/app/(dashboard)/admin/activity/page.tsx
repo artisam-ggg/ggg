@@ -46,11 +46,12 @@ export default async function AdminActivityPage({
   const q = parsed.data;
   let data;
   try {
-    data = await getAdminActivity(q);
+    data = await getAdminActivity(q, { includeTotal: true });
   } catch {
     data = {
       items: [],
       nextCursor: null,
+      total: undefined,
       notice: "Activity is temporarily unavailable. Please try again.",
     };
   }
@@ -178,6 +179,8 @@ export default async function AdminActivityPage({
         params={newest}
         page={q.page ?? 1}
         count={data.items.length}
+        total={data.total}
+        pageSize={q.take}
         hasNext={!!data.nextCursor}
         label="Activity"
       />

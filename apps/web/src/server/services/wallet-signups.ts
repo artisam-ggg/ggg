@@ -88,27 +88,40 @@ export async function recordWalletSignup(input: WalletSignupInput): Promise<{ cr
   return { created: rows[0]?.created === true };
 }
 
-export async function listWalletSignups(input: AdminActivityQuery): Promise<AdminActivityPage> {
+export async function listWalletSignups(
+  input: AdminActivityQuery,
+  { includeTotal = false } = {},
+): Promise<AdminActivityPage> {
   await requireUser("ADMIN", false);
   const q = adminActivityQuerySchema.parse(input);
   if (q.activity.length && !q.activity.includes("WALLET_SIGNUP"))
-    return { items: [], nextCursor: null };
+    return { items: [], nextCursor: null, ...(includeTotal ? { total: 0 } : {}) };
   const dates = activityDateRange(q);
   const roles = Prisma.sql`ARRAY[${Prisma.join(q.role.length ? q.role : [""])}]::text[]`;
   // Escape LIKE metacharacters so a search is a literal substring, never a pattern.
   const search = `%${q.search.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
-  const rows = await prisma.$queryRaw<WalletProfileRow[]>(Prisma.sql`${walletIdentities}
-    SELECT * FROM profiles WHERE
+  const where = Prisma.sql`
       (${q.search} = '' OR address ILIKE ${search} OR username ILIKE ${search} OR email ILIKE ${search} OR contact_number ILIKE ${search} OR tx_hash ILIKE ${search})
       AND (${dates.gte ?? null}::timestamptz IS NULL OR first_seen >= ${dates.gte ?? null})
       AND (${dates.lt ?? null}::timestamptz IS NULL OR first_seen < ${dates.lt ?? null})
       AND (${q.role.length} = 0 OR roles && ${roles} OR (${q.role.includes("UNKNOWN")} AND cardinality(roles) = 0))
       AND (${q.status.length} = 0 OR (confirmed AND ${q.status.includes("ON_CHAIN_ACTIVITY")}) OR (NOT confirmed AND ${q.status.includes("CONNECTED")}))
+  `;
+  const [rows, counts] = await Promise.all([
+    prisma.$queryRaw<WalletProfileRow[]>(Prisma.sql`${walletIdentities}
+    SELECT * FROM profiles WHERE ${where}
       AND (${q.cursor ?? null}::text IS NULL OR address > ${q.cursor ?? null})
     ORDER BY address ASC LIMIT ${q.take + 1} OFFSET ${adminPageOffset(q)}
-  `);
+  `),
+    includeTotal
+      ? prisma.$queryRaw<{ total: bigint }[]>(
+          Prisma.sql`${walletIdentities} SELECT count(*) AS total FROM profiles WHERE ${where}`,
+        )
+      : undefined,
+  ]);
   const visible = rows.slice(0, q.take);
   return {
+    ...(counts ? { total: Number(counts[0]?.total ?? 0n) } : {}),
     items: visible.map((row) => ({
       id: row.address,
       timestamp: row.first_seen.toISOString(),

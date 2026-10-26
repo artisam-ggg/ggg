@@ -48,6 +48,8 @@ describe("admin detail pagination", () => {
       participants: [],
       payouts: [],
       hasMoreParticipants: true,
+      totalParticipants: 100,
+      totalPayouts: 60,
       hasMorePayouts: false,
       createdAt: new Date(0).toISOString(),
       finalizedAt: null,
@@ -88,6 +90,7 @@ describe("admin detail pagination", () => {
       updatedAt: new Date(0).toISOString(),
       tournaments: [],
       hasMoreTournaments: false,
+      totalTournaments: 15,
     });
     render(
       await UserDetailPage({
