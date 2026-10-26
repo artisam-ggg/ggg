@@ -8,14 +8,14 @@ export function TournamentCover({ src, name }: { src: string; name: string }) {
   if (failedSrc === src) return null;
 
   return (
-    <div className="mt-8 aspect-[16/7] overflow-hidden rounded-2xl bg-surface-container sm:aspect-[16/5]">
+    <div className="mt-8 overflow-hidden rounded-2xl bg-surface-container">
       <Image
         src={src}
         alt={`${name} tournament cover`}
         width={1200}
         height={440}
         unoptimized
-        className="h-full w-full object-cover"
+        className="block h-auto w-full"
         onError={() => setFailedSrc(src)}
       />
     </div>
