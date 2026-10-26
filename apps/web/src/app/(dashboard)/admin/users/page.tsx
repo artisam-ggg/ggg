@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth-guards";
 import { listUsers } from "@/server/services/admin";
 import { adminUserListQuerySchema } from "@/lib/validation/admin";
 import { Pagination } from "@/components/admin/Pagination";
+import { DateRangeFields } from "@/components/admin/DateRangeFields";
 
 interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -17,7 +18,8 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
       <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12 md:px-(--spacing-margin-desktop)">
         <h1 className="text-[32px] font-bold text-on-surface">Users</h1>
         <p role="alert" className="mt-4 text-on-surface-variant">
-          Invalid user filters. Use a search of up to 100 characters and select a valid role.
+          Invalid user filters. Use a search of up to 100 characters, select a valid role, and check
+          that the start date is on or before the end date.
         </p>
         <Link
           href="/admin/users"
@@ -30,10 +32,12 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
   }
   const q = parsed.data;
 
-  const { items, nextCursor } = await listUsers(q);
+  const { items, nextCursor, total } = await listUsers(q);
   const nextParams = new URLSearchParams({ take: String(q.take) });
   if (q.search) nextParams.set("search", q.search);
   if (q.role) nextParams.set("role", q.role);
+  if (q.startDate) nextParams.set("startDate", q.startDate);
+  if (q.endDate) nextParams.set("endDate", q.endDate);
 
   return (
     <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12 md:px-(--spacing-margin-desktop)">
@@ -48,7 +52,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
       </div>
 
       <form
-        key={`${q.search ?? ""}:${q.role ?? ""}:${q.take}`}
+        key={JSON.stringify([q.search, q.role, q.take, q.startDate, q.endDate])}
         action="/admin/users"
         method="get"
         aria-label="Search and filter users"
@@ -93,6 +97,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
             <option value="ORGANIZER">Organizer</option>
           </select>
         </label>
+        <DateRangeFields startDate={q.startDate} endDate={q.endDate} />
         <button
           type="submit"
           className="label-caps rounded-lg bg-primary px-5 py-3 text-on-primary transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
@@ -129,7 +134,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
             {!items.length && (
               <tr>
                 <td colSpan={4} className="py-8 text-center text-on-surface-variant">
-                  {q.search || q.role
+                  {q.search || q.role || q.startDate || q.endDate
                     ? "No users match your search and filters. Try another username or role."
                     : "No users to display."}
                 </td>
@@ -161,6 +166,8 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
         params={nextParams}
         page={q.page ?? 1}
         count={items.length}
+        total={total}
+        pageSize={q.take}
         hasNext={!!nextCursor}
         label="Users"
       />

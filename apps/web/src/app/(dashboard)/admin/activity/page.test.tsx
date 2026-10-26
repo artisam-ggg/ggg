@@ -33,6 +33,7 @@ beforeEach(() => {
       },
     ],
     nextCursor: "p1",
+    total: 101,
   });
 });
 
@@ -53,6 +54,7 @@ describe("admin activity page", () => {
       );
       expect(getAdminActivity).toHaveBeenCalledWith(
         expect.objectContaining({ source, page: 3, take: 10 }),
+        { includeTotal: true },
       );
       for (const [name, page] of [
         ["Previous", "2"],

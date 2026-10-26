@@ -119,6 +119,8 @@ export default async function AdminUserDetailPage({
           params={new URLSearchParams({ take: String(q.take) })}
           page={q.page ?? 1}
           count={user.tournaments.length}
+          total={user.totalTournaments}
+          pageSize={q.take}
           hasNext={user.hasMoreTournaments}
           label="User tournaments"
         />

@@ -98,13 +98,17 @@ describe("GET /api/admin/tournaments", () => {
     });
   });
 
-  it.each(["?status=PENDING", "?asset=BTC", "?take=0", `?search=${"a".repeat(121)}`])(
-    "rejects invalid tournament filters: %s",
-    async (query) => {
-      const res = await GET(makeReq(query) as unknown as Parameters<typeof GET>[0]);
-      expect(res.status).toBe(400);
-      expect((await res.json()).ok).toBe(false);
-      expect(listAllTournamentsMock).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    "?status=PENDING",
+    "?asset=BTC",
+    "?take=0",
+    `?search=${"a".repeat(121)}`,
+    "?endDate=2026-13-01",
+    "?startDate=2026-10-26&endDate=2026-10-01",
+  ])("rejects invalid tournament filters: %s", async (query) => {
+    const res = await GET(makeReq(query) as unknown as Parameters<typeof GET>[0]);
+    expect(res.status).toBe(400);
+    expect((await res.json()).ok).toBe(false);
+    expect(listAllTournamentsMock).not.toHaveBeenCalled();
+  });
 });

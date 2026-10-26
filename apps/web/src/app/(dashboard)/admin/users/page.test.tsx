@@ -13,10 +13,40 @@ beforeEach(() => {
   vi.mocked(listUsers).mockResolvedValue({
     items: [{ id: "u1", username: "Alex", role: "ORGANIZER", createdAt: "2026-10-24T00:00:00Z" }],
     nextCursor: "u1",
+    total: 61,
   });
 });
 
 describe("admin user search and filters", () => {
+  it("retains creation dates when jumping to a numbered page and resets paging on filter submission", async () => {
+    render(
+      await AdminUsersPage({
+        searchParams: Promise.resolve({
+          page: "3",
+          take: "10",
+          role: "ADMIN",
+          startDate: "2026-10-01",
+          endDate: "2026-10-26",
+        }),
+      }),
+    );
+    expect(screen.getByLabelText("Created from (UTC)")).toHaveValue("2026-10-01");
+    expect(screen.getByLabelText("Created through (UTC)")).toHaveValue("2026-10-26");
+    const params = new URL(
+      screen.getByRole("link", { name: "Go to page 6" }).getAttribute("href")!,
+      "http://localhost",
+    ).searchParams;
+    expect(Object.fromEntries(params)).toEqual({
+      role: "ADMIN",
+      take: "10",
+      page: "6",
+      startDate: "2026-10-01",
+      endDate: "2026-10-26",
+    });
+    const form = screen.getByRole("form", { name: "Search and filter users" }) as HTMLFormElement;
+    expect(new FormData(form).has("page")).toBe(false);
+    expect(screen.getByText(/Page 3 of 7/)).toBeInTheDocument();
+  });
   it("can return to the previous page without losing filters", async () => {
     render(
       await AdminUsersPage({
@@ -79,6 +109,8 @@ describe("admin user search and filters", () => {
     expect(form).toHaveAttribute("action", "/admin/users");
     expect(form).toHaveAttribute("method", "get");
     expect(Object.fromEntries(new FormData(form))).toEqual({
+      startDate: "",
+      endDate: "",
       search: "new user",
       role: "ADMIN",
       take: "10",
@@ -86,7 +118,7 @@ describe("admin user search and filters", () => {
   });
 
   it("shows a helpful empty state when no users match", async () => {
-    vi.mocked(listUsers).mockResolvedValue({ items: [], nextCursor: null });
+    vi.mocked(listUsers).mockResolvedValue({ items: [], nextCursor: null, total: 0 });
     render(await AdminUsersPage({ searchParams: Promise.resolve({ search: "missing" }) }));
     expect(screen.getByText(/No users match your search and filters/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Next" })).not.toBeInTheDocument();

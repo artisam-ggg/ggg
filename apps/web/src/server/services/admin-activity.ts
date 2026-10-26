@@ -36,6 +36,7 @@ export interface AdminActivityPage {
   nextCursor: string | null;
   notice?: string;
   available?: boolean;
+  total?: number;
 }
 
 const tournamentSelect = { id: true, name: true, status: true } as const;
@@ -47,10 +48,13 @@ function paginate<T>(rows: T[], take: number, id: (row: T) => string) {
 }
 
 /** Private data boundary shared by the page and API. Never authorize with a client role. */
-export async function getAdminActivity(input: AdminActivityQuery): Promise<AdminActivityPage> {
+export async function getAdminActivity(
+  input: AdminActivityQuery,
+  { includeTotal = false } = {},
+): Promise<AdminActivityPage> {
   const user = await requireUser("ADMIN", false);
   const q = adminActivityQuerySchema.parse(input);
-  if (q.source === "wallets") return listWalletSignups(q);
+  if (q.source === "wallets") return listWalletSignups(q, { includeTotal });
   if (q.source === "analytics") {
     const limit = await rateLimit(`admin:posthog:${user.id}`, { limit: 20, windowSec: 60 });
     if (!limit.ok)
@@ -60,7 +64,7 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
         notice: "Too many analytics requests. Please try again later.",
         available: false,
       };
-    return getAnalyticsActivity(q);
+    return getAnalyticsActivity(q, includeTotal);
   }
 
   const search = { contains: q.search, mode: "insensitive" as const };
@@ -73,7 +77,7 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
       !selected(q.status, submission ? "SUBMITTED" : "CONFIRMED") ||
       !selected(q.activity, submission ? "JOIN_SUBMITTED" : "REGISTERED")
     ) {
-      return { items: [], nextCursor: null };
+      return { items: [], nextCursor: null, ...(includeTotal ? { total: 0 } : {}) };
     }
   }
   const page = {
@@ -83,43 +87,49 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
   };
 
   if (q.source === "events") {
-    if (!selected(q.status, "CONFIRMED")) return { items: [], nextCursor: null };
+    if (!selected(q.status, "CONFIRMED"))
+      return { items: [], nextCursor: null, ...(includeTotal ? { total: 0 } : {}) };
     const types = Object.values(EventType).filter((type) => selected(q.activity, type));
-    if (!types.length) return { items: [], nextCursor: null };
-    let cursor = q.cursor;
+    if (!types.length)
+      return { items: [], nextCursor: null, ...(includeTotal ? { total: 0 } : {}) };
+    let cursor = includeTotal && q.role.length ? undefined : q.cursor;
     let remaining = q.role.length ? adminPageOffset(q) : 0;
     let offset = q.role.length ? 0 : adminPageOffset(q);
     const matches: AdminActivityItem[] = [];
     const seen = new Set<string>();
+    const scanTake = includeTotal && q.role.length ? 500 : q.take + 1;
+    let matchedTotal = 0;
+    let total: number | undefined;
+    const eventWhere = {
+      createdAt: dateRange,
+      type: { in: types },
+      ...(q.search
+        ? { OR: [{ txHash: search }, { tournamentId: search }, { tournament: { name: search } }] }
+        : {}),
+    };
     do {
-      const rows = await prisma.contractEvent.findMany({
-        take: q.take + 1,
-        ...(offset ? { skip: offset } : {}),
-        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-        where: {
-          createdAt: dateRange,
-          type: { in: types },
-          ...(q.search
-            ? {
-                OR: [
-                  { txHash: search },
-                  { tournamentId: search },
-                  { tournament: { name: search } },
-                ],
-              }
-            : {}),
-        },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        select: {
-          id: true,
-          createdAt: true,
-          type: true,
-          txHash: true,
-          ledger: true,
-          payload: true,
-          tournament: { select: tournamentSelect },
-        },
-      });
+      const [rows, pageTotal] = await Promise.all([
+        prisma.contractEvent.findMany({
+          take: scanTake,
+          ...(offset ? { skip: offset } : {}),
+          ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+          where: eventWhere,
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: {
+            id: true,
+            createdAt: true,
+            type: true,
+            txHash: true,
+            ledger: true,
+            payload: true,
+            tournament: { select: tournamentSelect },
+          },
+        }),
+        includeTotal && !q.role.length && total === undefined
+          ? prisma.contractEvent.count({ where: eventWhere })
+          : undefined,
+      ]);
+      if (pageTotal !== undefined) total = pageTotal;
       const items = rows.map((r): AdminActivityItem => {
         const payload = z
           .object({
@@ -160,19 +170,24 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
         };
       });
       const filtered = items.filter((item) => selected(q.role, item.role ?? "UNKNOWN"));
+      matchedTotal += filtered.length;
       const skipped = Math.min(remaining, filtered.length);
       remaining -= skipped;
-      matches.push(...filtered.slice(skipped));
+      matches.push(...filtered.slice(skipped, skipped + Math.max(0, q.take + 1 - matches.length)));
       // Roles come from validated event payloads. Scan until we have a full filtered
       // page plus lookahead, so sparse role matches never disappear between pages.
-      if (rows.length <= q.take || matches.length > q.take) break;
+      if (rows.length < scanTake || (matches.length > q.take && !(includeTotal && q.role.length)))
+        break;
       const last = rows.at(-1)!;
       if (seen.has(last.id)) throw new Error("Unable to paginate contract events");
       seen.add(last.id);
       cursor = last.id;
       offset = 0;
     } while (true);
-    return paginate(matches, q.take, (item) => item.id);
+    return {
+      ...paginate(matches, q.take, (item) => item.id),
+      ...(includeTotal ? { total: q.role.length ? matchedTotal : (total ?? 0) } : {}),
+    };
   }
 
   const where = q.search
@@ -197,33 +212,38 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
   } as const;
 
   if (q.source === "submissions") {
-    const rows = await prisma.joinSubmission.findMany({
-      take: q.take + 1,
-      ...(q.page && !q.cursor ? { skip: adminPageOffset(q) } : {}),
-      ...(q.cursor ? { cursor: { txHash: q.cursor }, skip: 1 } : {}),
-      // Keep model-specific transaction fields out of the shared Prisma where type.
-      where: {
-        submittedAt: dateRange,
-        ...(q.search
-          ? {
-              OR: [
-                { playerAddr: search },
-                { name: search },
-                { email: search },
-                { contactNumber: search },
-                { tournamentId: search },
-                { tournament: { name: search } },
-                { txHash: search },
-              ],
-            }
-          : {}),
-      },
-      orderBy: [{ submittedAt: "desc" }, { txHash: "desc" }],
-      select: { ...select, txHash: true, submittedAt: true },
-    });
+    // Keep model-specific transaction fields out of the shared Prisma where type.
+    const submissionWhere = {
+      submittedAt: dateRange,
+      ...(q.search
+        ? {
+            OR: [
+              { playerAddr: search },
+              { name: search },
+              { email: search },
+              { contactNumber: search },
+              { tournamentId: search },
+              { tournament: { name: search } },
+              { txHash: search },
+            ],
+          }
+        : {}),
+    };
+    const [rows, total] = await Promise.all([
+      prisma.joinSubmission.findMany({
+        take: q.take + 1,
+        ...(q.page && !q.cursor ? { skip: adminPageOffset(q) } : {}),
+        ...(q.cursor ? { cursor: { txHash: q.cursor }, skip: 1 } : {}),
+        where: submissionWhere,
+        orderBy: [{ submittedAt: "desc" }, { txHash: "desc" }],
+        select: { ...select, txHash: true, submittedAt: true },
+      }),
+      includeTotal ? prisma.joinSubmission.count({ where: submissionWhere }) : undefined,
+    ]);
     const result = paginate(rows, q.take, (r) => r.txHash);
     return {
       ...result,
+      ...(total !== undefined ? { total } : {}),
       items: result.items.map((r) => ({
         id: r.txHash,
         timestamp: r.submittedAt.toISOString(),
@@ -242,15 +262,20 @@ export async function getAdminActivity(input: AdminActivityQuery): Promise<Admin
     };
   }
 
-  const rows = await prisma.participant.findMany({
-    ...page,
-    where: { ...where, joinedAt: dateRange },
-    orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
-    select: { ...select, id: true, joinedAt: true, joinTxHash: true },
-  });
+  const registrationWhere = { ...where, joinedAt: dateRange };
+  const [rows, total] = await Promise.all([
+    prisma.participant.findMany({
+      ...page,
+      where: registrationWhere,
+      orderBy: [{ joinedAt: "desc" }, { id: "desc" }],
+      select: { ...select, id: true, joinedAt: true, joinTxHash: true },
+    }),
+    includeTotal ? prisma.participant.count({ where: registrationWhere }) : undefined,
+  ]);
   const result = paginate(rows, q.take, (r) => r.id);
   return {
     ...result,
+    ...(total !== undefined ? { total } : {}),
     items: result.items.map((r) => ({
       id: r.id,
       timestamp: r.joinedAt.toISOString(),
@@ -286,7 +311,10 @@ const analyticsRowSchema = z.tuple([
 ]);
 const analyticsResultSchema = z.object({ results: z.array(analyticsRowSchema).max(101) });
 
-async function getAnalyticsActivity(q: AdminActivityQuery): Promise<AdminActivityPage> {
+async function getAnalyticsActivity(
+  q: AdminActivityQuery,
+  includeTotal: boolean,
+): Promise<AdminActivityPage> {
   if (!env.POSTHOG_PERSONAL_API_KEY || !env.POSTHOG_PROJECT_ID) {
     return {
       items: [],
@@ -297,6 +325,7 @@ async function getAnalyticsActivity(q: AdminActivityQuery): Promise<AdminActivit
     };
   }
   const cursor = q.cursor ? decodeAnalyticsCursor(q.cursor) : null;
+  const projectId = env.POSTHOG_PROJECT_ID;
   if (cursor && !cursor.success) throw new Error("Invalid analytics cursor");
   // Cursor fields accept only timestamps and UUIDs, and all numeric values are Zod-bounded.
   // Never accept SQL, arbitrary properties, hosts, or upstream pagination URLs from a client.
@@ -346,40 +375,56 @@ async function getAnalyticsActivity(q: AdminActivityQuery): Promise<AdminActivit
     );
   }
   try {
-    const response = await fetch(
-      `${env.POSTHOG_API_HOST}/api/projects/${encodeURIComponent(env.POSTHOG_PROJECT_ID)}/query/`,
-      {
-        method: "POST",
-        cache: "no-store",
-        redirect: "error",
-        signal: AbortSignal.timeout(10_000),
-        headers: {
-          Authorization: `Bearer ${env.POSTHOG_PERSONAL_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name: "GGG private admin activity",
-          query: {
-            kind: "HogQLQuery",
-            values,
-            query: `SELECT toString(timestamp), toString(uuid), event, properties.wallet_address,
-          properties.role, coalesce(properties.username, person.properties.username), properties.email,
-          properties.contact_number, properties.status, properties.tournament_id,
-          properties.tx_hash, properties.transaction_type
-          FROM events WHERE ${conditions.length ? conditions.join(" AND ") : "1 = 1"} ${before}
-          ORDER BY timestamp DESC, uuid DESC LIMIT ${q.take + 1}${adminPageOffset(q) ? ` OFFSET ${adminPageOffset(q)}` : ""}`,
+    const from = `FROM events WHERE ${conditions.length ? conditions.join(" AND ") : "1 = 1"}`;
+    const request = async (query: string) => {
+      const response = await fetch(
+        `${env.POSTHOG_API_HOST}/api/projects/${encodeURIComponent(projectId)}/query/`,
+        {
+          method: "POST",
+          cache: "no-store",
+          redirect: "error",
+          signal: AbortSignal.timeout(10_000),
+          headers: {
+            Authorization: `Bearer ${env.POSTHOG_PERSONAL_API_KEY}`,
+            "Content-Type": "application/json",
           },
-        }),
-      },
-    );
-    if (!response.ok) throw new Error("Analytics unavailable");
+          body: JSON.stringify({
+            name: "GGG private admin activity",
+            query: {
+              kind: "HogQLQuery",
+              values,
+              query,
+            },
+          }),
+        },
+      );
+      if (!response.ok) throw new Error("Analytics unavailable");
+      return response.json();
+    };
+    const [body, countBody] = await Promise.all([
+      request(`SELECT toString(timestamp), toString(uuid), event, properties.wallet_address,
+        properties.role, coalesce(properties.username, person.properties.username), properties.email,
+        properties.contact_number, properties.status, properties.tournament_id,
+        properties.tx_hash, properties.transaction_type
+        ${from} ${before}
+        ORDER BY timestamp DESC, uuid DESC LIMIT ${q.take + 1}${adminPageOffset(q) ? ` OFFSET ${adminPageOffset(q)}` : ""}`),
+      includeTotal ? request(`SELECT count() ${from}`) : undefined,
+    ]);
+    const total = includeTotal
+      ? z
+          .object({
+            results: z.tuple([z.tuple([z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)])]),
+          })
+          .parse(countBody).results[0][0]
+      : undefined;
     // Return only named fields. Never forward PostHog metadata, raw properties, or error bodies.
-    const { results } = analyticsResultSchema.parse(await response.json());
+    const { results } = analyticsResultSchema.parse(body);
     const result = paginate(results, q.take, (r) =>
       Buffer.from(JSON.stringify({ timestamp: r[0], id: r[1] })).toString("base64url"),
     );
     return {
       ...result,
+      ...(total !== undefined ? { total } : {}),
       items: result.items.map((r) => ({
         timestamp: r[0],
         id: r[1],

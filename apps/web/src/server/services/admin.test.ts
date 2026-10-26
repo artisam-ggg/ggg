@@ -71,6 +71,7 @@ function mockUser(
     createdAt: new Date(0),
     updatedAt: new Date(0),
     tournaments: [],
+    _count: { tournaments: overrides.tournaments?.length ?? 0 },
     ...overrides,
   };
 }
@@ -94,6 +95,7 @@ function mockTournament(overrides: Partial<Record<string, unknown>> = {}) {
     participants: [],
     _count: {
       participants: Array.isArray(overrides.participants) ? overrides.participants.length : 0,
+      payouts: Array.isArray(overrides.payouts) ? overrides.payouts.length : 0,
     },
     payouts: [],
     createdAt: new Date(0),
@@ -156,6 +158,26 @@ describe("getAdminOverview", () => {
 });
 
 describe("listUsers", () => {
+  it("counts and pages the same user creation date range with other filters", async () => {
+    userMocks.findMany.mockResolvedValue([]);
+    userMocks.count.mockResolvedValue(42);
+    const result = await listUsers({
+      page: 3,
+      take: 10,
+      search: "Alex",
+      role: "ADMIN",
+      startDate: "2026-10-01",
+      endDate: "2026-10-26",
+    });
+    const where = {
+      username: { contains: "Alex", mode: "insensitive" },
+      role: "ADMIN",
+      createdAt: { gte: new Date("2026-10-01T00:00:00Z"), lt: new Date("2026-10-27T00:00:00Z") },
+    };
+    expect(userMocks.count).toHaveBeenCalledWith({ where });
+    expect(userMocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ where, skip: 20 }));
+    expect(result.total).toBe(42);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -357,6 +379,28 @@ describe("deleteUser", () => {
 });
 
 describe("listAllTournaments", () => {
+  it("counts and pages the same tournament creation date range with other filters", async () => {
+    tournamentMocks.findMany.mockResolvedValue([]);
+    tournamentMocks.count.mockResolvedValue(42);
+    const result = await listAllTournaments({
+      page: 3,
+      take: 10,
+      status: "ACTIVE",
+      asset: "USDC",
+      startDate: "2026-10-01",
+      endDate: "2026-10-26",
+    });
+    const where = {
+      status: "ACTIVE",
+      asset: "USDC",
+      createdAt: { gte: new Date("2026-10-01T00:00:00Z"), lt: new Date("2026-10-27T00:00:00Z") },
+    };
+    expect(tournamentMocks.count).toHaveBeenCalledWith({ where });
+    expect(tournamentMocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where, skip: 20 }),
+    );
+    expect(result.total).toBe(42);
+  });
   it("skips earlier pages without changing tournament filters", async () => {
     tournamentMocks.findMany.mockResolvedValue([]);
     await listAllTournaments({ page: 3, take: 10, status: "ACTIVE", asset: "USDC" });
@@ -480,7 +524,7 @@ describe("getTournamentAdminDetail", () => {
         include: expect.objectContaining({
           participants: expect.objectContaining({ skip: 25, take: 26 }),
           payouts: expect.objectContaining({ skip: 50, take: 26 }),
-          _count: { select: { participants: true } },
+          _count: { select: { participants: true, payouts: true } },
         }),
       }),
     );

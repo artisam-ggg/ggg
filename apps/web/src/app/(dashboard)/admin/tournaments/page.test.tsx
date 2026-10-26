@@ -27,10 +27,42 @@ beforeEach(() => {
       },
     ],
     nextCursor: "t1",
+    total: 61,
   });
 });
 
 describe("admin tournament search and filters", () => {
+  it("retains creation dates when jumping to a numbered page and resets paging on filter submission", async () => {
+    render(
+      await AdminTournamentsPage({
+        searchParams: Promise.resolve({
+          page: "3",
+          take: "10",
+          status: "ACTIVE",
+          startDate: "2026-10-01",
+          endDate: "2026-10-26",
+        }),
+      }),
+    );
+    expect(screen.getByLabelText("Created from (UTC)")).toHaveValue("2026-10-01");
+    expect(screen.getByLabelText("Created through (UTC)")).toHaveValue("2026-10-26");
+    const params = new URL(
+      screen.getByRole("link", { name: "Go to page 6" }).getAttribute("href")!,
+      "http://localhost",
+    ).searchParams;
+    expect(Object.fromEntries(params)).toEqual({
+      status: "ACTIVE",
+      take: "10",
+      page: "6",
+      startDate: "2026-10-01",
+      endDate: "2026-10-26",
+    });
+    const form = screen.getByRole("form", {
+      name: "Search and filter tournaments",
+    }) as HTMLFormElement;
+    expect(new FormData(form).has("page")).toBe(false);
+    expect(screen.getByText(/Page 3 of 7/)).toBeInTheDocument();
+  });
   it("can return to the previous page without losing filters", async () => {
     render(
       await AdminTournamentsPage({
@@ -123,6 +155,8 @@ describe("admin tournament search and filters", () => {
     expect(form).toHaveAttribute("action", "/admin/tournaments");
     expect(form).toHaveAttribute("method", "get");
     expect(Object.fromEntries(new FormData(form))).toEqual({
+      startDate: "",
+      endDate: "",
       search: "Alex",
       status: "FINISHED",
       asset: "XLM",
@@ -140,7 +174,7 @@ describe("admin tournament search and filters", () => {
   });
 
   it("shows a helpful no-results message", async () => {
-    vi.mocked(listAllTournaments).mockResolvedValue({ items: [], nextCursor: null });
+    vi.mocked(listAllTournaments).mockResolvedValue({ items: [], nextCursor: null, total: 0 });
     render(await AdminTournamentsPage({ searchParams: Promise.resolve({ status: "CANCELLED" }) }));
     expect(screen.getByText(/No tournaments match your search and filters/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Next" })).not.toBeInTheDocument();

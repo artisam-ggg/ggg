@@ -5,6 +5,7 @@ import { revokeAllForUser } from "@/lib/session-store";
 import type { AppRole } from "../../../types/next-auth";
 import { adminListQuerySchema, adminTournamentDetailQuerySchema } from "@/lib/validation/admin";
 import { adminPageOffset } from "@/lib/validation/pagination";
+import { utcDateRange } from "@/lib/validation/date-range";
 import type {
   AdminListQueryInput,
   AdminTournamentDetailQuery,
@@ -50,17 +51,22 @@ export async function getAdminOverview(input?: AdminListQueryInput) {
 }
 
 export async function listUsers(q: AdminUserListQueryInput) {
-  const rows = await prisma.user.findMany({
-    where: {
-      ...(q.search ? { username: { contains: q.search, mode: "insensitive" } } : {}),
-      ...(q.role ? { role: q.role } : {}),
-    },
-    select: { id: true, username: true, role: true, createdAt: true },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: q.take + 1,
-    ...(q.page && !q.cursor ? { skip: adminPageOffset(q) } : {}),
-    ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
-  });
+  const where = {
+    ...(q.startDate || q.endDate ? { createdAt: utcDateRange(q) } : {}),
+    ...(q.search ? { username: { contains: q.search, mode: "insensitive" as const } } : {}),
+    ...(q.role ? { role: q.role } : {}),
+  };
+  const [rows, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      select: { id: true, username: true, role: true, createdAt: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: q.take + 1,
+      ...(q.page && !q.cursor ? { skip: adminPageOffset(q) } : {}),
+      ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+    }),
+    prisma.user.count({ where }),
+  ]);
 
   const items = rows.slice(0, q.take).map((u) => ({
     ...u,
@@ -69,7 +75,7 @@ export async function listUsers(q: AdminUserListQueryInput) {
 
   const nextCursor = rows.length > q.take ? (items.at(-1)?.id ?? null) : null;
 
-  return { items, nextCursor };
+  return { items, nextCursor, total };
 }
 
 export async function getUserAdminDetail(id: string, input?: AdminListQueryInput) {
@@ -82,6 +88,7 @@ export async function getUserAdminDetail(id: string, input?: AdminListQueryInput
       role: true,
       createdAt: true,
       updatedAt: true,
+      _count: { select: { tournaments: true } },
       tournaments: {
         select: {
           id: true,
@@ -98,11 +105,13 @@ export async function getUserAdminDetail(id: string, input?: AdminListQueryInput
 
   if (!user) return null;
 
+  const { _count, ...details } = user;
   return {
-    ...user,
+    ...details,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
     hasMoreTournaments: !!q && user.tournaments.length > q.take,
+    totalTournaments: _count.tournaments,
     tournaments: (q ? user.tournaments.slice(0, q.take) : user.tournaments).map((t) => ({
       ...t,
       createdAt: t.createdAt.toISOString(),
@@ -188,29 +197,34 @@ export async function deleteUser(id: string, actorId: string) {
 }
 
 export async function listAllTournaments(q: AdminTournamentListQueryInput) {
-  const rows = await prisma.tournament.findMany({
-    where: {
-      ...(q.search
-        ? {
-            OR: [
-              { name: { contains: q.search, mode: "insensitive" as const } },
-              { gameTitle: { contains: q.search, mode: "insensitive" as const } },
-              { organizer: { username: { contains: q.search, mode: "insensitive" as const } } },
-            ],
-          }
-        : {}),
-      ...(q.status ? { status: q.status } : {}),
-      ...(q.asset ? { asset: q.asset } : {}),
-    },
-    include: {
-      organizer: { select: { id: true, username: true } },
-      _count: { select: { participants: true } },
-    },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: q.take + 1,
-    ...(q.page && !q.cursor ? { skip: adminPageOffset(q) } : {}),
-    ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
-  });
+  const where = {
+    ...(q.startDate || q.endDate ? { createdAt: utcDateRange(q) } : {}),
+    ...(q.search
+      ? {
+          OR: [
+            { name: { contains: q.search, mode: "insensitive" as const } },
+            { gameTitle: { contains: q.search, mode: "insensitive" as const } },
+            { organizer: { username: { contains: q.search, mode: "insensitive" as const } } },
+          ],
+        }
+      : {}),
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.asset ? { asset: q.asset } : {}),
+  };
+  const [rows, total] = await Promise.all([
+    prisma.tournament.findMany({
+      where,
+      include: {
+        organizer: { select: { id: true, username: true } },
+        _count: { select: { participants: true } },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: q.take + 1,
+      ...(q.page && !q.cursor ? { skip: adminPageOffset(q) } : {}),
+      ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+    }),
+    prisma.tournament.count({ where }),
+  ]);
 
   const items = rows.slice(0, q.take).map((t) => ({
     id: t.id,
@@ -228,7 +242,7 @@ export async function listAllTournaments(q: AdminTournamentListQueryInput) {
 
   const nextCursor = rows.length > q.take ? (items.at(-1)?.id ?? null) : null;
 
-  return { items, nextCursor };
+  return { items, nextCursor, total };
 }
 
 export async function getTournamentAdminDetail(id: string, input?: AdminTournamentDetailQuery) {
@@ -238,7 +252,7 @@ export async function getTournamentAdminDetail(id: string, input?: AdminTourname
     where: { id },
     include: {
       organizer: { select: { id: true, username: true } },
-      _count: { select: { participants: true } },
+      _count: { select: { participants: true, payouts: true } },
       participants: {
         orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
         ...(q ? { take: take + 1, skip: (q.participantsPage - 1) * take } : {}),
@@ -275,6 +289,8 @@ export async function getTournamentAdminDetail(id: string, input?: AdminTourname
     initializeTxHash: t.initializeTxHash,
     hasMoreParticipants: !!q && t.participants.length > take,
     hasMorePayouts: !!q && t.payouts.length > take,
+    totalParticipants: t._count.participants,
+    totalPayouts: t._count.payouts,
     participants: (q ? t.participants.slice(0, take) : t.participants).map((p) => ({
       playerAddr: p.playerAddr,
       name: p.name,

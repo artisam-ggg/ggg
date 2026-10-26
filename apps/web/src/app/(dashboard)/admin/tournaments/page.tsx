@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth-guards";
 import { listAllTournaments } from "@/server/services/admin";
 import { adminTournamentListQuerySchema } from "@/lib/validation/admin";
 import { Pagination } from "@/components/admin/Pagination";
+import { DateRangeFields } from "@/components/admin/DateRangeFields";
 
 interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -18,7 +19,7 @@ export default async function AdminTournamentsPage({ searchParams }: PageProps) 
         <h1 className="text-[32px] font-bold text-on-surface">Tournaments</h1>
         <p role="alert" className="mt-4 text-on-surface-variant">
           Invalid tournament filters. Use a search of up to 120 characters and select a valid status
-          and asset.
+          and asset. Check that the start date is on or before the end date.
         </p>
         <Link
           href="/admin/tournaments"
@@ -31,11 +32,13 @@ export default async function AdminTournamentsPage({ searchParams }: PageProps) 
   }
   const q = parsed.data;
 
-  const { items, nextCursor } = await listAllTournaments(q);
+  const { items, nextCursor, total } = await listAllTournaments(q);
   const nextParams = new URLSearchParams({ take: String(q.take) });
   if (q.search) nextParams.set("search", q.search);
   if (q.status) nextParams.set("status", q.status);
   if (q.asset) nextParams.set("asset", q.asset);
+  if (q.startDate) nextParams.set("startDate", q.startDate);
+  if (q.endDate) nextParams.set("endDate", q.endDate);
 
   return (
     <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12 md:px-(--spacing-margin-desktop)">
@@ -50,11 +53,11 @@ export default async function AdminTournamentsPage({ searchParams }: PageProps) 
       </div>
 
       <form
-        key={JSON.stringify([q.search, q.status, q.asset, q.take])}
+        key={JSON.stringify([q.search, q.status, q.asset, q.take, q.startDate, q.endDate])}
         action="/admin/tournaments"
         method="get"
         aria-label="Search and filter tournaments"
-        className="mt-8 grid gap-4 rounded-xl border border-outline-variant bg-surface-container-low p-5 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] lg:items-end"
+        className="mt-8 grid gap-4 rounded-xl border border-outline-variant bg-surface-container-low p-5 sm:grid-cols-2 lg:grid-cols-4 lg:items-end"
       >
         <label className="text-sm text-on-surface">
           Rows per page
@@ -109,6 +112,7 @@ export default async function AdminTournamentsPage({ searchParams }: PageProps) 
             <option value="USDC">USDC</option>
           </select>
         </label>
+        <DateRangeFields startDate={q.startDate} endDate={q.endDate} />
         <button
           type="submit"
           className="label-caps rounded-lg bg-primary px-5 py-3 text-on-primary transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
@@ -154,7 +158,7 @@ export default async function AdminTournamentsPage({ searchParams }: PageProps) 
             {!items.length && (
               <tr>
                 <td colSpan={7} className="py-8 text-center text-on-surface-variant">
-                  {q.search || q.status || q.asset
+                  {q.search || q.status || q.asset || q.startDate || q.endDate
                     ? "No tournaments match your search and filters. Try another search, status, or asset."
                     : "No tournaments to display."}
                 </td>
@@ -187,6 +191,8 @@ export default async function AdminTournamentsPage({ searchParams }: PageProps) 
         params={nextParams}
         page={q.page ?? 1}
         count={items.length}
+        total={total}
+        pageSize={q.take}
         hasNext={!!nextCursor}
         label="Tournaments"
       />
