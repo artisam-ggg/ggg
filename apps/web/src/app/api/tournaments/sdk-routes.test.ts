@@ -258,6 +258,29 @@ beforeEach(() => {
 });
 
 describe("SDK-backed tournament routes", () => {
+  it("identifies duplicate wallet entries separately from other join conflicts", async () => {
+    vi.mocked(prisma.participant.findUnique).mockResolvedValueOnce({
+      playerAddr: players[0],
+      tournamentId,
+    } as never);
+    const response = await join(
+      request(`/${tournamentId}/join`, {
+        playerAddress: players[0],
+        name: "Player 1",
+        contactNumber: "+1234567890",
+        email: "player@gmail.com",
+      }),
+      ctx,
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ ok: false, error: { code: "ALREADY_JOINED" } });
+    expect(prisma.participant.findUnique).toHaveBeenCalledWith({
+      where: { tournamentId_playerAddr: { tournamentId, playerAddr: players[0] } },
+    });
+    expect(mocks.built().buildJoin).not.toHaveBeenCalled();
+    expect(prisma.joinSubmission.upsert).not.toHaveBeenCalled();
+  });
+
   it("does not prepare a join without valid email ownership proof", async () => {
     vi.mocked(requireEmailVerification).mockRejectedValueOnce(
       new EmailVerificationError("EMAIL_VERIFICATION_REQUIRED", "Verify your Gmail", 403),

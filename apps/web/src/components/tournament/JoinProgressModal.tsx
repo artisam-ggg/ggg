@@ -1,8 +1,11 @@
 "use client";
 
 import { Dialog } from "radix-ui";
-import { LoaderCircle, ShieldCheck } from "lucide-react";
+import { AlertTriangle, LoaderCircle, ShieldCheck } from "lucide-react";
 import { JoinSteps } from "./JoinSteps";
+
+export const ALREADY_JOINED_WARNING =
+  "This wallet address has already joined this tournament. Each wallet can join this tournament only once.";
 
 export type JoinPhase =
   | "idle"
@@ -14,6 +17,7 @@ export type JoinPhase =
   | "submitting"
   | "awaitingConfirmation"
   | "success"
+  | "alreadyJoined"
   | "error";
 
 const copy = {
@@ -47,6 +51,7 @@ const copy = {
     "Your entry is awaiting network confirmation. You can hide this window and check progress here later.",
   ],
   success: ["You're in!", "Your tournament entry is confirmed."],
+  alreadyJoined: ["Wallet already joined", "Your existing tournament registration is still valid."],
   error: ["Entry not completed", "Review the message below before trying again."],
 } as const;
 
@@ -79,7 +84,7 @@ export function JoinProgressModal({
       ? errorStep
       : ["connecting", "checking"].includes(phase)
         ? 2
-        : ["submitting", "awaitingConfirmation", "success"].includes(phase)
+        : ["submitting", "awaitingConfirmation", "success", "alreadyJoined"].includes(phase)
           ? 4
           : 3;
   const busy = ["connecting", "checking", "preparing", "signing", "submitting"].includes(phase);
@@ -94,11 +99,23 @@ export function JoinProgressModal({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-background/80 backdrop-blur-md" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-[420px] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-outline-variant bg-surface p-5 text-on-surface shadow-2xl">
           <p className="label-caps text-xs text-primary">Tournament registration</p>
-          <JoinSteps current={current} complete={phase === "success"} />
+          <JoinSteps
+            current={current}
+            complete={phase === "success" || phase === "alreadyJoined"}
+          />
           <Dialog.Title className="text-xl font-semibold">{title}</Dialog.Title>
           <Dialog.Description className="mt-3 text-sm leading-relaxed text-on-surface-variant">
             {description}
           </Dialog.Description>
+          {phase === "alreadyJoined" && (
+            <p
+              role="alert"
+              className="mt-4 flex items-start gap-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm text-primary"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              {ALREADY_JOINED_WARNING}
+            </p>
+          )}
           {phase === "ready" && (
             <div className="mt-4 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
               <p className="flex items-center gap-2 font-medium text-primary">
@@ -142,20 +159,31 @@ export function JoinProgressModal({
               Review details and retry
             </button>
           )}
-          {transactionUrl && (phase === "awaitingConfirmation" || phase === "error") && (
-            <a
-              href={transactionUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-4 block text-sm text-primary underline"
-            >
-              {phase === "error" ? "View failed transaction" : "View submitted transaction"}
-            </a>
-          )}
+          {transactionUrl &&
+            (phase === "awaitingConfirmation" ||
+              phase === "error" ||
+              phase === "alreadyJoined") && (
+              <a
+                href={transactionUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 block text-sm text-primary underline"
+              >
+                {phase === "alreadyJoined"
+                  ? "View transaction receipt"
+                  : phase === "error"
+                    ? "View failed transaction"
+                    : "View submitted transaction"}
+              </a>
+            )}
           <Dialog.Close className="mt-4 min-h-11 w-full rounded-lg border border-outline-variant px-4 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-            {phase === "error" || phase === "success" ? "Close" : "Hide progress"}
+            {phase === "alreadyJoined"
+              ? "View registration"
+              : phase === "error" || phase === "success"
+                ? "Close"
+                : "Hide progress"}
           </Dialog.Close>
-          {phase !== "error" && phase !== "success" && (
+          {phase !== "error" && phase !== "success" && phase !== "alreadyJoined" && (
             <p className="mt-2 text-center text-xs text-on-surface-variant">
               Reopen this step from the tournament page at any time.
             </p>

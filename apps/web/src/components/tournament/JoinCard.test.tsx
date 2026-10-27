@@ -261,7 +261,8 @@ describe("JoinCard", () => {
     await waitFor(() => expect(screen.getByText(/GPLAYE…AYERP/)).toBeInTheDocument());
   });
 
-  it("replaces the join action with a compact confirmation when the wallet already joined", async () => {
+  it("warns when the connected wallet already joined without building or signing another entry", async () => {
+    const requests = mockJoinFetch();
     render(
       <JoinCard
         {...baseProps}
@@ -270,6 +271,20 @@ describe("JoinCard", () => {
     );
     await triggerJoinAndFillModal();
 
+    expect(screen.getByRole("dialog", { name: "Wallet already joined" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /This wallet address has already joined this tournament/,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Continue to tournament entry" }),
+    ).not.toBeInTheDocument();
+    expect(requests.mock.calls.some(([url]) => String(url).endsWith("/join"))).toBe(false);
+    expect(mockedSignAndSubmit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "View registration" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Each wallet can join this tournament only once/,
+    );
+
     expect(
       await screen.findByRole("heading", { name: /registration confirmed/i }),
     ).toBeInTheDocument();
@@ -277,6 +292,41 @@ describe("JoinCard", () => {
     expect(
       screen.queryByText(/freighter transfers the displayed entry fee/i),
     ).not.toBeInTheDocument();
+
+    mockedEnsureWallet.mockResolvedValueOnce(OTHER_PLAYER);
+    fireEvent.click(screen.getByRole("button", { name: "Re-check Wallet" }));
+    await screen.findByText(/GOTHER…HEROT/);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Join Tournament" })).toBeEnabled();
+  });
+
+  it("shows the same warning when the server detects a duplicate after the page was loaded", async () => {
+    mockJoinFetch(async () =>
+      Response.json(
+        {
+          ok: false,
+          error: {
+            code: "ALREADY_JOINED",
+            message: "You are already a participant in this tournament.",
+          },
+        },
+        { status: 409 },
+      ),
+    );
+    render(<JoinCard {...baseProps} />);
+    await triggerJoinAndFillModal();
+    expect(
+      await screen.findByRole("dialog", { name: "Wallet already joined" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /This wallet address has already joined this tournament/,
+    );
+    expect(mockedSignAndSubmit).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Review details and retry" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "View registration" }));
+    expect(screen.queryByRole("button", { name: "Join Tournament" })).not.toBeInTheDocument();
   });
 
   it("builds + signs + submits join, then refreshes on success", async () => {

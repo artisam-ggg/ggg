@@ -107,6 +107,10 @@ opening the app is never counted as an approved connection.
   Unlock Freighter, review/sign, then return to the browser to finish submission.
 - Both free and paid joins follow this signature flow. A free join registers the
   wallet on chain without transferring an entry fee; network fees still apply.
+- A wallet already registered in this tournament shows **Wallet already joined**
+  and warns that each wallet can join only once. No second entry is signed.
+  **View registration** returns to the existing entry. The same warning handles
+  an `ALREADY_JOINED` response when registration was confirmed after page load.
 - If Freighter opens without a connection request, choose **Copy connection
   link**, open Freighter's QR scanner, and paste that link. The connection link
   is held in memory and its UI is excluded from session replay.
