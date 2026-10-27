@@ -191,7 +191,7 @@ describe("mobile player wallet handoff", () => {
         const connect = screen.getByRole("link", { name: "Connect in Freighter" });
         expect(connect).toHaveAttribute(
           "href",
-          `${scheme}://wc?uri=${encodeURIComponent(URI)}${suffix}`,
+          `${scheme}://wc-redirect/wc?uri=${encodeURIComponent(URI)}${suffix}`,
         );
         connect.addEventListener("click", (event) => {
           event.preventDefault();
@@ -234,7 +234,7 @@ describe("mobile player wallet handoff", () => {
         const review = screen.getByRole("link", { name: "Review transaction in Freighter" });
         expect(review).toHaveAttribute(
           "href",
-          `${scheme}://wc?requestId=12345&sessionTopic=session-topic${suffix}`,
+          `${scheme}://wc-redirect/wc?requestId=12345&sessionTopic=session-topic${suffix}`,
         );
       } else {
         expect(

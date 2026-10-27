@@ -35,7 +35,7 @@ describe("MobileWalletPrompt", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Desktop Chrome");
     snapshot.current = {
       kind: "connect",
-      href: "freighterwallet://wc?uri=encoded",
+      href: "freighterwallet://wc-redirect/wc?uri=encoded",
       pairingUri: "wc:pairing@2?symKey=test",
       cancel,
     };
@@ -48,7 +48,11 @@ describe("MobileWalletPrompt", () => {
 
   it("keeps desktop transaction approval on the phone", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Desktop Chrome");
-    snapshot.current = { kind: "sign", href: "freighterwallet://wc?requestId=1", cancel };
+    snapshot.current = {
+      kind: "sign",
+      href: "freighterwallet://wc-redirect/wc?requestId=1",
+      cancel,
+    };
     render(<MobileWalletPrompt />);
     expect(
       screen.getByText(/approve the transaction. Keep this browser tab open/i),
@@ -62,7 +66,11 @@ describe("MobileWalletPrompt", () => {
   });
 
   it("provides a focusable app link, installation help, and cancellation", () => {
-    snapshot.current = { kind: "connect", href: "freighterwallet://wc?uri=encoded", cancel };
+    snapshot.current = {
+      kind: "connect",
+      href: "freighterwallet://wc-redirect/wc?uri=encoded",
+      cancel,
+    };
     render(<MobileWalletPrompt />);
     expect(screen.getByRole("dialog", { name: "Connect Freighter" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Connect in Freighter" })).toHaveAttribute(
@@ -81,7 +89,7 @@ describe("MobileWalletPrompt", () => {
   it("describes signing approval and supports Escape to cancel", () => {
     snapshot.current = {
       kind: "sign",
-      href: "freighterwallet://wc?requestId=1&sessionTopic=session",
+      href: "freighterwallet://wc-redirect/wc?requestId=1&sessionTopic=session",
       cancel,
       networkLabel: "Testnet",
     };
@@ -118,7 +126,7 @@ describe("MobileWalletPrompt", () => {
     );
     snapshot.current = {
       kind: "connect",
-      href: "freighterwallet://wc?uri=encoded",
+      href: "freighterwallet://wc-redirect/wc?uri=encoded",
       pairingUri: "wc:pairing@2?symKey=test",
       cancel,
     };
