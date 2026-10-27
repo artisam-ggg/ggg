@@ -10,6 +10,20 @@ vi.mock("@/lib/analytics", () => ({
 }));
 vi.mock("@/lib/wallet-signup", () => ({ trackWalletSignup: vi.fn() }));
 
+const { disconnectMobileWallet, invalidation } = vi.hoisted(() => ({
+  disconnectMobileWallet: vi.fn(async () => {}),
+  invalidation: { listener: null as (() => void) | null },
+}));
+vi.mock("@/lib/wallet-mobile", () => ({
+  disconnectMobileWallet,
+  subscribeMobileWalletInvalidation: (listener: () => void) => {
+    invalidation.listener = listener;
+    return () => {
+      invalidation.listener = null;
+    };
+  },
+}));
+
 import { WalletButton } from "./WalletButton";
 import { ensureWallet } from "@/lib/wallet";
 import { captureWalletConnected } from "@/lib/analytics";
@@ -29,6 +43,25 @@ describe("WalletButton", () => {
     expect(btn).toBeInTheDocument();
     expect(btn).toHaveClass("label-caps");
     expect(screen.getByText(/connect on the configured stellar network/i)).toBeInTheDocument();
+  });
+
+  it("disconnects the mobile protocol session when the wallet is disconnected", async () => {
+    render(<WalletButton onConnected={vi.fn()} expectedPassphrase="P" />);
+    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /disconnect wallet/i }));
+    expect(disconnectMobileWallet).toHaveBeenCalledOnce();
+  });
+
+  it("clears authorization when a mobile wallet session is invalidated", async () => {
+    const onConnected = vi.fn();
+    render(<WalletButton onConnected={onConnected} expectedPassphrase="P" />);
+    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
+    await screen.findByLabelText("Wallet GABCDEFGHIJABCDEFGHIJ");
+    // An SDK event arrives independently of the button's handlers.
+    const { act } = await import("@testing-library/react");
+    act(() => invalidation.listener?.());
+    expect(screen.getByRole("button", { name: /connect wallet/i })).toBeInTheDocument();
+    expect(onConnected).toHaveBeenLastCalledWith(null);
   });
 
   it("shows the required network and public-address boundary", () => {

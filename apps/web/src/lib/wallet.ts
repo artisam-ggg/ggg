@@ -1,5 +1,7 @@
 "use client";
 import freighter from "@stellar/freighter-api";
+import { isMobileBrowser } from "@/lib/freighter-link";
+import { ensureMobileWallet, signMobileTransaction } from "@/lib/wallet-mobile";
 import { apiResponseSchema } from "@/lib/api";
 import {
   captureWalletTransactionSucceeded,
@@ -40,8 +42,15 @@ export class SubmissionError extends Error {
   }
 }
 
-export async function ensureWallet(expectedPassphrase: string): Promise<string> {
+async function resolveWallet(expectedPassphrase: string) {
   const connected = await freighter.isConnected();
+  if (!connected.isConnected && isMobileBrowser()) {
+    const address = await ensureMobileWallet(expectedPassphrase);
+    return {
+      address,
+      sign: (xdr: string) => signMobileTransaction(xdr, expectedPassphrase, address),
+    };
+  }
   if (connected.error) throw new Error(`Freighter error: ${connected.error.message}`);
   if (!connected.isConnected)
     throw new Error(
@@ -77,7 +86,25 @@ export async function ensureWallet(expectedPassphrase: string): Promise<string> 
       },
     );
 
-  return parsedAddress.data;
+  const validAddress = parsedAddress.data;
+  return {
+    address: validAddress,
+    sign: async (xdr: string) => {
+      const { signedTxXdr, error } = await freighter.signTransaction(xdr, {
+        networkPassphrase: expectedPassphrase,
+        address: validAddress,
+      });
+      if (error || !signedTxXdr)
+        throw new Error(
+          "Transaction signature was not approved. Review the request in Freighter, then try again. Nothing was submitted.",
+        );
+      return signedTxXdr;
+    },
+  };
+}
+
+export async function ensureWallet(expectedPassphrase: string): Promise<string> {
+  return (await resolveWallet(expectedPassphrase)).address;
 }
 
 export async function signAndSubmit(
@@ -87,16 +114,8 @@ export async function signAndSubmit(
   expectedPassphrase: string,
   participant?: WalletTransactionParticipant,
 ): Promise<SubmitResult> {
-  const address = await ensureWallet(expectedPassphrase);
-
-  const { signedTxXdr, error: signError } = await freighter.signTransaction(unsignedXdr, {
-    networkPassphrase: expectedPassphrase,
-    address,
-  });
-  if (signError)
-    throw new Error(
-      "Transaction signature was not approved. Review the request in Freighter, then try again. Nothing was submitted.",
-    );
+  const { address, sign } = await resolveWallet(expectedPassphrase);
+  const signedTxXdr = await sign(unsignedXdr);
 
   const res = await fetch(submitUrl, {
     method: "POST",
