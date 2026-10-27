@@ -6,7 +6,7 @@ import { z } from "zod";
 import { QrTile } from "./QrTile";
 import { WalletButton } from "./WalletButton";
 import { ContractAddress } from "./ContractAddress";
-import { JoinProgressModal, type JoinPhase } from "./JoinProgressModal";
+import { ALREADY_JOINED_WARNING, JoinProgressModal, type JoinPhase } from "./JoinProgressModal";
 import { JoinSteps } from "./JoinSteps";
 import { JoinParticipantModal } from "./JoinParticipantModal";
 import { Guidelines } from "@/components/ui/Guidelines";
@@ -48,7 +48,9 @@ const REFRESH_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 3
 const joinResponseSchema = z.object({
   ok: z.boolean(),
   data: z.object({ unsignedXdr: z.string(), network: z.enum(["testnet", "public"]) }).optional(),
-  error: z.union([z.string(), z.object({ message: z.string().optional() })]).optional(),
+  error: z
+    .union([z.string(), z.object({ code: z.string().optional(), message: z.string().optional() })])
+    .optional(),
 });
 
 const joinStatusResponseSchema = apiResponseSchema(
@@ -97,6 +99,7 @@ export function JoinCard(props: JoinCardProps) {
   const [transaction, setTransaction] = useState<JoinTransaction | null>(null);
   const [joinStatus, setJoinStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [pendingSubmission, setPendingSubmission] = useState<{ txHash: string } | null>(null);
+  const [duplicateWallet, setDuplicateWallet] = useState<string | null>(null);
   const statusRequest = useRef<AbortController | null>(null);
   const joining = useRef(false);
   const joinAttempt = useRef(0);
@@ -123,7 +126,9 @@ export function JoinCard(props: JoinCardProps) {
     (phase === "awaitingConfirmation" ||
       activeTransaction?.status === "pending" ||
       pendingSubmission !== null);
-  const registered = alreadyJoined || activeTransaction?.status === "confirmed";
+  const duplicateRegistration = player !== null && duplicateWallet === player;
+  const registered =
+    alreadyJoined || activeTransaction?.status === "confirmed" || duplicateRegistration;
   const refreshExhausted = refreshAttempts >= REFRESH_DELAYS_MS.length;
   const tournamentIdentifier =
     props.tournamentId.length > 14
@@ -178,6 +183,7 @@ export function JoinCard(props: JoinCardProps) {
       setRefreshAttempts(0);
       setTransaction(null);
       setPendingSubmission(null);
+      setDuplicateWallet(null);
     }
     setPlayer(nextPlayer);
     if (!nextPlayer) {
@@ -264,8 +270,8 @@ export function JoinCard(props: JoinCardProps) {
       if (
         props.confirmedParticipants.some((participant) => participant.playerAddress === address)
       ) {
-        setPhase("idle");
-        setShowProgress(false);
+        setDuplicateWallet(address);
+        setPhase("alreadyJoined");
         return;
       }
       if (prior === "pending") {
@@ -302,6 +308,12 @@ export function JoinCard(props: JoinCardProps) {
       if (attempt !== joinAttempt.current) return;
       if (!built.success) throw new Error("Failed to build join transaction");
       if (!built.data.ok) {
+        if (typeof built.data.error === "object" && built.data.error?.code === "ALREADY_JOINED") {
+          setDuplicateWallet(address);
+          setPhase("alreadyJoined");
+          router.refresh();
+          return;
+        }
         throw new Error(
           typeof built.data.error === "string"
             ? built.data.error
@@ -515,6 +527,14 @@ export function JoinCard(props: JoinCardProps) {
           aria-labelledby="join-confirmation-heading"
         >
           <JoinSteps current={4} complete />
+          {duplicateRegistration && !showProgress && (
+            <p
+              role="alert"
+              className="mb-3 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm text-primary"
+            >
+              {ALREADY_JOINED_WARNING}
+            </p>
+          )}
           <h2 id="join-confirmation-heading" className="text-lg font-semibold text-on-surface">
             Registration confirmed
           </h2>
@@ -527,7 +547,7 @@ export function JoinCard(props: JoinCardProps) {
             Next expected deadline: <SettlementDeadline seconds={props.settlementDeadline} />
           </p>
           <div className="mt-3 flex flex-wrap gap-3">
-            {transactionUrl && (
+            {transactionUrl && !showProgress && (
               <a
                 href={transactionUrl}
                 target="_blank"
@@ -580,7 +600,7 @@ export function JoinCard(props: JoinCardProps) {
         transaction fees and a supported wallet still apply.
       </p>
       <JoinProgressModal
-        open={showProgress && walletPrompt === null && !registered}
+        open={showProgress && walletPrompt === null && (!registered || phase === "alreadyJoined")}
         phase={phase}
         entryLabel={
           props.entryFee === "0" ? "Free entry" : `${formatStroops(props.entryFee)} ${props.asset}`

@@ -627,6 +627,7 @@ export async function buildJoin(
   if (participant) {
     throw Object.assign(new Error("You are already a participant in this tournament."), {
       status: 409,
+      code: "ALREADY_JOINED",
     });
   }
   const verifiedEmail = await requireEmailVerification(email ?? "", emailVerificationToken ?? "", [

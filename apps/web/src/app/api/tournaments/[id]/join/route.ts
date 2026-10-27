@@ -59,7 +59,10 @@ export async function POST(
     }
     const status = (e as { status?: number }).status;
     if (status === 404) return err("NOT_FOUND", (e as Error).message, 404);
-    if (status === 409) return err("CONFLICT", (e as Error).message, 409);
+    if (status === 409) {
+      const code = (e as { code?: string }).code;
+      return err(code === "ALREADY_JOINED" ? code : "CONFLICT", (e as Error).message, 409);
+    }
     return err("INTERNAL_ERROR", "Could not build join transaction", 500);
   }
 }
