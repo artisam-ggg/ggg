@@ -72,9 +72,12 @@ describe("Freighter Mobile", () => {
     vi.useRealTimers();
   });
 
-  it("opens Freighter with an encoded pairing URI and requests only the configured chain and signing method", async () => {
+  it("prepares a user-tappable pairing link before any app navigation", async () => {
+    const approval = deferred<ReturnType<typeof session>>();
+    client.connect.mockResolvedValue({ uri: URI, approval: () => approval.promise });
     const mobile = await import("./wallet-mobile");
-    expect(await mobile.ensureMobileWallet(PASS)).toBe(ADDRESS);
+    const pending = mobile.ensureMobileWallet(PASS);
+    await vi.waitFor(() => expect(mobile.getMobileWalletPrompt()?.kind).toBe("connect"));
     expect(client.connect).toHaveBeenCalledWith({
       requiredNamespaces: {
         stellar: {
@@ -84,9 +87,13 @@ describe("Freighter Mobile", () => {
         },
       },
     });
-    expect(openFreighter).toHaveBeenCalledWith(
+    expect(mobile.getMobileWalletPrompt()?.href).toBe(
       `freighterwallet://wc?uri=${encodeURIComponent(URI)}`,
     );
+    expect(openFreighter).not.toHaveBeenCalled();
+    expect(client.request).not.toHaveBeenCalled();
+    approval.resolve(session());
+    expect(await pending).toBe(ADDRESS);
     expect(mobile.getMobileWalletPrompt()).toBeNull();
     expect(init.mock.calls[0]?.[0]).toMatchObject({ metadata: { url: window.location.origin } });
   });
@@ -185,10 +192,7 @@ describe("Freighter Mobile", () => {
     expect(client.connect).toHaveBeenCalledOnce();
   });
 
-  it("retains a tappable fallback when the browser blocks automatic app opening", async () => {
-    openFreighter.mockImplementation(() => {
-      throw new Error("blocked");
-    });
+  it("keeps the connection link ready for a direct user gesture after asynchronous setup", async () => {
     const approval = deferred<ReturnType<typeof session>>();
     client.connect.mockResolvedValue({ uri: URI, approval: () => approval.promise });
     const mobile = await import("./wallet-mobile");
@@ -305,7 +309,7 @@ describe("Freighter Mobile", () => {
       connected(address);
       return address;
     });
-    await vi.waitFor(() => expect(openFreighter).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(mobile.getMobileWalletPrompt()?.kind).toBe("connect"));
     expect(mobile.getMobileWalletPrompt()?.pairingUri).toBe(URI);
     visibility = "hidden";
     approval.resolve(session());
