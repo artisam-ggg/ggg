@@ -4,7 +4,12 @@ import type SignClient from "@walletconnect/sign-client";
 import { z } from "zod";
 import { stellarPublicKey } from "@/lib/validation/tournament";
 import { stellarNetworkLabel } from "@/lib/stellar-network";
-import { freighterDeepLink, freighterRequestDeepLink, openFreighter } from "@/lib/freighter-link";
+import {
+  freighterDeepLink,
+  freighterRequestDeepLink,
+  isMobileBrowser,
+  openFreighter,
+} from "@/lib/freighter-link";
 
 type Session = ReturnType<SignClient["session"]["get"]>;
 export type MobileWalletPrompt = {
@@ -365,7 +370,7 @@ export async function signMobileTransaction(
     // Publish first, then bring Freighter forward. If it is already foregrounded,
     // leave it there: WalletConnect delivers the request to its native approval UI.
     // Browsers that block this asynchronous switch retain the explicit review link.
-    if (document.visibilityState !== "hidden") {
+    if (isMobileBrowser() && document.visibilityState !== "hidden") {
       try {
         openFreighter(href);
       } catch {

@@ -1,5 +1,5 @@
-import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { render, screen, fireEvent, act } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { JoinParticipantModal } from "./JoinParticipantModal";
 
 vi.mock("@/components/auth/EmailVerificationControls", () => ({
@@ -13,7 +13,11 @@ vi.mock("@/components/auth/EmailVerificationControls", () => ({
     <button
       type="button"
       onClick={() =>
-        onVerified({ email, token: "a".repeat(64), expiresAt: "2099-01-01T00:00:00.000Z" })
+        onVerified({
+          email,
+          token: "a".repeat(64),
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        })
       }
     >
       Verify test Gmail
@@ -22,6 +26,45 @@ vi.mock("@/components/auth/EmailVerificationControls", () => ({
 }));
 
 describe("JoinParticipantModal", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps wallet choices unavailable when email is verified before required details", () => {
+    const onSubmit = vi.fn();
+    render(<JoinParticipantModal tournamentId="t_1" open onClose={vi.fn()} onSubmit={onSubmit} />);
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: "player@gmail.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
+    expect(screen.queryByRole("button", { name: "Connect Freighter" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue to Wallet" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/participant name/i), { target: { value: "Player" } });
+    fireEvent.change(screen.getByLabelText(/contact number/i), {
+      target: { value: "+1234567890" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue to Wallet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect wallet on phone" }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ walletTransport: "mobile" }));
+  });
+
+  it("returns to verification when the email proof expires at the wallet choices", () => {
+    vi.useFakeTimers();
+    const onSubmit = vi.fn();
+    render(<JoinParticipantModal tournamentId="t_1" open onClose={vi.fn()} onSubmit={onSubmit} />);
+    fireEvent.change(screen.getByLabelText(/participant name/i), { target: { value: "Player" } });
+    fireEvent.change(screen.getByLabelText(/contact number/i), {
+      target: { value: "+1234567890" },
+    });
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: "player@gmail.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
+    expect(screen.getByRole("dialog", { name: "Connect Wallet" })).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(60_001));
+    expect(screen.getByRole("dialog", { name: "Join Tournament" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue to Wallet" })).toBeDisabled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("does not render when open is false", () => {
     render(
       <JoinParticipantModal
@@ -104,19 +147,22 @@ describe("JoinParticipantModal", () => {
     });
     expect(submitBtn).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
-    expect(submitBtn).not.toBeDisabled();
-    fireEvent.click(submitBtn);
+    expect(screen.getByRole("dialog", { name: "Connect Wallet" })).toBeInTheDocument();
+    expect(handleSubmit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Connect Freighter" }));
 
     expect(handleSubmit).toHaveBeenCalledWith({
       name: "CoolPlayer99",
       contactNumber: "+1-555-0123",
       email: "player@gmail.com",
       emailVerificationToken: "a".repeat(64),
+      walletTransport: "auto",
     });
+    fireEvent.click(screen.getByRole("button", { name: "Back to details" }));
     fireEvent.change(screen.getByLabelText(/email address/i), {
       target: { value: "other@gmail.com" },
     });
-    expect(submitBtn).toBeDisabled();
+    expect(screen.getByRole("button", { name: /continue to wallet/i })).toBeDisabled();
   });
 
   it("triggers onClose when Cancel is clicked", () => {

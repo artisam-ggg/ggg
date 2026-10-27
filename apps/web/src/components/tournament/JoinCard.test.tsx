@@ -97,7 +97,7 @@ function triggerJoinAndFillModal(name = "TestPlayer", contact = "+1 555-0199") {
     target: { value: "player@gmail.com" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
-  fireEvent.click(screen.getByRole("button", { name: /continue to wallet/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Connect Freighter" }));
 }
 
 describe("JoinCard", () => {
@@ -127,9 +127,10 @@ describe("JoinCard", () => {
       expect(proceed).toBeDisabled();
       expect(mockedEnsureWallet).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
-      expect(proceed).toBeEnabled();
-      fireEvent.click(proceed);
-      await waitFor(() => expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P"));
+      expect(screen.getByRole("dialog", { name: "Connect Wallet" })).toBeInTheDocument();
+      expect(mockedEnsureWallet).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Connect Freighter" }));
+      await waitFor(() => expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P", "auto"));
     },
   );
 
@@ -142,7 +143,7 @@ describe("JoinCard", () => {
     expect(mockedEnsureWallet).not.toHaveBeenCalled();
     triggerJoinAndFillModal();
     await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
-    expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P");
+    expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P", "auto");
     const joinRequest = requests.mock.calls.find(([url]) => String(url).endsWith("/join"));
     expect(JSON.parse(joinRequest?.[1]?.body as string)).toMatchObject({
       playerAddress: PLAYER,
@@ -152,6 +153,29 @@ describe("JoinCard", () => {
     expect(
       await screen.findByText("Free entry confirmed. No entry fee was transferred."),
     ).toBeInTheDocument();
+  });
+
+  it("uses the phone connection for joining, signing, and re-checking the wallet", async () => {
+    render(<JoinCard {...baseProps} />);
+    fireEvent.click(screen.getByRole("button", { name: "Join Tournament" }));
+    fireEvent.change(screen.getByLabelText(/participant name/i), {
+      target: { value: "TestPlayer" },
+    });
+    fireEvent.change(screen.getByLabelText(/contact number/i), {
+      target: { value: "+1 555-0199" },
+    });
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: "player@gmail.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
+    expect(mockedEnsureWallet).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Connect wallet on phone" }));
+    await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
+    expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P", "mobile");
+    expect(mockedSignAndSubmit.mock.calls[0]?.[5]).toBe("mobile");
+    fireEvent.click(screen.getByRole("button", { name: "Re-check Wallet" }));
+    await waitFor(() => expect(mockedEnsureWallet).toHaveBeenCalledTimes(2));
+    expect(mockedEnsureWallet).toHaveBeenLastCalledWith("P", "mobile");
   });
 
   it("does not build or sign when wallet connection is cancelled after entering details", async () => {
@@ -266,6 +290,7 @@ describe("JoinCard", () => {
           username: "TestPlayer",
           contactNumber: "+1 555-0199",
         },
+        "auto",
       ),
     );
 

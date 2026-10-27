@@ -18,6 +18,8 @@ export type SubmitResult = {
   status?: string | undefined;
 };
 
+export type WalletTransport = "auto" | "mobile";
+
 const submitResponseSchema = apiResponseSchema(
   z.object({
     txHash: z.string().min(1),
@@ -42,7 +44,14 @@ export class SubmissionError extends Error {
   }
 }
 
-async function resolveWallet(expectedPassphrase: string) {
+async function resolveWallet(expectedPassphrase: string, transport: WalletTransport) {
+  if (transport === "mobile") {
+    const address = await ensureMobileWallet(expectedPassphrase);
+    return {
+      address,
+      sign: (xdr: string) => signMobileTransaction(xdr, expectedPassphrase, address),
+    };
+  }
   const connected = await freighter.isConnected();
   if (!connected.isConnected && isMobileBrowser()) {
     const address = await ensureMobileWallet(expectedPassphrase);
@@ -103,8 +112,11 @@ async function resolveWallet(expectedPassphrase: string) {
   };
 }
 
-export async function ensureWallet(expectedPassphrase: string): Promise<string> {
-  return (await resolveWallet(expectedPassphrase)).address;
+export async function ensureWallet(
+  expectedPassphrase: string,
+  transport: WalletTransport = "auto",
+): Promise<string> {
+  return (await resolveWallet(expectedPassphrase, transport)).address;
 }
 
 export async function signAndSubmit(
@@ -113,8 +125,9 @@ export async function signAndSubmit(
   submitUrl: string,
   expectedPassphrase: string,
   participant?: WalletTransactionParticipant,
+  transport: WalletTransport = "auto",
 ): Promise<SubmitResult> {
-  const { address, sign } = await resolveWallet(expectedPassphrase);
+  const { address, sign } = await resolveWallet(expectedPassphrase, transport);
   const signedTxXdr = await sign(unsignedXdr);
 
   const res = await fetch(submitUrl, {

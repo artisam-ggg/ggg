@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Wallet } from "lucide-react";
-import { ensureWallet } from "@/lib/wallet";
+import { ensureWallet, type WalletTransport } from "@/lib/wallet";
 import { disconnectMobileWallet, subscribeMobileWalletInvalidation } from "@/lib/wallet-mobile";
 import { captureWalletConnected, type WalletRole } from "@/lib/analytics";
 import { trackWalletSignup } from "@/lib/wallet-signup";
@@ -16,6 +16,7 @@ interface WalletButtonProps {
   buttonClassName?: string;
   analyticsRole?: WalletRole;
   tournamentId?: string;
+  transport?: WalletTransport;
 }
 
 export function WalletButton({
@@ -25,6 +26,7 @@ export function WalletButton({
   buttonClassName,
   analyticsRole = "UNKNOWN",
   tournamentId,
+  transport,
 }: WalletButtonProps) {
   const [address, setAddress] = useState<string | null>(initialAddress ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +111,9 @@ export function WalletButton({
     setNotice(null);
     setConnecting(true);
     try {
-      const a = await ensureWallet(expectedPassphrase);
+      const a = await (transport
+        ? ensureWallet(expectedPassphrase, transport)
+        : ensureWallet(expectedPassphrase));
       if (currentAttempt !== attemptId.current) return;
       void trackWalletSignup(a, analyticsRole, {
         network: networkLabel,

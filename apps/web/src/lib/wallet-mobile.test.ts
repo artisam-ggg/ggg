@@ -235,6 +235,7 @@ describe("Freighter Mobile", () => {
   });
 
   it("automatically opens the matching signing request only after publication", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone Safari");
     const signed = deferred<{ signedXDR: string }>();
     client.request.mockReturnValue(signed.promise);
     const mobile = await import("./wallet-mobile");
@@ -274,6 +275,20 @@ describe("Freighter Mobile", () => {
     await vi.waitFor(() =>
       expect(mobile.getMobileWalletPrompt()?.href).toContain("requestId=4321"),
     );
+    signed.resolve({ signedXDR: "SIGNED" });
+    expect(await pending).toBe("SIGNED");
+  });
+
+  it("delivers a desktop signing request to the phone without navigating the desktop browser", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Desktop Chrome");
+    const signed = deferred<{ signedXDR: string }>();
+    client.request.mockReturnValue(signed.promise);
+    const mobile = await import("./wallet-mobile");
+    await mobile.ensureMobileWallet(PASS);
+    const pending = mobile.signMobileTransaction("U", PASS, ADDRESS);
+    await vi.waitFor(() => expect(client.request).toHaveBeenCalledOnce());
+    emitRequestSent();
+    expect(openFreighter).not.toHaveBeenCalled();
     signed.resolve({ signedXDR: "SIGNED" });
     expect(await pending).toBe("SIGNED");
   });
@@ -348,6 +363,7 @@ describe("Freighter Mobile", () => {
   });
 
   it("retains the review link if the browser blocks automatic signing handoff", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone Safari");
     const signed = deferred<{ signedXDR: string }>();
     client.request.mockReturnValue(signed.promise);
     const mobile = await import("./wallet-mobile");
