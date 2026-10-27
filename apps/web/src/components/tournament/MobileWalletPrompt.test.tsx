@@ -36,7 +36,7 @@ describe("MobileWalletPrompt", () => {
     snapshot.current = { kind: "connect", href: "freighterwallet://wc?uri=encoded", cancel };
     render(<MobileWalletPrompt />);
     expect(screen.getByRole("dialog", { name: "Connect Freighter" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Freighter" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Connect in Freighter" })).toHaveAttribute(
       "href",
       snapshot.current.href,
     );
@@ -44,7 +44,7 @@ describe("MobileWalletPrompt", () => {
       "href",
       "https://freighter.app/",
     );
-    expect(screen.getByRole("status")).toHaveTextContent(/tap Open Freighter/);
+    expect(screen.getByRole("status")).toHaveTextContent(/Tap Connect in Freighter/);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(cancel).toHaveBeenCalledOnce();
   });
@@ -74,7 +74,7 @@ describe("MobileWalletPrompt", () => {
     expect(
       screen.queryByRole("link", { name: "Review transaction in Freighter" }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Open Freighter" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Connect in Freighter" })).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/Keep this browser open/);
   });
   it("provides a copy-and-paste fallback for a connection that only launches the app", async () => {

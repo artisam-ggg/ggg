@@ -166,12 +166,23 @@ describe("mobile player wallet handoff", () => {
       expect(mocks.open).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
       fireEvent.click(screen.getByRole("button", { name: "Continue to Wallet" }));
-      await waitFor(() =>
-        expect(mocks.open).toHaveBeenCalledWith(
-          `freighterwallet://wc?uri=${encodeURIComponent(URI)}`,
-        ),
+      const connect = await screen.findByRole("link", { name: "Connect in Freighter" });
+      const scheme = userAgent.includes("Android") ? "intent" : "freighterwallet";
+      const suffix =
+        scheme === "intent"
+          ? "#Intent;scheme=freighterwallet;package=org.stellar.freighterwallet;end"
+          : "";
+      expect(connect).toHaveAttribute(
+        "href",
+        `${scheme}://wc?uri=${encodeURIComponent(URI)}${suffix}`,
       );
-      visibility = "hidden";
+      expect(mocks.open).not.toHaveBeenCalled();
+      expect(mocks.client.request).not.toHaveBeenCalled();
+      connect.addEventListener("click", (event) => {
+        event.preventDefault();
+        visibility = "hidden";
+      });
+      fireEvent.click(connect);
       await act(async () => {
         approval.resolve(session());
       });
@@ -202,10 +213,10 @@ describe("mobile player wallet handoff", () => {
       const review = screen.getByRole("link", { name: "Review transaction in Freighter" });
       expect(review).toHaveAttribute(
         "href",
-        "freighterwallet://wc?requestId=12345&sessionTopic=session-topic",
+        `${scheme}://wc?requestId=12345&sessionTopic=session-topic${suffix}`,
       );
       // The request reaches the already-open wallet without another browser tap.
-      expect(mocks.open).toHaveBeenCalledTimes(1);
+      expect(mocks.open).not.toHaveBeenCalled();
       await act(async () => {
         signed.resolve({ signedXDR: signedXdr });
       });

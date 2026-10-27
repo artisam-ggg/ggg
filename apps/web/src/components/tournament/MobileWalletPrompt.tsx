@@ -49,7 +49,7 @@ export function MobileWalletPrompt() {
                 ? "Preparing your transaction request. Keep this browser open until the review button is ready."
                 : prompt?.kind === "sign"
                   ? "Tap Review transaction in Freighter, unlock the wallet, and approve the transaction. Then return to this browser to continue."
-                  : "Approve the connection in Freighter. Your transaction request follows after approval. If it does not appear, return to this browser to continue."}
+                  : "Tap Connect in Freighter, unlock the wallet, and approve Connect. If the transaction does not follow, return to this browser to continue."}
             </Dialog.Description>
             {prompt?.networkLabel && (
               <p className="mt-3 text-sm text-on-surface">Network: {prompt.networkLabel}</p>
@@ -59,7 +59,9 @@ export function MobileWalletPrompt() {
                 href={prompt.href}
                 className="mt-5 block w-full rounded-lg bg-primary px-4 py-3 text-center font-semibold text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
-                {prompt.kind === "sign" ? "Review transaction in Freighter" : "Open Freighter"}
+                {prompt.kind === "sign"
+                  ? "Review transaction in Freighter"
+                  : "Connect in Freighter"}
               </a>
             ) : (
               <button
@@ -75,7 +77,7 @@ export function MobileWalletPrompt() {
                 ? "Sending the request. Keep this browser open."
                 : prompt?.kind === "sign"
                   ? "The transaction request has been sent. Approve it in Freighter, then return here to finish. If Freighter did not open, tap Review transaction in Freighter."
-                  : "Waiting for approval. If the app did not open, tap Open Freighter."}
+                  : "The connection request is ready. Tap Connect in Freighter to send it to the wallet."}
             </p>
             {prompt?.kind === "connect" && prompt.pairingUri && (
               <div className="mt-4 text-sm text-on-surface-variant">
@@ -91,12 +93,12 @@ export function MobileWalletPrompt() {
                     : "Copy connection link"}
                 </button>
                 <p className="mt-2">
-                  If no connection request appears, open Freighter&apos;s QR scanner and paste the
-                  copied link.
+                  If Freighter only opens its Home screen, copy this connection link, open
+                  Freighter&apos;s QR scanner, and paste it there. Approve Connect before signing.
                 </p>
                 {copyFailedUri === prompt.pairingUri && (
                   <p role="alert" className="mt-2 text-error">
-                    Could not copy the connection link. Try Open Freighter again.
+                    Could not copy the connection link. Try Connect in Freighter again.
                   </p>
                 )}
               </div>

@@ -279,6 +279,10 @@ async function connect(client: SignClient, chain: string, passphrase: string): P
       href: freighterDeepLink(uri),
       passphrase,
       pairingUri: uri,
+      // The pairing proposal is ready before the player taps the native link.
+      // Do not launch from this async callback: Chrome/Brave and Safari require
+      // a fresh user gesture for a reliable cross-app handoff.
+      autoOpen: false,
     });
     const address = addressFrom(session, chain, passphrase);
     sessionTopic = session.topic;

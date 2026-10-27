@@ -48,19 +48,24 @@ Freighter before connecting. Only `stellar_signXDR` is requested.
 The CSP allows the WalletConnect relay WebSocket and its verification endpoints
 and iframe. WalletConnect diagnostic telemetry is disabled. No wallet directory or
 third-party wallet picker is used. Production
-Freighter registers `freighterwallet://` on both platforms; connection requests
-use `freighterwallet://wc?uri=<encoded WalletConnect URI>`.
+Freighter registers `freighterwallet://` on both platforms. iOS/iPadOS and
+Freighter's Android WebView use `freighterwallet://wc?uri=<encoded URI>`.
+External Android browsers use
+`intent://wc?uri=<encoded URI>#Intent;scheme=freighterwallet;package=org.stellar.freighterwallet;end`
+to target the production Freighter package explicitly. The entire WalletConnect
+URI is encoded into one `uri` parameter and decoded once by the wallet.
 
 ## User flow
 
 - Players first choose **Join Tournament**, complete their player details and
   Gmail verification, then choose **Continue to Wallet**. No wallet connection
   request is made while entering or verifying those details.
-- Tap **Connect Wallet**. Freighter opens to approve the connection. Return to the
-  same browser tab after approval. Organizer/referee wallet controls use this
-  direct connection flow; player registration reaches it after the details form.
-- If the browser blocks the automatic app switch, tap **Open Freighter** in the
-  prompt. **Install Freighter** links to the official download page.
+- The site prepares the WalletConnect connection, then displays **Connect in
+  Freighter**. Tap that action to open the app with the complete pairing request.
+  Connection navigation happens from this user gesture, not from an asynchronous
+  SDK callback. Approve the connection in Freighter. Organizer/referee wallet
+  controls reach this same flow; player registration reaches it after the form.
+- **Install Freighter** links to the official download page.
 - After connection approval, the app immediately continues preparing the join and
   sending the signing request, even while Freighter is foregrounded. There is no
   browser-visibility gate between connection approval and signing. If the mobile
@@ -79,6 +84,9 @@ use `freighterwallet://wc?uri=<encoded WalletConnect URI>`.
 - If Freighter opens without a connection request, choose **Copy connection
   link**, open Freighter's QR scanner, and paste that link. The connection link
   is held in memory and its UI is excluded from session replay.
+  This follows Freighter's documented mobile-browser recovery flow. Opening the
+  wallet alone is not treated as connection approval: no XDR is signed or
+  submitted before WalletConnect returns an approved account/session.
 - **Cancel**, Escape, or a two-minute timeout ends the pending browser operation.
   A late signature is never submitted. A late connection approval is disconnected.
   Cancelling/timing out a signing request also disconnects its session so a
@@ -93,8 +101,11 @@ use `freighterwallet://wc?uri=<encoded WalletConnect URI>`.
 
 Use an HTTPS deployment with a valid project ID and real Freighter installations:
 
-1. On iPhone Safari and Android Chrome, connect on the configured network, approve
-   in Freighter, return, and confirm the address appears.
+1. On Android Chrome/Brave and iPhone Safari, complete the form and tap **Connect
+   in Freighter**. Confirm that Android receives a package-targeted intent and
+   iOS receives the native scheme, both retaining the full pairing URI. Approve
+   Connect, return, and confirm the address appears. Test both cold and unlocked
+   wallet launches; verify the QR-scanner paste fallback as well.
 2. Connect from Freighter's Discover browser and verify the injected API still works.
 3. Test both a free and paid Testnet join: approve the connection and stay in
    Freighter. Confirm the signing request follows without requiring a browser
@@ -113,6 +124,8 @@ Use an HTTPS deployment with a valid project ID and real Freighter installations
 6. Check desktop extension connection, network mismatch, signing, and disconnect.
 
 References: [Freighter mobile integration](https://github.com/stellar/freighter-developer-docs/tree/main/mobile),
+[Freighter mobile-browser connection guide](https://help.freighter.app/article/y848tzczm2-how-do-i-connect-to-dapps),
+[Android intent links](https://developer.chrome.com/docs/android/intents),
 [WalletConnect request links](https://github.com/reown-com/reown-dotnet/blob/main/src/Reown.Sign.Unity/Runtime/Linker.cs),
 [iOS app scheme](https://github.com/stellar/freighter-mobile/blob/main/ios/freighter-mobile/Info.plist),
 [Android app scheme](https://github.com/stellar/freighter-mobile/blob/main/android/app/build.gradle).

@@ -30,6 +30,50 @@ describe("Freighter mobile links", () => {
     const uri = "wc:topic@2?symKey=secret&relay-protocol=irn";
     expect(new URL(freighterDeepLink(uri)).searchParams.get("uri")).toBe(uri);
   });
+  it.each([
+    ["Android Chrome", "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile Safari/537.36", true],
+    [
+      "Android Brave",
+      "Mozilla/5.0 (Linux; Android 15) Chrome/140.0.0.0 Mobile Safari/537.36",
+      true,
+    ],
+    [
+      "iPhone Safari",
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18 Mobile Safari",
+      false,
+    ],
+    [
+      "iPad Safari",
+      "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) Version/18 Mobile Safari",
+      false,
+    ],
+    [
+      "Freighter Android WebView",
+      "Mozilla/5.0 (Linux; Android 15; Pixel Build/ABC; wv) Version/4.0 Chrome/140 Mobile Safari",
+      false,
+    ],
+  ])("delivers the full pairing URI to Freighter v1.26.29 on %s", (_name, agent, intent) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent as string);
+    const uri = `wc:${"a".repeat(64)}@2?relay-protocol=irn&symKey=${"b".repeat(64)}&expiryTimestamp=2000000000`;
+    const href = freighterDeepLink(uri);
+    if (intent) {
+      expect(href).toMatch(/^intent:\/\/wc\?uri=/);
+      expect(href).toContain(
+        "#Intent;scheme=freighterwallet;package=org.stellar.freighterwallet;end",
+      );
+    } else expect(href).toMatch(/^freighterwallet:\/\/wc\?uri=/);
+    // Android resolves the explicit intent into the same native URL that iOS
+    // receives. Match Freighter v1.26.29's actual URI extraction/decoding path.
+    const native = href.replace(/^intent:/, "freighterwallet:").split("#Intent;")[0]!;
+    const received = new URL(native).search.split("uri=")[1]!;
+    expect(decodeURIComponent(received)).toBe(uri);
+  });
+  it.each(["", "javascript:alert(1)", "freighterwallet://", "wc:topic@1?key=value"])(
+    "rejects a non-v2 pairing link: %s",
+    (uri) => {
+      expect(() => freighterDeepLink(uri)).toThrow();
+    },
+  );
   it("links a published signing request to its session without starting a new pairing", () => {
     const link = new URL(freighterRequestDeepLink("session/topic&value", 12345));
     expect(link.protocol).toBe("freighterwallet:");
