@@ -29,6 +29,7 @@
     "@prisma/client": "^7.8.0",
     "@stellar/freighter-api": "^6.0.1",
     "@stellar/stellar-sdk": "17.2.1",
+    "@walletconnect/sign-client": "2.26.0",
     "argon2": "^0.44.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

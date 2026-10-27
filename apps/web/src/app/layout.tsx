@@ -3,6 +3,7 @@ import "./globals.css";
 import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { AnalyticsConsent } from "@/components/analytics/AnalyticsConsent";
+import { MobileWalletPrompt } from "@/components/tournament/MobileWalletPrompt";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -17,6 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="bg-background text-on-surface antialiased">
         {children}
         <AnalyticsConsent />
+        <MobileWalletPrompt />
       </body>
     </html>
   );

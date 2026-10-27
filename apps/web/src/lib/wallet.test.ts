@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/freighter-link", () => ({ isMobileBrowser: vi.fn(() => false) }));
+vi.mock("@/lib/wallet-mobile", () => ({
+  ensureMobileWallet: vi.fn(async () => "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"),
+  signMobileTransaction: vi.fn(async () => "MOBILE_SIGNED"),
+}));
+
 const posthog = vi.hoisted(() => ({ capture: vi.fn() }));
 
 vi.mock("posthog-js", () => ({ default: posthog }));
@@ -22,6 +28,8 @@ vi.mock("@stellar/freighter-api", () => ({
 }));
 
 import freighterApi from "@stellar/freighter-api";
+import { isMobileBrowser } from "./freighter-link";
+import { ensureMobileWallet, signMobileTransaction } from "./wallet-mobile";
 import { ANALYTICS_CONSENT_KEY } from "./analytics";
 import { ensureWallet, signAndSubmit } from "./wallet";
 
@@ -41,6 +49,65 @@ const mocked = freighterApi as unknown as {
   getNetwork: ReturnType<typeof vi.fn>;
   signTransaction: ReturnType<typeof vi.fn>;
 };
+
+afterEach(() => vi.mocked(isMobileBrowser).mockReturnValue(false));
+
+describe("mobile wallet routing", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("connects mobile browsers without an injected API through WalletConnect", async () => {
+    vi.mocked(isMobileBrowser).mockReturnValue(true);
+    mocked.isConnected.mockResolvedValueOnce({ isConnected: false });
+    expect(await ensureWallet(PASS)).toBe(
+      "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI",
+    );
+    expect(ensureMobileWallet).toHaveBeenCalledWith(PASS);
+    expect(mocked.requestAccess).not.toHaveBeenCalled();
+  });
+
+  it("keeps Freighter's in-app browser on the injected API", async () => {
+    vi.mocked(isMobileBrowser).mockReturnValue(true);
+    await ensureWallet(PASS);
+    expect(mocked.requestAccess).toHaveBeenCalled();
+    expect(ensureMobileWallet).not.toHaveBeenCalled();
+  });
+
+  it("submits mobile signed XDR through the existing endpoint", async () => {
+    vi.mocked(isMobileBrowser).mockReturnValue(true);
+    mocked.isConnected.mockResolvedValueOnce({ isConnected: false });
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
+      Response.json({ ok: true, data: { txHash: "MOBILE_TX" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(signAndSubmit("UNSIGNED", "join", "/submit", PASS)).resolves.toEqual({
+      txHash: "MOBILE_TX",
+    });
+    expect(signMobileTransaction).toHaveBeenCalledWith(
+      "UNSIGNED",
+      PASS,
+      "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI",
+    );
+    expect(mocked.signTransaction).not.toHaveBeenCalled();
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
+      signedXdr: "MOBILE_SIGNED",
+      intent: "join",
+    });
+  });
+
+  it("never submits a rejected or cancelled mobile signature", async () => {
+    vi.mocked(isMobileBrowser).mockReturnValue(true);
+    mocked.isConnected.mockResolvedValueOnce({ isConnected: false });
+    vi.mocked(signMobileTransaction).mockRejectedValueOnce(
+      new Error("Signing cancelled. Nothing was submitted."),
+    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(signAndSubmit("U", "join", "/submit", PASS)).rejects.toThrow(
+      /Nothing was submitted/,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
 
 describe("ensureWallet", () => {
   beforeEach(() => vi.clearAllMocks());

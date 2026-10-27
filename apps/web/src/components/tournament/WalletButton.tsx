@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Wallet } from "lucide-react";
 import { ensureWallet } from "@/lib/wallet";
+import { disconnectMobileWallet, subscribeMobileWalletInvalidation } from "@/lib/wallet-mobile";
 import { captureWalletConnected, type WalletRole } from "@/lib/analytics";
 import { trackWalletSignup } from "@/lib/wallet-signup";
 import { stellarNetworkLabel } from "@/lib/stellar-network";
@@ -30,6 +31,20 @@ export function WalletButton({
   const [needsRecheck, setNeedsRecheck] = useState(false);
   const attemptId = useRef(0);
   const networkLabel = stellarNetworkLabel(expectedPassphrase);
+
+  useEffect(
+    () =>
+      subscribeMobileWalletInvalidation(() => {
+        attemptId.current += 1;
+        setConnecting(false);
+        setAddress(null);
+        setNeedsRecheck(false);
+        setError(null);
+        setNotice(null);
+        onConnected(null);
+      }),
+    [onConnected],
+  );
 
   if (address) {
     return (
@@ -60,6 +75,7 @@ export function WalletButton({
               setError(null);
               setNotice(null);
               onConnected(null);
+              void disconnectMobileWallet();
             }}
             className="label-caps text-sm text-on-surface-variant focus-visible:outline focus-visible:outline-2 focus-visible:outline-electric-violet-strong"
           >
