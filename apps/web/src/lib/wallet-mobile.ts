@@ -4,12 +4,15 @@ import type SignClient from "@walletconnect/sign-client";
 import { z } from "zod";
 import { stellarPublicKey } from "@/lib/validation/tournament";
 import { stellarNetworkLabel } from "@/lib/stellar-network";
-import { freighterDeepLink, openFreighter } from "@/lib/freighter-link";
+import { freighterDeepLink, freighterRequestDeepLink, openFreighter } from "@/lib/freighter-link";
 
 type Session = ReturnType<SignClient["session"]["get"]>;
 export type MobileWalletPrompt = {
   kind: "connect" | "sign";
-  href: string;
+  // A signing link is unavailable until the matching request is published.
+  href: string | null;
+  pairingUri?: string;
+  networkLabel: string;
   cancel: () => void;
 };
 
@@ -149,40 +152,96 @@ function addressFrom(session: Session, chain: string, passphrase: string): strin
 }
 
 async function waitForWallet<T>(
-  operation: Promise<T>,
-  kind: MobileWalletPrompt["kind"],
-  href: string,
-  autoOpen = true,
+  operation: Promise<T> | (() => Promise<T>),
+  {
+    kind,
+    href,
+    passphrase,
+    autoOpen = true,
+    pairingUri,
+    onAbandon,
+  }: {
+    kind: MobileWalletPrompt["kind"];
+    href: string | null;
+    passphrase: string;
+    autoOpen?: boolean;
+    pairingUri?: string;
+    onAbandon?: () => void;
+  },
 ): Promise<T> {
   if (prompt) throw new Error("A Freighter request is already waiting for approval.");
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let abandoned = false;
+  let cancel!: () => void;
+  let removeVisibilityListener: (() => void) | undefined;
   const cancelled = new Promise<never>((_, reject) => {
-    const cancel = () =>
-      reject(
+    const abandon = (error: Error) => {
+      if (abandoned) return;
+      abandoned = true;
+      reject(error);
+      onAbandon?.();
+    };
+    cancel = () =>
+      abandon(
         new Error(
           kind === "sign"
             ? "Signing cancelled. Nothing was submitted."
             : "Wallet connection cancelled. Try again when ready.",
         ),
       );
-    setPrompt({ kind, href, cancel });
+    setPrompt({
+      kind,
+      href,
+      cancel,
+      networkLabel: stellarNetworkLabel(passphrase),
+      ...(pairingUri ? { pairingUri } : {}),
+    });
     timer = setTimeout(
-      () => reject(new Error("Freighter did not respond. Open the wallet and try again.")),
+      () =>
+        abandon(
+          new Error(
+            "Freighter did not respond. Return to the browser and try again. Nothing was submitted.",
+          ),
+        ),
       WAIT_MS,
     );
   });
+  const whenVisible = async () => {
+    if (document.visibilityState !== "hidden") return;
+    const visible = new Promise<void>((resolve) => {
+      const check = () => {
+        if (document.visibilityState !== "hidden") resolve();
+      };
+      document.addEventListener("visibilitychange", check);
+      removeVisibilityListener = () => document.removeEventListener("visibilitychange", check);
+      check();
+    });
+    try {
+      await Promise.race([visible, cancelled]);
+    } finally {
+      removeVisibilityListener?.();
+      removeVisibilityListener = undefined;
+    }
+  };
   try {
+    // The browser can receive an approval while Freighter is still foregrounded.
+    // Finish that handoff before preparing/publishing another request.
+    await whenVisible();
+    const pending = typeof operation === "function" ? operation() : operation;
     // Some mobile browsers block an app switch after asynchronous work. The
     // prompt keeps the same link available for an explicit user tap.
     try {
-      if (autoOpen) openFreighter(href);
+      if (autoOpen && href) openFreighter(href);
     } catch {
       /* The explicit link remains available. */
     }
-    return await Promise.race([operation, cancelled]);
+    const result = await Promise.race([pending, cancelled]);
+    await whenVisible();
+    return result;
   } finally {
     clearTimeout(timer);
-    setPrompt(null);
+    removeVisibilityListener?.();
+    if (getMobileWalletPrompt()?.cancel === cancel) setPrompt(null);
   }
 }
 
@@ -213,7 +272,12 @@ async function connect(client: SignClient, chain: string, passphrase: string): P
   );
   try {
     if (!uri) throw new Error("Could not open Freighter. Please try connecting again.");
-    const session = await waitForWallet(approved, "connect", freighterDeepLink(uri));
+    const session = await waitForWallet(approved, {
+      kind: "connect",
+      href: freighterDeepLink(uri),
+      passphrase,
+      pairingUri: uri,
+    });
     const address = addressFrom(session, chain, passphrase);
     sessionTopic = session.topic;
     return address;
@@ -271,25 +335,49 @@ export async function signMobileTransaction(
   if (!topic || addressFrom(client.session.get(topic), chain, passphrase) !== address) {
     throw new Error("Your wallet account changed. Connect Freighter again before signing.");
   }
-  // Publish the request before switching apps: Safari may suspend this tab
-  // as soon as Freighter opens, preventing an unsent request from arriving.
-  const openWhenSent = ({ topic: sentTopic }: { topic: string }) => {
-    if (sentTopic !== topic || prompt?.kind !== "sign") return;
-    try {
-      openFreighter(freighterDeepLink());
-    } catch {
-      /* The explicit link remains available. */
-    }
+  const request = { method: "stellar_signXDR", params: { xdr } };
+  let owner: MobileWalletPrompt["cancel"] | undefined;
+  const sentSchema = z.object({
+    topic: z.string(),
+    chainId: z.string(),
+    id: z.number().int().positive().safe(),
+    request: z.unknown(),
+  });
+  const readyWhenSent = (event: unknown) => {
+    const sent = sentSchema.safeParse(event);
+    if (
+      !sent.success ||
+      sent.data.topic !== topic ||
+      sent.data.chainId !== chain ||
+      sent.data.request !== request ||
+      prompt?.kind !== "sign" ||
+      prompt.cancel !== owner
+    )
+      return;
+    // A real tap on this link preserves mobile-browser user activation. Neither
+    // an automatic redirect nor a premature fallback can suspend an unsent request.
+    setPrompt({ ...prompt, href: freighterRequestDeepLink(topic, sent.data.id) });
   };
   try {
     if (prompt) throw new Error("A Freighter request is already waiting for approval.");
-    client.on("session_request_sent", openWhenSent);
-    const request = client.request<unknown>({
-      topic,
-      chainId: chain,
-      request: { method: "stellar_signXDR", params: { xdr } },
-    });
-    const result = await waitForWallet(request, "sign", freighterDeepLink(), false);
+    client.on("session_request_sent", readyWhenSent);
+    const result = await waitForWallet(
+      () => {
+        owner = prompt?.cancel;
+        return client.request<unknown>({ topic, chainId: chain, request });
+      },
+      {
+        kind: "sign",
+        href: null,
+        passphrase,
+        autoOpen: false,
+        onAbandon: () => {
+          // Retire an abandoned request's session so it cannot occupy Freighter's
+          // approval queue when the player retries. Late signatures are never submitted.
+          void disconnectMobileWallet();
+        },
+      },
+    );
     if (
       sessionTopic !== topic ||
       addressFrom(client.session.get(topic), chain, passphrase) !== address
@@ -307,7 +395,7 @@ export async function signMobileTransaction(
           "Transaction signature was not approved. Review the request in Freighter, then try again. Nothing was submitted.",
         );
   } finally {
-    client.off("session_request_sent", openWhenSent);
+    client.off("session_request_sent", readyWhenSent);
   }
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { freighterDeepLink, isMobileBrowser } from "./freighter-link";
+import { freighterDeepLink, freighterRequestDeepLink, isMobileBrowser } from "./freighter-link";
 
 describe("Freighter mobile links", () => {
   afterEach(() => {
@@ -30,4 +30,18 @@ describe("Freighter mobile links", () => {
     const uri = "wc:topic@2?symKey=secret&relay-protocol=irn";
     expect(new URL(freighterDeepLink(uri)).searchParams.get("uri")).toBe(uri);
   });
+  it("links a published signing request to its session without starting a new pairing", () => {
+    const link = new URL(freighterRequestDeepLink("session/topic&value", 12345));
+    expect(link.protocol).toBe("freighterwallet:");
+    expect(link.hostname).toBe("wc");
+    expect(link.searchParams.get("requestId")).toBe("12345");
+    expect(link.searchParams.get("sessionTopic")).toBe("session/topic&value");
+    expect(link.searchParams.has("uri")).toBe(false);
+  });
+  it.each([0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])(
+    "rejects invalid request IDs: %s",
+    (id) => {
+      expect(() => freighterRequestDeepLink("session", id)).toThrow();
+    },
+  );
 });
