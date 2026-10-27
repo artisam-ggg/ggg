@@ -73,8 +73,9 @@ opening the app is never counted as an approved connection.
 - Choose **Connect Freighter** for the extension or the app on the current phone,
   or **Connect wallet on phone** to use Freighter Mobile from any browser. On a
   desktop, open Freighter's QR scanner on the phone and scan the displayed pairing
-  QR. Approve the connection, then the registration transaction, on the phone;
-  leave the desktop tab open. Signing and wallet re-checks keep using the chosen
+  QR. Approve the connection on the phone, continue on the website, then approve
+  the registration transaction on the phone. Leave the desktop tab open.
+  Signing and wallet re-checks keep using the chosen
   phone connection, even when a browser extension is also installed.
 - The site prepares the WalletConnect connection, then displays **Connect in
   Freighter**. Tap that action to open the app with the complete pairing request.
@@ -82,11 +83,19 @@ opening the app is never counted as an approved connection.
   SDK callback. Approve the connection in Freighter. Organizer/referee wallet
   controls reach this same flow; player registration reaches it after the form.
 - **Install Freighter** links to the official download page.
-- After connection approval, the app immediately continues preparing the join and
-  sending the signing request, even while Freighter is foregrounded. There is no
-  browser-visibility gate between connection approval and signing. If the mobile
-  OS suspends the browser's JavaScript, return to the same browser tab so it can
-  continue.
+- The join UI shows four steps: **Details & email**, **Connect wallet**,
+  **Approve entry**, and **Confirmation**. After connection approval, return to
+  the browser. **Wallet connected** shows the entry fee and network, followed by
+  **Continue to tournament entry**. No registration is built or signed until that
+  button is pressed. Connection approval and tournament entry approval are
+  distinct actions.
+- Progress renders in a portal outside the tournament card, so the card's
+  backdrop filter cannot clip or trap it. **Hide progress** preserves the current
+  operation. Use **Continue joining**, **View join progress**, or **View join
+  status** on the tournament page to reopen it without starting another entry.
+  Checking prior submissions and preparing an unsigned entry time out after 30
+  seconds with a retry action. Cancelled signatures preserve the participant
+  details and verification while it remains valid.
 - Transaction actions first show **Preparing transaction**. Once WalletConnect
   confirms the matching request is published, the app automatically opens
   Freighter if the browser is on a phone and foregrounded. Desktop browsers stay
@@ -124,12 +133,14 @@ Use an HTTPS deployment with a valid project ID and real Freighter installations
    Connect, return, and confirm the address appears. Test both cold and unlocked
    wallet launches; verify the QR-scanner paste fallback as well.
 2. Connect from Freighter's Discover browser and verify the injected API still works.
-3. Test both a free and paid Testnet join: approve the connection and stay in
-   Freighter. Confirm the signing request follows without requiring a browser
-   visibility change. Also test a browser that suspends in the background: return
-   to it and confirm the published request opens Freighter automatically, or use
-   the review-link fallback if the browser blocks the switch. Confirm that no
-   submission occurs before signing and returning.
+3. Test both a free and paid Testnet join: approve the wallet connection, return
+   to the browser, and confirm **Wallet connected** and the entry fee are visible.
+   Hide progress and use **Continue joining** to reopen that same step. Press
+   **Continue to tournament entry** and confirm the published signing request
+   opens Freighter automatically, or use the review-link fallback if the browser
+   blocks the switch. Approve the transaction and return; confirm **Confirming
+   your entry** remains visible until confirmation. Hide and reopen progress
+   while submission is pending; confirm no duplicate registration is submitted.
    Sign a Testnet sponsorship, return, and confirm the existing submission
    endpoint receives the signed transaction and reports confirmation.
    Also connect and sign as an organizer on `/tournaments/new` and as the assigned
@@ -141,7 +152,8 @@ Use an HTTPS deployment with a valid project ID and real Freighter installations
 6. Check desktop extension connection, network mismatch, signing, and disconnect.
 7. On desktop, verify Gmail and confirm the wallet choices appear automatically.
    Choose **Connect wallet on phone** and scan the pairing QR using Freighter.
-   Approve connection and signing on the phone for both free and paid joins.
+   Approve connection, continue on the website, then approve signing on the phone
+   for both free and paid joins.
    Confirm the desktop browser stays on the tournament page and the registration
    confirms. Repeat with a Freighter extension installed; ensure the phone signs
    and **Re-check Wallet** checks that same connection.

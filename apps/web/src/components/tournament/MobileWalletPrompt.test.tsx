@@ -94,7 +94,7 @@ describe("MobileWalletPrompt", () => {
       networkLabel: "Testnet",
     };
     render(<MobileWalletPrompt />);
-    const dialog = screen.getByRole("dialog", { name: "Approve in Freighter" });
+    const dialog = screen.getByRole("dialog", { name: "Approve transaction in Freighter" });
     expect(screen.getByText(/return to this browser to continue/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Review transaction in Freighter" })).toHaveAttribute(
       "href",

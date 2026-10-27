@@ -1,12 +1,13 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { z } from "zod";
 import { QrTile } from "./QrTile";
 import { WalletButton } from "./WalletButton";
 import { ContractAddress } from "./ContractAddress";
-import { SubmitStateModal } from "@/components/ui/SubmitStateModal";
+import { JoinProgressModal, type JoinPhase } from "./JoinProgressModal";
+import { JoinSteps } from "./JoinSteps";
 import { JoinParticipantModal } from "./JoinParticipantModal";
 import { Guidelines } from "@/components/ui/Guidelines";
 import { WalletActionNotice } from "./WalletActionNotice";
@@ -17,6 +18,12 @@ import { trackWalletSignup } from "@/lib/wallet-signup";
 import { stellarNetworkLabel } from "@/lib/stellar-network";
 import { formatStroops } from "@/lib/format-stroops";
 import { apiResponseSchema } from "@/lib/api";
+import { fetchWithTimeout } from "@/lib/fetch-with-timeout";
+import {
+  getMobileWalletPrompt,
+  getServerMobileWalletPrompt,
+  subscribeMobileWalletPrompt,
+} from "@/lib/wallet-mobile";
 
 interface JoinCardProps {
   tournamentId: string;
@@ -35,8 +42,6 @@ interface JoinCardProps {
   maxParticipants?: number | null;
   confirmedParticipantCount?: number;
 }
-
-type Phase = "idle" | "signing" | "submitting" | "awaitingConfirmation" | "success" | "error";
 
 const REFRESH_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000] as const;
 
@@ -71,15 +76,23 @@ type JoinTransaction = {
  * - WalletButton: connects Freighter; provides `playerAddress`.
  * - Join button: POSTs to /api/tournaments/[id]/join, signs XDR via Freighter,
  *   submits to /api/tournaments/[id]/submit, then refreshes the page on success.
- * - SubmitStateModal: reflects signing → submitting → success/error states.
+ * - JoinProgressModal: separates connection, entry approval, and confirmation,
+ *   and preserves progress when the player returns from or reopens the wallet.
  */
 export function JoinCard(props: JoinCardProps) {
   const router = useRouter();
   const [player, setPlayer] = useState<string | null>(null);
   const [walletTransport, setWalletTransport] = useState<WalletTransport>("auto");
   const [showJoinModal, setShowJoinModal] = useState(false);
-  const [phase, setPhase] = useState<Phase>("idle");
+  const [phase, setPhase] = useState<JoinPhase>("idle");
+  const [showProgress, setShowProgress] = useState(false);
+  const walletPrompt = useSyncExternalStore(
+    subscribeMobileWalletPrompt,
+    getMobileWalletPrompt,
+    getServerMobileWalletPrompt,
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorStep, setErrorStep] = useState<2 | 3 | 4>(2);
   const [refreshAttempts, setRefreshAttempts] = useState(0);
   const [transaction, setTransaction] = useState<JoinTransaction | null>(null);
   const [joinStatus, setJoinStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -87,9 +100,14 @@ export function JoinCard(props: JoinCardProps) {
   const statusRequest = useRef<AbortController | null>(null);
   const joining = useRef(false);
   const joinAttempt = useRef(0);
-  const [progressMessage, setProgressMessage] = useState<string | undefined>();
+  const entryApproval = useRef<{ proceed: () => void; cancel: (error: Error) => void } | null>(
+    null,
+  );
+  const buildRequest = useRef<AbortController | null>(null);
 
-  const submitting = phase === "signing" || phase === "submitting";
+  const submitting = ["connecting", "checking", "preparing", "signing", "submitting"].includes(
+    phase,
+  );
   const full =
     props.maxParticipants != null &&
     (props.confirmedParticipantCount ??
@@ -124,7 +142,9 @@ export function JoinCard(props: JoinCardProps) {
   useEffect(
     () => () => {
       statusRequest.current?.abort();
+      buildRequest.current?.abort();
       joinAttempt.current += 1;
+      entryApproval.current?.cancel(new Error("Join closed"));
     },
     [],
   );
@@ -133,10 +153,26 @@ export function JoinCard(props: JoinCardProps) {
     nextPlayer: string | null,
     preserveJoinState = false,
   ): Promise<"ready" | "pending" | "error"> {
+    // Wallet-side cancellation must reach the active attempt's catch handler.
+    // Resetting its attempt ID here used to discard that recovery state.
+    if (!nextPlayer && joining.current) {
+      entryApproval.current?.cancel(
+        new Error("Your wallet disconnected. Connect again before joining."),
+      );
+      setJoinStatus("idle");
+      return "error";
+    }
     statusRequest.current?.abort();
     if (nextPlayer !== player && !preserveJoinState) {
       joinAttempt.current += 1;
+      entryApproval.current?.cancel(
+        new Error("Your wallet changed. Connect again before joining."),
+      );
+      entryApproval.current = null;
+      buildRequest.current?.abort();
+      joining.current = false;
       setShowJoinModal(false);
+      setShowProgress(false);
       setPhase("idle");
       setErrorMsg(null);
       setRefreshAttempts(0);
@@ -153,7 +189,7 @@ export function JoinCard(props: JoinCardProps) {
     statusRequest.current = controller;
     setJoinStatus("loading");
     try {
-      const response = await fetch(
+      const response = await fetchWithTimeout(
         `/api/participations?playerAddress=${encodeURIComponent(nextPlayer)}`,
         {
           signal: controller.signal,
@@ -199,16 +235,17 @@ export function JoinCard(props: JoinCardProps) {
     joining.current = true;
     const attempt = ++joinAttempt.current;
     setShowJoinModal(false);
+    setShowProgress(true);
     setErrorMsg(null);
+    setErrorStep(2);
     setRefreshAttempts(0);
     setTransaction(null);
-    setPhase("submitting");
+    setPhase("connecting");
     let network: "testnet" | "public" | null = null;
     let connectedPlayer: string | null = null;
 
     try {
       // Player details and inbox verification are complete before any wallet call.
-      setProgressMessage("Connecting your wallet…");
       const address = await ensureWallet(props.passphrase, walletTransport);
       connectedPlayer = address;
       if (attempt !== joinAttempt.current) return;
@@ -221,13 +258,14 @@ export function JoinCard(props: JoinCardProps) {
         captureWalletConnected(address, "PLAYER", context);
         void trackWalletSignup(address, "PLAYER", context);
       }
-      setProgressMessage("Checking your registration…");
+      setPhase("checking");
       const prior = await handleConnected(address, true);
       if (attempt !== joinAttempt.current) return;
       if (
         props.confirmedParticipants.some((participant) => participant.playerAddress === address)
       ) {
         setPhase("idle");
+        setShowProgress(false);
         return;
       }
       if (prior === "pending") {
@@ -236,10 +274,21 @@ export function JoinCard(props: JoinCardProps) {
       }
       if (prior !== "ready")
         throw new Error("Prior join status could not be verified. Please try again.");
-      setProgressMessage("Preparing your registration…");
+      // Connection is complete. Keep a resumable step in the browser rather
+      // than immediately sending a second, easily-confused wallet approval.
+      await new Promise<void>((proceed, cancel) => {
+        entryApproval.current = { proceed, cancel };
+        setPhase("ready");
+      });
+      if (attempt !== joinAttempt.current) return;
+      setPhase("preparing");
+      setErrorStep(3);
       // 1. Build unsigned XDR and save the participant's registration details on the server.
-      const buildRes = await fetch(`/api/tournaments/${props.tournamentId}/join`, {
+      const controller = new AbortController();
+      buildRequest.current = controller;
+      const buildRes = await fetchWithTimeout(`/api/tournaments/${props.tournamentId}/join`, {
         method: "POST",
+        signal: controller.signal,
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           playerAddress: address,
@@ -264,7 +313,6 @@ export function JoinCard(props: JoinCardProps) {
 
       // 2. Sign (Freighter) + submit.
       setPhase("signing");
-      setProgressMessage("Review the transaction in Freighter.");
       const result = await signAndSubmit(
         built.data.data.unsignedXdr,
         "join",
@@ -272,6 +320,12 @@ export function JoinCard(props: JoinCardProps) {
         props.passphrase,
         { walletAddress: address, email, username: name, contactNumber },
         walletTransport,
+        (stage) => {
+          if (attempt === joinAttempt.current) {
+            setPhase(stage);
+            if (stage === "submitting") setErrorStep(4);
+          }
+        },
       );
       if (attempt !== joinAttempt.current) return;
 
@@ -283,6 +337,7 @@ export function JoinCard(props: JoinCardProps) {
         status: "confirmed",
       });
       setPhase("success");
+      setShowProgress(false);
       router.refresh();
     } catch (e: unknown) {
       if (attempt !== joinAttempt.current) return;
@@ -318,14 +373,23 @@ export function JoinCard(props: JoinCardProps) {
       setPhase("error");
       setErrorMsg(e instanceof Error ? e.message : "Join failed");
     } finally {
-      joining.current = false;
-      setProgressMessage(undefined);
+      if (attempt === joinAttempt.current) {
+        joining.current = false;
+        entryApproval.current = null;
+      }
     }
   }
 
   function onModalClose() {
-    setPhase("idle");
-    setErrorMsg(null);
+    setShowProgress(false);
+  }
+
+  function continueEntry() {
+    const approval = entryApproval.current;
+    if (!approval || phase !== "ready") return;
+    entryApproval.current = null;
+    setPhase("preparing");
+    approval.proceed();
   }
 
   const receiptHash =
@@ -380,6 +444,7 @@ export function JoinCard(props: JoinCardProps) {
               initialAddress={player}
               expectedPassphrase={props.passphrase}
               transport={walletTransport}
+              disabled={submitting}
               onConnected={(address) => {
                 void handleConnected(address);
               }}
@@ -391,11 +456,22 @@ export function JoinCard(props: JoinCardProps) {
           {!registered && (
             <button
               type="button"
-              onClick={() => setShowJoinModal(true)}
-              disabled={submitting || awaitingConfirmation || full}
+              onClick={() => {
+                if (submitting || phase === "ready" || awaitingConfirmation) setShowProgress(true);
+                else setShowJoinModal(true);
+              }}
+              disabled={full && !submitting && phase !== "ready" && !awaitingConfirmation}
               className="brutalist-border label-caps bg-electric-violet-strong px-6 py-3 italic text-background transition-transform hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
             >
-              {full ? "Full — registration closed" : "Join Tournament"}
+              {awaitingConfirmation
+                ? "View join status"
+                : submitting
+                  ? "View join progress"
+                  : phase === "ready"
+                    ? "Continue joining"
+                    : full
+                      ? "Full — registration closed"
+                      : "Join Tournament"}
             </button>
           )}
         </div>
@@ -415,9 +491,11 @@ export function JoinCard(props: JoinCardProps) {
                         : "Join submitted and awaiting confirmation. Do not submit another transaction."
                       : submitting
                         ? "Join transaction is waiting for wallet or network confirmation."
-                        : props.entryFee === "0"
-                          ? "Wallet connected. Join Tournament will request your free registration signature."
-                          : "Wallet connected. Join Tournament will request the entry-fee transaction."}
+                        : phase === "ready"
+                          ? "Wallet connected. Continue joining to approve your tournament entry."
+                          : props.entryFee === "0"
+                            ? "Wallet connected. Join Tournament will request your free registration signature."
+                            : "Wallet connected. Join Tournament will request the entry-fee transaction."}
           </p>
         )}
         {awaitingConfirmation && refreshExhausted && (
@@ -436,6 +514,7 @@ export function JoinCard(props: JoinCardProps) {
           className="mt-4 rounded-xl border border-primary p-4"
           aria-labelledby="join-confirmation-heading"
         >
+          <JoinSteps current={4} complete />
           <h2 id="join-confirmation-heading" className="text-lg font-semibold text-on-surface">
             Registration confirmed
           </h2>
@@ -469,7 +548,7 @@ export function JoinCard(props: JoinCardProps) {
       )}
 
       {/* Error display — role="alert" for screen readers */}
-      {errorMsg && phase === "error" && (
+      {errorMsg && phase === "error" && !showProgress && (
         <div role="alert" className="mt-3 text-sm text-error">
           <p>{errorMsg}</p>
           {activeTransaction?.status === "failed" && transactionUrl && (
@@ -485,7 +564,7 @@ export function JoinCard(props: JoinCardProps) {
         </div>
       )}
 
-      {awaitingConfirmation && transactionUrl && (
+      {awaitingConfirmation && transactionUrl && !showProgress && (
         <a
           href={transactionUrl}
           target="_blank"
@@ -500,15 +579,22 @@ export function JoinCard(props: JoinCardProps) {
         {props.entryFee === "0" ? "Free entry: no tournament entry fee. " : ""}Stellar network
         transaction fees and a supported wallet still apply.
       </p>
-      <SubmitStateModal
-        open={submitting || phase === "success"}
-        phase={phase === "awaitingConfirmation" ? "idle" : phase}
-        {...(phase === "success"
-          ? { message: "Registration confirmed" }
-          : progressMessage
-            ? { message: progressMessage }
-            : {})}
-        onClose={onModalClose}
+      <JoinProgressModal
+        open={showProgress && walletPrompt === null && !registered}
+        phase={phase}
+        entryLabel={
+          props.entryFee === "0" ? "Free entry" : `${formatStroops(props.entryFee)} ${props.asset}`
+        }
+        networkLabel={stellarNetworkLabel(props.passphrase)}
+        error={errorMsg}
+        errorStep={errorStep}
+        transactionUrl={transactionUrl}
+        onContinue={continueEntry}
+        onRetry={() => {
+          setShowProgress(false);
+          setShowJoinModal(true);
+        }}
+        onHide={onModalClose}
       />
       <JoinParticipantModal
         open={showJoinModal}

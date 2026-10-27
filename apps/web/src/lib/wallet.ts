@@ -126,10 +126,18 @@ export async function signAndSubmit(
   expectedPassphrase: string,
   participant?: WalletTransactionParticipant,
   transport: WalletTransport = "auto",
+  onProgress?: (stage: "signing" | "submitting") => void,
 ): Promise<SubmitResult> {
   const { address, sign } = await resolveWallet(expectedPassphrase, transport);
+  if (participant && address !== participant.walletAddress) {
+    throw new Error(
+      "Your wallet account changed. Reconnect before approving your tournament entry.",
+    );
+  }
+  onProgress?.("signing");
   const signedTxXdr = await sign(unsignedXdr);
 
+  onProgress?.("submitting");
   const res = await fetch(submitUrl, {
     method: "POST",
     headers: {
