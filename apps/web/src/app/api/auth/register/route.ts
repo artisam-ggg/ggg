@@ -1,6 +1,10 @@
 import { prisma } from "@/lib/db";
 import { ok, err } from "@/lib/api";
-import { credentialsSchema } from "@/lib/auth-schemas";
+import { registrationSchema } from "@/lib/auth-schemas";
+import {
+  requireEmailVerification,
+  EmailVerificationError,
+} from "@/server/services/email-verification";
 import { hashPassword } from "@/lib/password";
 import { rateLimit } from "@/lib/rate-limit";
 import { assertSameOrigin, CsrfError } from "@/lib/csrf";
@@ -29,9 +33,14 @@ export async function POST(req: Request): Promise<Response> {
   } catch {
     return err("INVALID_REQUEST", "Invalid request", 400);
   }
-  const parsed = credentialsSchema.safeParse(body);
-  if (!parsed.success) return err("INVALID_REQUEST", "Invalid username or password format", 400);
-  const { username, password } = parsed.data;
+  const parsed = registrationSchema.safeParse(body);
+  if (!parsed.success)
+    return err(
+      "INVALID_REQUEST",
+      parsed.error.issues[0]?.message ?? "Invalid registration details",
+      400,
+    );
+  const { username, password, email, emailVerificationToken } = parsed.data;
 
   // 3. Rate-limit per-IP AND per-username.
   const ip = clientIp(req);
@@ -41,8 +50,12 @@ export async function POST(req: Request): Promise<Response> {
   try {
     byIp = await rateLimit(`register:ip:${ip}`, { limit: 5, windowSec: 3600 });
     byUser = await rateLimit(`register:user:${username}`, { limit: 3, windowSec: 3600 });
-  } catch (error) {
-    console.error("register rate-limit failed", error);
+  } catch {
+    return err(
+      "REGISTRATION_UNAVAILABLE",
+      "Registration is temporarily unavailable. Please try again later.",
+      503,
+    );
   }
 
   if (byIp && byUser && (!byIp.ok || !byUser.ok)) {
@@ -51,13 +64,34 @@ export async function POST(req: Request): Promise<Response> {
 
   // 4. Create the ORGANIZER. Rely on the unique constraint for dedupe → generic error.
   try {
+    await requireEmailVerification(email, emailVerificationToken, "signup");
     const passwordHash = await hashPassword(password);
-    const user = await prisma.user.create({
-      data: { username, passwordHash, role: "ORGANIZER" },
-      select: { id: true, username: true },
+    const user = await prisma.$transaction(async (tx) => {
+      const proof = await requireEmailVerification(email, emailVerificationToken, "signup", tx);
+      const consumed = await tx.emailVerification.updateMany({
+        where: { id: proof.id, consumedAt: null, expiresAt: { gt: new Date() } },
+        data: { consumedAt: new Date() },
+      });
+      if (consumed.count !== 1)
+        throw new EmailVerificationError(
+          "EMAIL_VERIFICATION_REQUIRED",
+          "Verify your Gmail address again.",
+          403,
+        );
+      return tx.user.create({
+        data: {
+          username,
+          passwordHash,
+          role: "ORGANIZER",
+          email,
+          emailVerifiedAt: proof.verifiedAt,
+        },
+        select: { id: true, username: true },
+      });
     });
     return ok({ id: user.id, username: user.username }, 201);
   } catch (e) {
+    if (e instanceof EmailVerificationError) return err(e.code, e.message, e.status);
     if ((e as { code?: string }).code === "P2002") {
       return err("CONFLICT", "Could not create account", 409); // no enumeration
     }

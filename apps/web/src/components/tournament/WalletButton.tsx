@@ -10,6 +10,7 @@ import { stellarNetworkLabel } from "@/lib/stellar-network";
 import { cn } from "@/lib/utils";
 
 interface WalletButtonProps {
+  initialAddress?: string;
   expectedPassphrase: string;
   onConnected: (address: string | null) => void;
   buttonClassName?: string;
@@ -18,13 +19,14 @@ interface WalletButtonProps {
 }
 
 export function WalletButton({
+  initialAddress,
   expectedPassphrase,
   onConnected,
   buttonClassName,
   analyticsRole = "UNKNOWN",
   tournamentId,
 }: WalletButtonProps) {
-  const [address, setAddress] = useState<string | null>(null);
+  const [address, setAddress] = useState<string | null>(initialAddress ?? null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);

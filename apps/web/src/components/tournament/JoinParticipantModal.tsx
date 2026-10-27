@@ -5,18 +5,27 @@ import { Lock, User, Phone, Mail, X, ShieldCheck } from "lucide-react";
 import { validateParticipantName, validateContactNumber } from "@/lib/validation/name-filter";
 
 import { participantEmailSchema } from "@/lib/validation/tournament";
+import { EmailVerificationControls } from "@/components/auth/EmailVerificationControls";
+import type { VerifiedEmail } from "@/lib/validation/email-verification";
 
 interface JoinParticipantModalProps {
   open: boolean;
-  playerAddress: string;
+  playerAddress?: string;
+  tournamentId: string;
   onClose: () => void;
-  onSubmit: (data: { name: string; contactNumber: string; email: string }) => void;
+  onSubmit: (data: {
+    name: string;
+    contactNumber: string;
+    email: string;
+    emailVerificationToken: string;
+  }) => void;
   isSubmitting?: boolean;
 }
 
 export function JoinParticipantModal({
   open,
   playerAddress,
+  tournamentId,
   onClose,
   onSubmit,
   isSubmitting = false,
@@ -24,6 +33,7 @@ export function JoinParticipantModal({
   const [name, setName] = useState("");
   const [contactNumber, setContactNumber] = useState("");
   const [email, setEmail] = useState("");
+  const [verifiedEmail, setVerifiedEmail] = useState<VerifiedEmail | null>(null);
   const [touchedEmail, setTouchedEmail] = useState(false);
   const emailId = useId();
   const [touchedName, setTouchedName] = useState(false);
@@ -32,6 +42,15 @@ export function JoinParticipantModal({
   const titleId = useId();
   const nameId = useId();
   const contactId = useId();
+
+  useEffect(() => {
+    if (!verifiedEmail) return;
+    const timer = window.setTimeout(
+      () => setVerifiedEmail(null),
+      Math.min(2_147_483_647, Math.max(0, Date.parse(verifiedEmail.expiresAt) - Date.now())),
+    );
+    return () => window.clearTimeout(timer);
+  }, [verifiedEmail]);
 
   // Close on Escape key press when not submitting
   useEffect(() => {
@@ -48,7 +67,7 @@ export function JoinParticipantModal({
   if (!open) return null;
 
   const truncatedAddress =
-    playerAddress.length > 14
+    playerAddress && playerAddress.length > 14
       ? `${playerAddress.slice(0, 6)}…${playerAddress.slice(-6)}`
       : playerAddress;
 
@@ -58,7 +77,12 @@ export function JoinParticipantModal({
   const isNameValid = nameValidation.valid;
   const isContactValid = contactValidation.valid;
   const emailValidation = participantEmailSchema.safeParse(email);
-  const canSubmit = isNameValid && isContactValid && emailValidation.success && !isSubmitting;
+  const canSubmit =
+    isNameValid &&
+    isContactValid &&
+    emailValidation.success &&
+    verifiedEmail?.email === emailValidation.data &&
+    !isSubmitting;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -66,7 +90,8 @@ export function JoinParticipantModal({
     onSubmit({
       name: name.trim(),
       contactNumber: contactNumber.trim(),
-      email: email.trim(),
+      email: verifiedEmail!.email,
+      emailVerificationToken: verifiedEmail!.token,
     });
   }
 
@@ -96,16 +121,22 @@ export function JoinParticipantModal({
             >
               Join Tournament
             </h2>
-            <div className="mt-1.5 flex items-center gap-1.5">
-              <span className="data-mono text-[11px] text-on-surface-variant flex items-center gap-1.5 rounded-md bg-surface-container-lowest px-2 py-0.5 border border-outline-variant/50">
-                <span
-                  className="h-1.5 w-1.5 rounded-full bg-acid-yellow animate-pulse"
-                  aria-hidden="true"
-                />
-                <span className="text-[10px] uppercase font-bold text-outline">Wallet:</span>
-                <span className="text-acid-yellow font-medium">{truncatedAddress}</span>
-              </span>
-            </div>
+            {playerAddress ? (
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <span className="data-mono text-[11px] text-on-surface-variant flex items-center gap-1.5 rounded-md bg-surface-container-lowest px-2 py-0.5 border border-outline-variant/50">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-acid-yellow animate-pulse"
+                    aria-hidden="true"
+                  />
+                  <span className="text-[10px] uppercase font-bold text-outline">Wallet:</span>
+                  <span className="text-acid-yellow font-medium">{truncatedAddress}</span>
+                </span>
+              </div>
+            ) : (
+              <p className="mt-2 text-xs text-on-surface-variant">
+                Enter your details and verify Gmail before continuing to your wallet.
+              </p>
+            )}
           </div>
 
           <button
@@ -234,10 +265,11 @@ export function JoinParticipantModal({
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
+                setVerifiedEmail(null);
                 setTouchedEmail(true);
               }}
               onBlur={() => setTouchedEmail(true)}
-              placeholder="e.g. player@example.com"
+              placeholder="e.g. player@gmail.com"
               maxLength={254}
               disabled={isSubmitting}
               aria-invalid={touchedEmail && !emailValidation.success}
@@ -251,11 +283,20 @@ export function JoinParticipantModal({
             >
               {touchedEmail && !emailValidation.success
                 ? emailValidation.error.issues[0]?.message
-                : "Private email for tournament coordination."}
+                : "A verified Gmail address is required for tournament coordination."}
             </p>
           </div>
 
           {/* Action Buttons: Responsive mobile-stack, desktop-inline */}
+          <EmailVerificationControls
+            key={`${tournamentId}:${email}`}
+            email={email}
+            purpose="join"
+            tournamentId={tournamentId}
+            disabled={isSubmitting}
+            onVerified={setVerifiedEmail}
+            verified={verifiedEmail}
+          />
           <div className="mt-4 pt-3 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
             <button
               type="button"

@@ -6,11 +6,21 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import posthog from "posthog-js";
 import { credentialsSchema } from "@/lib/auth-schemas";
+import { gmailSchema, type VerifiedEmail } from "@/lib/validation/email-verification";
+import { EmailVerificationControls } from "@/components/auth/EmailVerificationControls";
+import { apiResponseSchema } from "@/lib/api";
+import { z } from "zod";
+
+const registrationResponseSchema = apiResponseSchema(
+  z.object({ id: z.string().min(1), username: z.string().min(1) }),
+);
 
 export default function RegisterPage() {
   const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("");
+  const [verifiedEmail, setVerifiedEmail] = useState<VerifiedEmail | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -32,6 +42,12 @@ export default function RegisterPage() {
       return;
     }
 
+    const parsedEmail = gmailSchema.safeParse(email);
+    if (!parsedEmail.success || !verifiedEmail || verifiedEmail.email !== parsedEmail.data) {
+      setFormError("Verify your Gmail address before creating an account.");
+      return;
+    }
+
     setPending(true);
     try {
       // POST to register API (same-origin browser fetch — no extra headers needed)
@@ -41,6 +57,8 @@ export default function RegisterPage() {
         body: JSON.stringify({
           username: parsed.data.username,
           password: parsed.data.password,
+          email: verifiedEmail.email,
+          emailVerificationToken: verifiedEmail.token,
         }),
       });
 
@@ -49,18 +67,21 @@ export default function RegisterPage() {
         return;
       }
 
-      const json = res.ok
-        ? ((await res.json().catch(() => ({ ok: false }))) as {
-            ok?: boolean;
-            error?: string;
-            data?: { id: string; username: string };
-          })
-        : { ok: false as const };
-
-      if (!json.ok) {
+      const response = registrationResponseSchema.safeParse(await res.json().catch(() => null));
+      if (
+        response.success &&
+        !response.data.ok &&
+        response.data.error.code === "EMAIL_VERIFICATION_REQUIRED"
+      ) {
+        setVerifiedEmail(null);
+        setFormError(response.data.error.message);
+        return;
+      }
+      if (!res.ok || !response.success || !response.data.ok) {
         setFormError("Could not create account. Please try a different username.");
         return;
       }
+      const json = response.data;
 
       // Auto-login after successful registration
       const signInRes = await signIn("credentials", {
@@ -154,6 +175,36 @@ export default function RegisterPage() {
                 {fieldErrors.password}
               </p>
             )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="email" className="text-sm font-medium text-on-surface">
+              Gmail address
+            </label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setVerifiedEmail(null);
+              }}
+              disabled={pending}
+              placeholder="you@gmail.com"
+              required
+              maxLength={254}
+              className="milled-input w-full rounded-lg px-4 py-2.5 text-on-surface focus:outline-primary"
+            />
+            <EmailVerificationControls
+              key={email}
+              email={email}
+              purpose="signup"
+              disabled={pending}
+              onVerified={setVerifiedEmail}
+              verified={verifiedEmail}
+            />
           </div>
 
           <button

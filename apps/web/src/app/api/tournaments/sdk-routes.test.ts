@@ -1,6 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StrKey } from "@stellar/stellar-sdk";
 
+vi.mock("@/server/services/email-verification", () => ({
+  requireEmailVerification: vi.fn(async () => ({ verifiedAt: new Date() })),
+  EmailVerificationError: class EmailVerificationError extends Error {
+    constructor(
+      readonly code: string,
+      message: string,
+      readonly status = 400,
+    ) {
+      super(message);
+    }
+  },
+}));
+
 const tournamentId = "c123456789012345678901234";
 const address = (n: number) => StrKey.encodeEd25519PublicKey(Buffer.alloc(32, n));
 const organizer = address(1);
@@ -67,7 +80,18 @@ vi.mock("@/lib/db", () => ({
     },
     participant: { findUnique: vi.fn(async () => null), upsert: mocks.participantUpsert },
     joinSubmission: {
-      upsert: vi.fn(async () => ({ submittedAt: new Date("2026-09-22T00:00:00Z") })),
+      findUnique: vi.fn(async () => ({
+        submittedAt: new Date("2026-09-22T00:00:00Z"),
+        email: "player@gmail.com",
+        emailVerifiedAt: new Date(),
+        tournamentId,
+        playerAddr: players[0],
+      })),
+      upsert: vi.fn(async () => ({
+        submittedAt: new Date("2026-09-22T00:00:00Z"),
+        email: "player@gmail.com",
+        emailVerifiedAt: new Date(),
+      })),
       deleteMany: mocks.joinSubmissionDelete,
     },
   },
@@ -166,6 +190,10 @@ import { assertSameOrigin, CsrfError } from "@/lib/csrf";
 import { rateLimit } from "@/lib/rate-limit";
 import { getTournamentDisplayStatus } from "@/server/services/tournaments";
 import { prisma } from "@/lib/db";
+import {
+  requireEmailVerification,
+  EmailVerificationError,
+} from "@/server/services/email-verification";
 
 const ctx = { params: Promise.resolve({ id: tournamentId }) };
 const deadline = Math.floor(Date.now() / 1000) + 2 * 60 * 60;
@@ -178,7 +206,11 @@ function request(path: string, body: unknown, extra: Record<string, string> = {}
       "idempotency-key": "key",
       ...extra,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(
+      path.endsWith("/join") && body && typeof body === "object"
+        ? { emailVerificationToken: "a".repeat(64), ...body }
+        : body,
+    ),
   }) as never;
 }
 const signed = { signedXdr: "AAAAAgAAAAA=", intent: "deploy" };
@@ -226,6 +258,37 @@ beforeEach(() => {
 });
 
 describe("SDK-backed tournament routes", () => {
+  it("does not prepare a join without valid email ownership proof", async () => {
+    vi.mocked(requireEmailVerification).mockRejectedValueOnce(
+      new EmailVerificationError("EMAIL_VERIFICATION_REQUIRED", "Verify your Gmail", 403),
+    );
+    const response = await join(
+      request(`/${tournamentId}/join`, {
+        playerAddress: players[0],
+        name: "Player 1",
+        contactNumber: "+1234567890",
+        email: "player@gmail.com",
+      }),
+      ctx,
+    );
+    expect(response.status).toBe(403);
+    expect(mocks.built().buildJoin).not.toHaveBeenCalled();
+  });
+
+  it("rejects a signed join with unverified preparation metadata before submission", async () => {
+    vi.mocked(prisma.joinSubmission.findUnique).mockResolvedValueOnce({
+      email: "player@gmail.com",
+      emailVerifiedAt: null,
+      tournamentId,
+      playerAddr: players[0],
+    } as never);
+    const response = await deployOrSubmit(
+      request(`/${tournamentId}/submit`, { ...signed, intent: "join" }),
+      ctx,
+    );
+    expect(response.status).toBe(403);
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
   it.each([undefined, "", "invalid"])(
     "rejects a missing or invalid join email %s",
     async (email) => {
@@ -249,20 +312,23 @@ describe("SDK-backed tournament routes", () => {
         playerAddress: players[0],
         name: "Player 1",
         contactNumber: "+1234567890",
-        email: " player@example.com ",
+        email: " player@gmail.com ",
       }),
       ctx,
     );
     expect(response.status).toBe(200);
     expect(prisma.joinSubmission.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        create: expect.objectContaining({ email: "player@example.com" }),
-        update: expect.objectContaining({ email: "player@example.com" }),
+        create: expect.objectContaining({ email: "player@gmail.com" }),
+        update: expect.objectContaining({ email: "player@gmail.com" }),
       }),
     );
-    vi.mocked(prisma.joinSubmission.upsert).mockResolvedValueOnce({
+    vi.mocked(prisma.joinSubmission.findUnique).mockResolvedValueOnce({
       submittedAt: new Date("2026-09-22T00:00:00Z"),
-      email: "player@example.com",
+      email: "player@gmail.com",
+      emailVerifiedAt: new Date(),
+      tournamentId,
+      playerAddr: players[0],
     } as never);
     expect(
       (await deployOrSubmit(request(`/${tournamentId}/submit`, { ...signed, intent: "join" }), ctx))
@@ -270,8 +336,8 @@ describe("SDK-backed tournament routes", () => {
     ).toBe(200);
     expect(mocks.participantUpsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        create: expect.objectContaining({ email: "player@example.com" }),
-        update: expect.objectContaining({ email: "player@example.com" }),
+        create: expect.objectContaining({ email: "player@gmail.com" }),
+        update: expect.objectContaining({ email: "player@gmail.com" }),
       }),
     );
   });
@@ -306,7 +372,7 @@ describe("SDK-backed tournament routes", () => {
             playerAddress: players[0],
             name: "Player 1",
             contactNumber: "+1234567890",
-            email: "player@example.com",
+            email: "player@gmail.com",
           }),
           ctx,
         )
@@ -722,7 +788,7 @@ describe("SDK-backed tournament routes", () => {
             playerAddress: players[0],
             name: "Player 1",
             contactNumber: "+1234567890",
-            email: "player@example.com",
+            email: "player@gmail.com",
           }),
           ctx,
         )
@@ -890,7 +956,7 @@ describe("SDK-backed tournament routes", () => {
             playerAddress: players[0],
             name: "Player 1",
             contactNumber: "+1234567890",
-            email: "player@example.com",
+            email: "player@gmail.com",
           }),
           ctx,
         ),

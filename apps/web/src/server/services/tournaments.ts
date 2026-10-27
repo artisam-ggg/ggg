@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { requireEmailVerification, EmailVerificationError } from "./email-verification";
 import { env } from "@/lib/env";
 import { EscrowSdkError, type ConfirmedEscrowTransaction } from "@goodgameguild/escrow-sdk";
 import {
@@ -181,7 +182,6 @@ export async function submitTournamentTx(
   input: SubmitInput,
   userId: string | null,
 ): Promise<SubmitTxResult> {
-  const submittedAt = new Date();
   const tournament = await prisma.tournament.findUnique({ where: { id } });
   if (!tournament) {
     throw Object.assign(new Error("Tournament not found"), { status: 404 });
@@ -273,17 +273,20 @@ export async function submitTournamentTx(
     }
     joinPlayer = built.source;
     joinTxHash = built.hash;
-    const submission = await prisma.joinSubmission.upsert({
-      where: { txHash: joinTxHash },
-      create: {
-        txHash: joinTxHash,
-        tournamentId: id,
-        playerAddr: joinPlayer,
-        submittedAt,
-      },
-      update: {},
-    });
-    joinEmail = submission.email ?? null;
+    const submission = await prisma.joinSubmission.findUnique({ where: { txHash: joinTxHash } });
+    if (
+      !submission?.emailVerifiedAt ||
+      !submission.email ||
+      submission.tournamentId !== id ||
+      submission.playerAddr !== joinPlayer
+    ) {
+      throw new EmailVerificationError(
+        "EMAIL_VERIFICATION_REQUIRED",
+        "Verify your Gmail address and prepare a new join transaction.",
+        403,
+      );
+    }
+    joinEmail = submission.email;
     joinSubmittedAt = submission.submittedAt;
     joinName = (submission as { name?: string | null }).name ?? null;
     joinContactNumber = (submission as { contactNumber?: string | null }).contactNumber ?? null;
@@ -609,6 +612,7 @@ export async function buildJoin(
   name?: string | null,
   contactNumber?: string | null,
   email?: string | null,
+  emailVerificationToken?: string,
 ): Promise<{ unsignedXdr: string; network: string }> {
   const t = await prisma.tournament.findUnique({ where: { id } });
   if (!t) {
@@ -625,6 +629,10 @@ export async function buildJoin(
       status: 409,
     });
   }
+  const verifiedEmail = await requireEmailVerification(email ?? "", emailVerificationToken ?? "", [
+    `join:${id}`,
+    `join:${id}:${playerAddress}`,
+  ]);
   const sdk = await requireCurrentEscrow(t.contractId);
   const prepared = await sdk.buildJoin(playerAddress);
   const saved = await savePrepared(id, prepared);
@@ -639,12 +647,14 @@ export async function buildJoin(
         name: name?.trim() ?? null,
         contactNumber: contactNumber?.trim() ?? null,
         email: email?.trim() ?? null,
+        emailVerifiedAt: verifiedEmail.verifiedAt,
         submittedAt: new Date(),
       },
       update: {
         ...(name ? { name: name.trim() } : {}),
         ...(contactNumber ? { contactNumber: contactNumber.trim() } : {}),
         ...(email ? { email: email.trim() } : {}),
+        emailVerifiedAt: verifiedEmail.verifiedAt,
       },
     });
   }

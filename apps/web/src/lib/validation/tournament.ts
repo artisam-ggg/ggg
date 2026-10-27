@@ -6,6 +6,7 @@ import {
   isValidEscrowDistribution,
 } from "@goodgameguild/escrow-sdk";
 import { Asset, TournamentStatus } from "@/generated/prisma/enums";
+import { gmailSchema, emailVerificationTokenSchema } from "./email-verification";
 
 /** Conservative, uniform maximum settlement window for every supported network. */
 export const MIN_SETTLEMENT_LEAD_TIME_SECS = 60 * 60;
@@ -172,17 +173,14 @@ export const participantContactSchema = z
     }
   });
 
-export const participantEmailSchema = z
-  .string()
-  .trim()
-  .max(254, "Email address must be at most 254 characters")
-  .email("Enter a valid email address");
+export const participantEmailSchema = gmailSchema;
 
 export const joinSchema = z.object({
   playerAddress: stellarPublicKey,
   name: participantNameSchema,
   contactNumber: participantContactSchema,
   email: participantEmailSchema,
+  emailVerificationToken: emailVerificationTokenSchema,
 });
 export type JoinInput = z.infer<typeof joinSchema>;
 

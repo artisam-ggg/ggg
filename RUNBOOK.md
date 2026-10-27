@@ -76,13 +76,15 @@ Nothing sensitive is committed — only `apps/web/.env.example` is in the repo;
 
 ## 5. Rotate the seeded admin password
 
-The seed upserts an admin from `ADMIN_USERNAME`/`ADMIN_PASSWORD`. In every
-shared/deployed environment, rotate off the `.env.example` default:
+The seed synchronizes an admin from `ADMIN_USERNAME`/`ADMIN_PASSWORD`. There is
+no built-in password. The web service's Railway variables are the source of truth:
 
-1. Set a strong `ADMIN_PASSWORD` Railway variable on the web service.
-2. Re-run the release (redeploy) so the idempotent `prisma db seed` re-hashes it
-   (argon2).
-3. Verify: log in with the new password; confirm the default is rejected.
+1. Set a strong `ADMIN_PASSWORD` (10-200 characters) on the web service in the
+   correct Railway environment.
+2. Redeploy so the pre-deploy `prisma db seed` synchronizes the stored password.
+   A changed password revokes previous sessions; unchanged credentials preserve
+   the hash and sessions. If revocation fails, the credential change rolls back.
+3. Verify: log in with the configured password; confirm the previous one is rejected.
 
 ## 6. CI & branch protection
 

@@ -36,6 +36,8 @@ enum EventType {
 model User {
   id           String       @id @default(cuid())
   username     String       @unique
+  email        String?      @unique
+  emailVerifiedAt DateTime?
   passwordHash String
   role         Role         @default(ORGANIZER)
   tournaments  Tournament[] @relation("organizer")
@@ -126,11 +128,27 @@ model JoinSubmission {
   playerAddr    String
   name          String?
   email         String?
+  emailVerifiedAt DateTime?
   contactNumber String?
   submittedAt   DateTime
   createdAt     DateTime   @default(now())
 
   @@index([tournamentId, playerAddr])
+}
+
+model EmailVerification {
+  id          String   @id
+  email       String
+  context     String
+  codeHash    String
+  attempts    Int      @default(0)
+  tokenHash   String?  @unique
+  verifiedAt  DateTime?
+  consumedAt  DateTime?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([expiresAt])
 }
 
 model Payout {

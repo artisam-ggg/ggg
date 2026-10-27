@@ -5,16 +5,18 @@ import { authorizeCredentials } from "@/lib/auth";
 import { createSession, isSessionValid, revokeSession, newSessionId } from "@/lib/session-store";
 import { POST as registerPost } from "@/app/api/auth/register/route";
 
+import { verifiedEmailFixture, cleanupVerifiedEmailFixtures } from "@/test-helpers/verified-email";
+
 const INTEGRATION_USER_PREFIX = "it_user_";
 
 function makeUniqueUser(): string {
   return `${INTEGRATION_USER_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function buildRegisterRequest(
+async function buildRegisterRequest(
   body: unknown,
   opts?: { origin?: string; host?: string; xForwardedFor?: string },
-): Request {
+): Promise<Request> {
   const headers = new Headers();
   headers.set("content-type", "application/json");
   if (opts?.origin) headers.set("origin", opts.origin);
@@ -23,7 +25,7 @@ function buildRegisterRequest(
   return new Request("http://localhost:3000/api/auth/register", {
     method: "POST",
     headers,
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...(body as object), ...(await verifiedEmailFixture()) }),
   });
 }
 
@@ -37,6 +39,7 @@ describe("auth-flow integration", () => {
   });
 
   afterAll(async () => {
+    await cleanupVerifiedEmailFixtures();
     await prisma.user.deleteMany({ where: { username: { startsWith: INTEGRATION_USER_PREFIX } } });
     await redis.flushdb();
     await redis.quit();
@@ -46,7 +49,7 @@ describe("auth-flow integration", () => {
   it("register persists an ORGANIZER in Postgres with argon2id hash", async () => {
     const username = makeUniqueUser();
     const password = "SecureP@ssw0rd123";
-    const req = buildRegisterRequest(
+    const req = await buildRegisterRequest(
       { username, password },
       { origin: "http://localhost:3000", host: "localhost:3000" },
     );
@@ -65,7 +68,7 @@ describe("auth-flow integration", () => {
   it("authorizeCredentials accepts correct password and rejects wrong password and non-existent user", async () => {
     const username = makeUniqueUser();
     const password = "CorrectHorseBatteryStaple!1";
-    const req = buildRegisterRequest(
+    const req = await buildRegisterRequest(
       { username, password },
       { origin: "http://localhost:3000", host: "localhost:3000" },
     );
@@ -102,14 +105,14 @@ describe("auth-flow integration", () => {
   it("duplicate registration returns generic 409", async () => {
     const username = makeUniqueUser();
     const password = "SecureP@ssw0rd123";
-    const req1 = buildRegisterRequest(
+    const req1 = await buildRegisterRequest(
       { username, password },
       { origin: "http://localhost:3000", host: "localhost:3000" },
     );
     const res1 = await registerPost(req1);
     expect(res1.status).toBe(201);
 
-    const req2 = buildRegisterRequest(
+    const req2 = await buildRegisterRequest(
       { username, password: "DifferentP@ssw0rd123" },
       { origin: "http://localhost:3000", host: "localhost:3000" },
     );
@@ -127,7 +130,7 @@ describe("auth-flow integration", () => {
 
     for (let i = 0; i < 5; i++) {
       const u = `${username}_${i}`;
-      const req = buildRegisterRequest(
+      const req = await buildRegisterRequest(
         { username: u, password },
         { origin: "http://localhost:3000", host: "localhost:3000", xForwardedFor: ip },
       );
@@ -135,7 +138,7 @@ describe("auth-flow integration", () => {
       expect(res.status).toBe(201);
     }
 
-    const blockedReq = buildRegisterRequest(
+    const blockedReq = await buildRegisterRequest(
       { username: `${username}_blocked`, password },
       { origin: "http://localhost:3000", host: "localhost:3000", xForwardedFor: ip },
     );
@@ -149,7 +152,7 @@ describe("auth-flow integration", () => {
   it("cross-origin register returns 403 (CSRF)", async () => {
     const username = makeUniqueUser();
     const password = "SecureP@ssw0rd123";
-    const req = buildRegisterRequest(
+    const req = await buildRegisterRequest(
       { username, password },
       { origin: "http://evil.com", host: "localhost:3000" },
     );

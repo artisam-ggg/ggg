@@ -24,6 +24,8 @@ import { POST as submitRoute } from "./[id]/submit/route";
 import { POST as sponsorshipRoute } from "./[id]/sponsorship/route";
 import { POST as createRoute } from "./route";
 
+import { verifiedEmailFixture, cleanupVerifiedEmailFixtures } from "@/test-helpers/verified-email";
+
 const session = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock("@/lib/auth", () => ({ auth: async () => session.current }));
 
@@ -55,7 +57,7 @@ function confirm(hash: string) {
 }
 
 async function submit(intent: string, xdr: string) {
-  return submitRoute(request("submit", { intent, signedXdr: xdr }), {
+  return submitRoute(await request("submit", { intent, signedXdr: xdr }), {
     params: Promise.resolve({ id: tournamentId }),
   });
 }
@@ -70,7 +72,7 @@ async function createDraft() {
   vi.spyOn(rpc.Server.prototype, "getContractWasmByHash").mockResolvedValue(Buffer.alloc(0));
   vi.spyOn(contract.Spec, "fromWasm").mockReturnValue(spec);
   const created = await createRoute(
-    request("", {
+    await request("", {
       name: "SDK route deployment",
       gameTitle: "Game",
       asset: "XLM",
@@ -87,7 +89,20 @@ async function createDraft() {
   return { draftId: draftId as string, unsignedXdr: unsignedXdr as string };
 }
 
-function request(path: string, body: unknown, extra: Record<string, string> = {}) {
+async function request(path: string, body: unknown, extra: Record<string, string> = {}) {
+  if (
+    path === "join" &&
+    body &&
+    typeof body === "object" &&
+    "email" in body &&
+    typeof body.email === "string" &&
+    "playerAddress" in body
+  ) {
+    body = {
+      ...body,
+      ...(await verifiedEmailFixture(`join:${tournamentId}:${body.playerAddress}`, body.email)),
+    };
+  }
   return new Request(`http://localhost:3000/api/tournaments/${tournamentId}/${path}`, {
     method: "POST",
     headers: {
@@ -204,6 +219,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
+  await cleanupVerifiedEmailFixtures();
   vi.restoreAllMocks();
   await prisma.participant.deleteMany({ where: { tournamentId: { in: tournamentIds } } });
   await prisma.joinSubmission.deleteMany({ where: { tournamentId: { in: tournamentIds } } });
@@ -217,11 +233,11 @@ afterAll(async () => {
 describe("SDK-backed tournament route integration", () => {
   it("builds a join through the real SDK and stores its prepared transaction", async () => {
     const response = await buildJoinRoute(
-      request("join", {
+      await request("join", {
         playerAddress: player.publicKey(),
         name: "Pro Player",
         contactNumber: "+1234567890",
-        email: "player@example.com",
+        email: "player@gmail.com",
       }),
       {
         params: Promise.resolve({ id: tournamentId }),
@@ -238,11 +254,11 @@ describe("SDK-backed tournament route integration", () => {
 
   it("submits a signed join and persists a participant only after RPC confirmation", async () => {
     const built = await buildJoinRoute(
-      request("join", {
+      await request("join", {
         playerAddress: player.publicKey(),
         name: "Pro Player",
         contactNumber: "+1234567890",
-        email: "player@example.com",
+        email: "player@gmail.com",
       }),
       {
         params: Promise.resolve({ id: tournamentId }),
@@ -262,17 +278,17 @@ describe("SDK-backed tournament route integration", () => {
       joinTxHash: hash,
       name: "Pro Player",
       contactNumber: "+1234567890",
-      email: "player@example.com",
+      email: "player@gmail.com",
     });
   });
 
   it("does not register a join when RPC confirmation fails", async () => {
     const built = await buildJoinRoute(
-      request("join", {
+      await request("join", {
         playerAddress: player.publicKey(),
         name: "Pro Player",
         contactNumber: "+1234567890",
-        email: "player@example.com",
+        email: "player@gmail.com",
       }),
       {
         params: Promise.resolve({ id: tournamentId }),
@@ -292,11 +308,11 @@ describe("SDK-backed tournament route integration", () => {
 
   it("rejects a signed transaction for a different contract before broadcast", async () => {
     const built = await buildJoinRoute(
-      request("join", {
+      await request("join", {
         playerAddress: player.publicKey(),
         name: "Pro Player",
         contactNumber: "+1234567890",
-        email: "player@example.com",
+        email: "player@gmail.com",
       }),
       {
         params: Promise.resolve({ id: tournamentId }),
@@ -334,11 +350,11 @@ describe("SDK-backed tournament route integration", () => {
       ],
     } as never);
     const result = await buildJoinRoute(
-      request("join", {
+      await request("join", {
         playerAddress: player.publicKey(),
         name: "Pro Player",
         contactNumber: "+1234567890",
-        email: "player@example.com",
+        email: "player@gmail.com",
       }),
       {
         params: Promise.resolve({ id: tournamentId }),
@@ -353,7 +369,7 @@ describe("SDK-backed tournament route integration", () => {
       data: { username: `${username}_other`, passwordHash: "integration-only", role: "ORGANIZER" },
     });
     try {
-      const built = await buildCancelRoute(request("cancel", {}), {
+      const built = await buildCancelRoute(await request("cancel", {}), {
         params: Promise.resolve({ id: tournamentId }),
       });
       expect(built.status).toBe(200);
@@ -366,7 +382,7 @@ describe("SDK-backed tournament route integration", () => {
       };
       expect(
         (
-          await buildCancelRoute(request("cancel", {}), {
+          await buildCancelRoute(await request("cancel", {}), {
             params: Promise.resolve({ id: tournamentId }),
           })
         ).status,
@@ -383,7 +399,7 @@ describe("SDK-backed tournament route integration", () => {
     session.current = null;
     expect(
       (
-        await buildCancelRoute(request("cancel", {}), {
+        await buildCancelRoute(await request("cancel", {}), {
           params: Promise.resolve({ id: tournamentId }),
         })
       ).status,
@@ -391,7 +407,7 @@ describe("SDK-backed tournament route integration", () => {
     const sid = `sdk-cancel-${Date.now()}`;
     await createSession(userId, sid, 60);
     session.current = { user: { id: userId, username, role: "ORGANIZER" }, sid };
-    const built = await buildCancelRoute(request("cancel", {}), {
+    const built = await buildCancelRoute(await request("cancel", {}), {
       params: Promise.resolve({ id: tournamentId }),
     });
     expect(built.status).toBe(200);
@@ -406,7 +422,7 @@ describe("SDK-backed tournament route integration", () => {
   it("builds a refund claim after confirmed cancellation", async () => {
     await prisma.tournament.update({ where: { id: tournamentId }, data: { status: "CANCELLED" } });
     const built = await buildRefundRoute(
-      request("refund", {
+      await request("refund", {
         playerAddress: player.publicKey(),
         submitterAddress: otherPlayer.publicKey(),
       }),
@@ -458,7 +474,7 @@ describe("SDK-backed tournament route integration", () => {
     } as never);
     const ctx = { params: Promise.resolve({ id: tournamentId }) };
     const duplicate = await buildRefundRoute(
-      request("refund", {
+      await request("refund", {
         playerAddress: otherPlayer.publicKey(),
         submitterAddress: player.publicKey(),
       }),
@@ -467,7 +483,7 @@ describe("SDK-backed tournament route integration", () => {
     expect(duplicate.status).toBe(409);
     expect((await duplicate.json()).error.code).toBe("REFUND_ALREADY_CLAIMED");
     const built = await buildRefundRoute(
-      request("refund", {
+      await request("refund", {
         playerAddress: player.publicKey(),
         submitterAddress: player.publicKey(),
       }),
@@ -480,11 +496,11 @@ describe("SDK-backed tournament route integration", () => {
     expect(
       (
         await buildJoinRoute(
-          request("join", {
+          await request("join", {
             playerAddress: player.publicKey(),
             name: "Pro Player",
             contactNumber: "+1234567890",
-            email: "player@example.com",
+            email: "player@gmail.com",
           }),
           ctx,
         )
@@ -542,7 +558,7 @@ describe("SDK-backed tournament route integration", () => {
       } as never;
     });
     const built = await buildFinalizeRoute(
-      request("finalize", { winners }, { "x-wallet-address": referee.publicKey() }),
+      await request("finalize", { winners }, { "x-wallet-address": referee.publicKey() }),
       { params: Promise.resolve({ id: tournamentId }) },
     );
     expect(built.status).toBe(200);
@@ -632,11 +648,11 @@ describe("SDK-backed tournament route integration", () => {
   it("registers a free entrant using the real generated ABI", async () => {
     await prisma.tournament.update({ where: { id: tournamentId }, data: { entryFee: 0n } });
     const built = await buildJoinRoute(
-      request("join", {
+      await request("join", {
         playerAddress: player.publicKey(),
         name: "Free Player",
         contactNumber: "+1234567890",
-        email: "player@example.com",
+        email: "player@gmail.com",
       }),
       {
         params: Promise.resolve({ id: tournamentId }),
@@ -654,7 +670,7 @@ describe("SDK-backed tournament route integration", () => {
       data: { entryFee: 0n, sponsoredPrize: 100n },
     });
     const built = await sponsorshipRoute(
-      request("sponsorship", { action: "FUND", amount: "1000000000" }),
+      await request("sponsorship", { action: "FUND", amount: "1000000000" }),
       { params: Promise.resolve({ id: tournamentId }) },
     );
     expect(built.status, JSON.stringify(await built.clone().json())).toBe(200);
@@ -685,7 +701,7 @@ describe("SDK-backed tournament route integration", () => {
       },
     });
     const response = await sponsorshipRoute(
-      request("sponsorship", { action: "FUND", amount: "100" }),
+      await request("sponsorship", { action: "FUND", amount: "100" }),
       { params: Promise.resolve({ id: tournamentId }) },
     );
     expect(response.status).toBe(403);

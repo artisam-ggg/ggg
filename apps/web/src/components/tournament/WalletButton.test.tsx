@@ -36,6 +36,18 @@ describe("WalletButton", () => {
     mockedEnsureWallet.mockResolvedValue("GABCDEFGHIJABCDEFGHIJ");
   });
 
+  it("shows a wallet already connected after player details without requesting access again", () => {
+    render(
+      <WalletButton
+        initialAddress="GABCDEFGHIJABCDEFGHIJ"
+        onConnected={vi.fn()}
+        expectedPassphrase="P"
+      />,
+    );
+    expect(screen.getByLabelText("Wallet GABCDEFGHIJABCDEFGHIJ")).toBeInTheDocument();
+    expect(mockedEnsureWallet).not.toHaveBeenCalled();
+  });
+
   it("renders 'Connect Wallet' button with label-caps class initially", () => {
     const onConnected = vi.fn();
     render(<WalletButton onConnected={onConnected} expectedPassphrase="P" />);

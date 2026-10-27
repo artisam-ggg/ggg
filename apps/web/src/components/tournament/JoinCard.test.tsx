@@ -1,6 +1,28 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+vi.mock("@/components/auth/EmailVerificationControls", () => ({
+  EmailVerificationControls: ({
+    email,
+    onVerified,
+  }: {
+    email: string;
+    onVerified: (proof: { email: string; token: string; expiresAt: string }) => void;
+  }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onVerified({ email, token: "a".repeat(64), expiresAt: "2099-01-01T00:00:00.000Z" })
+      }
+    >
+      Verify test Gmail
+    </button>
+  ),
+}));
+
+vi.mock("@/lib/analytics", () => ({ captureWalletConnected: vi.fn() }));
+vi.mock("@/lib/wallet-signup", () => ({ trackWalletSignup: vi.fn() }));
+
 vi.mock("qrcode.react", () => ({
   QRCodeSVG: ({ value }: { value: string }) => <div data-testid="qr" data-value={value} />,
 }));
@@ -72,18 +94,74 @@ function triggerJoinAndFillModal(name = "TestPlayer", contact = "+1 555-0199") {
   fireEvent.change(screen.getByLabelText(/participant name/i), { target: { value: name } });
   fireEvent.change(screen.getByLabelText(/contact number/i), { target: { value: contact } });
   fireEvent.change(screen.getByLabelText(/email address/i), {
-    target: { value: "player@example.com" },
+    target: { value: "player@gmail.com" },
   });
+  fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
   fireEvent.click(screen.getByRole("button", { name: /continue to wallet/i }));
 }
 
 describe("JoinCard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockedEnsureWallet.mockResolvedValue(PLAYER);
-    mockedSignAndSubmit.mockResolvedValue({ txHash: "TX" });
+    mockedEnsureWallet.mockReset().mockResolvedValue(PLAYER);
+    mockedSignAndSubmit.mockReset().mockResolvedValue({ txHash: "TX" });
     mockedUseRouter.mockReturnValue({ refresh: vi.fn() });
     mockJoinFetch();
+  });
+
+  it.each(["0", "10000000"])(
+    "entry fee %s waits for details and Gmail verification before opening a wallet",
+    async (entryFee) => {
+      render(<JoinCard {...baseProps} entryFee={entryFee} />);
+      fireEvent.click(screen.getByRole("button", { name: /join tournament/i }));
+      fireEvent.change(screen.getByLabelText(/participant name/i), {
+        target: { value: "TestPlayer" },
+      });
+      fireEvent.change(screen.getByLabelText(/contact number/i), {
+        target: { value: "+1 555-0199" },
+      });
+      fireEvent.change(screen.getByLabelText(/email address/i), {
+        target: { value: "player@gmail.com" },
+      });
+      const proceed = screen.getByRole("button", { name: /continue to wallet/i });
+      expect(proceed).toBeDisabled();
+      expect(mockedEnsureWallet).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
+      expect(proceed).toBeEnabled();
+      fireEvent.click(proceed);
+      await waitFor(() => expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P"));
+    },
+  );
+
+  it("still connects and signs a free entry after verification, recording the wallet address", async () => {
+    const requests = mockJoinFetch();
+    render(<JoinCard {...baseProps} entryFee="0" />);
+    expect(
+      screen.getByText(/free entry still requires your wallet address and a signed registration/i),
+    ).toBeInTheDocument();
+    expect(mockedEnsureWallet).not.toHaveBeenCalled();
+    triggerJoinAndFillModal();
+    await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
+    expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P");
+    const joinRequest = requests.mock.calls.find(([url]) => String(url).endsWith("/join"));
+    expect(JSON.parse(joinRequest?.[1]?.body as string)).toMatchObject({
+      playerAddress: PLAYER,
+      email: "player@gmail.com",
+      emailVerificationToken: "a".repeat(64),
+    });
+    expect(
+      await screen.findByText("Free entry confirmed. No entry fee was transferred."),
+    ).toBeInTheDocument();
+  });
+
+  it("does not build or sign when wallet connection is cancelled after entering details", async () => {
+    mockedEnsureWallet.mockRejectedValueOnce(new Error("Wallet connection cancelled"));
+    const requests = mockJoinFetch();
+    render(<JoinCard {...baseProps} />);
+    triggerJoinAndFillModal();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/connection cancelled/);
+    expect(requests).not.toHaveBeenCalled();
+    expect(mockedSignAndSubmit).not.toHaveBeenCalled();
   });
 
   it("encodes the tournament join URL instead of a direct payment URI", () => {
@@ -115,22 +193,23 @@ describe("JoinCard", () => {
     expect(screen.getByRole("img", { name: /tournament join qr/i })).toBeInTheDocument();
   });
 
-  it("shows Connect Wallet button initially and Join Tournament is disabled", () => {
+  it("opens the credentials form before requesting a wallet", () => {
     render(<JoinCard {...baseProps} />);
-    expect(screen.getByRole("button", { name: /connect wallet/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /join tournament/i })).toBeDisabled();
-    expect(screen.getByTestId("join-actions")).toHaveClass("flex-col", "items-start");
-    expect(screen.getByText(/connect freighter to enable/i)).toHaveAttribute("aria-live", "polite");
-    expect(screen.getByText(/freighter transfers the displayed entry fee/i)).toHaveTextContent(
-      /cannot access your private key or sign for you/i,
-    );
+    expect(screen.queryByRole("button", { name: /connect wallet/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /join tournament/i }));
+    expect(screen.getByRole("dialog", { name: "Join Tournament" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/participant name/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/email address/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /continue to wallet/i })).toBeDisabled();
+    expect(mockedEnsureWallet).not.toHaveBeenCalled();
+    expect(mockedSignAndSubmit).not.toHaveBeenCalled();
   });
 
   it("offers public player guidance before wallet authorization or an app login", () => {
     render(<JoinCard {...baseProps} />);
 
     expect(screen.getByRole("button", { name: "Open player guidelines" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /connect wallet/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /join tournament/i })).toBeEnabled();
     expect(screen.queryByRole("button", { name: /sign in|log in/i })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Open player guidelines" }));
@@ -145,7 +224,7 @@ describe("JoinCard", () => {
 
   it("shows truncated address chip after wallet connected", async () => {
     render(<JoinCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
+    triggerJoinAndFillModal();
     // GPLAYERPLAYERPLAYERPLAYERPLAYERPLAYERPLAYERPLAYERPLAYERP → slice(0,6)=GPLAYE, slice(-5)=AYERP
     await waitFor(() => expect(screen.getByText(/GPLAYE…AYERP/)).toBeInTheDocument());
   });
@@ -157,7 +236,7 @@ describe("JoinCard", () => {
         confirmedParticipants={[{ playerAddress: PLAYER, txHash: "JOIN_TX" }]}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
+    triggerJoinAndFillModal();
 
     expect(
       await screen.findByRole("heading", { name: /registration confirmed/i }),
@@ -173,8 +252,6 @@ describe("JoinCard", () => {
     mockedUseRouter.mockReturnValue({ refresh: mockRefresh });
 
     render(<JoinCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
-    await screen.findByText(/GPLAYE…AYERP/);
     triggerJoinAndFillModal();
 
     await waitFor(() =>
@@ -185,7 +262,7 @@ describe("JoinCard", () => {
         "P",
         {
           walletAddress: PLAYER,
-          email: "player@example.com",
+          email: "player@gmail.com",
           username: "TestPlayer",
           contactNumber: "+1 555-0199",
         },
@@ -215,11 +292,11 @@ describe("JoinCard", () => {
         ),
     );
     render(<JoinCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
-    await screen.findByText(/GPLAYE…AYERP/);
     triggerJoinAndFillModal("ShadowSniper", "+1-555-987-6543");
 
-    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(mockFetch.mock.calls.some(([url]) => url === "/api/tournaments/t_1/join")).toBe(true),
+    );
     const [url, init] = mockFetch.mock.calls.find(
       ([request, requestInit]) =>
         request === "/api/tournaments/t_1/join" && requestInit?.method === "POST",
@@ -229,7 +306,8 @@ describe("JoinCard", () => {
       playerAddress: PLAYER,
       name: "ShadowSniper",
       contactNumber: "+1-555-987-6543",
-      email: "player@example.com",
+      email: "player@gmail.com",
+      emailVerificationToken: "a".repeat(64),
     });
   });
 
@@ -242,8 +320,6 @@ describe("JoinCard", () => {
     );
 
     render(<JoinCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
-    await screen.findByText(/GPLAYE…AYERP/);
     triggerJoinAndFillModal();
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Tournament is full"));
@@ -266,8 +342,6 @@ describe("JoinCard", () => {
     );
 
     render(<JoinCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
-    await screen.findByText(/GPLAYE…AYERP/);
     triggerJoinAndFillModal();
 
     await waitFor(() =>
@@ -288,8 +362,6 @@ describe("JoinCard", () => {
     );
 
     render(<JoinCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
-    await screen.findByText(/GPLAYE…AYERP/);
     triggerJoinAndFillModal();
 
     // While fetch is in flight, button should be disabled
@@ -297,7 +369,8 @@ describe("JoinCard", () => {
       expect(screen.getByRole("button", { name: /join tournament/i })).toBeDisabled(),
     );
 
-    // Resolve to clean up
+    // Wait until the transaction builder is reached before resolving its request.
+    await waitFor(() => expect(resolveFetch).toBeTypeOf("function"));
     resolveFetch(
       new Response(JSON.stringify({ ok: false, error: "cancelled" }), {
         status: 409,
@@ -316,8 +389,6 @@ describe("JoinCard", () => {
     );
 
     render(<JoinCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
-    await screen.findByText(/GPLAYE…AYERP/);
     triggerJoinAndFillModal();
 
     expect(await screen.findByText(/submitted and awaiting confirmation/i)).toBeInTheDocument();
@@ -340,8 +411,6 @@ describe("JoinCard", () => {
     );
 
     const { rerender } = render(<JoinCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
-    await screen.findByText(/GPLAYE…AYERP/);
     triggerJoinAndFillModal();
     expect(await screen.findByText(/submitted and awaiting confirmation/i)).toBeInTheDocument();
 
@@ -361,7 +430,7 @@ describe("JoinCard", () => {
   it("restores a persisted pending guard after reload", async () => {
     mockJoinFetch(undefined, [{ tournamentId: "t_1", txHash: "TX_PENDING" }]);
     render(<JoinCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
+    triggerJoinAndFillModal();
 
     expect(await screen.findByText(/submitted and awaiting confirmation/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /join tournament/i })).toBeDisabled();
@@ -374,8 +443,6 @@ describe("JoinCard", () => {
 
   it("does not leak a confirmed transaction across wallet changes", async () => {
     render(<JoinCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
-    await screen.findByText(/GPLAYE…AYERP/);
     triggerJoinAndFillModal();
     expect(
       await screen.findByRole("heading", { name: /registration confirmed/i }),
@@ -401,8 +468,6 @@ describe("JoinCard", () => {
     );
 
     render(<JoinCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
-    await screen.findByText(/GPLAYE…AYERP/);
     triggerJoinAndFillModal();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/transaction failed on-chain/i);

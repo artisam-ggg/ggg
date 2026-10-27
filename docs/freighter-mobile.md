@@ -53,8 +53,12 @@ use `freighterwallet://wc?uri=<encoded WalletConnect URI>`.
 
 ## User flow
 
+- Players first choose **Join Tournament**, complete their player details and
+  Gmail verification, then choose **Continue to Wallet**. No wallet connection
+  request is made while entering or verifying those details.
 - Tap **Connect Wallet**. Freighter opens to approve the connection. Return to the
-  same browser tab after approval.
+  same browser tab after approval. Organizer/referee wallet controls use this
+  direct connection flow; player registration reaches it after the details form.
 - If the browser blocks the automatic app switch, tap **Open Freighter** in the
   prompt. **Install Freighter** links to the official download page.
 - Transaction actions reopen Freighter for signature approval. Return to the

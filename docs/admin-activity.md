@@ -54,7 +54,9 @@ Participant emails and contacts remain outside public tournament responses. Exis
 
 ## Setup
 
-For a new installation, set `ADMIN_USERNAME` and `ADMIN_PASSWORD` in the deployment environment, then run `pnpm --filter web db:seed`. The existing seed creates or promotes that username to `ADMIN`; for an existing user it preserves their password. Existing admins can promote users through the user management screen. Never accept a role from a public registration request.
+Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` in the web service's deployment environment. The configured Railway pre-deploy command runs migrations and `prisma db seed` automatically. The seed creates or promotes that username to `ADMIN` and synchronizes its password with the environment. Username rules match login (3-64 letters, digits, `_`, `.`, or `-`; surrounding whitespace is trimmed); passwords must be 10-200 characters and are not trimmed. Changed credentials or role promotion revoke the account's previous sessions. Unchanged credentials preserve the existing hash and sessions. A revocation failure rolls back the credential change and fails the seed so it can be retried safely.
+
+For manual recovery from a stored-password mismatch, deploy this version, confirm the variables are on the web service and correct Railway environment, and redeploy. Look for `Configured credentials synchronized; previous sessions revoked.` or `Configured credentials already synchronized.` in pre-deploy logs. Then sign in with the configured credentials. The seed can also be run from that service environment with `pnpm --filter web db:seed`. No password or password hash is printed. Other accounts are unaffected; password resets to the configured account itself will be replaced by its environment password when seeding next runs.
 
 The database tabs work without PostHog. For the PostHog tab, set the existing server environment variables:
 

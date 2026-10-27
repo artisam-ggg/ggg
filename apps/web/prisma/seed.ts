@@ -1,7 +1,9 @@
 import "dotenv/config";
-import argon2 from "argon2";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, Role } from "../src/generated/prisma/client";
+import { PrismaClient } from "../src/generated/prisma/client";
+import { syncConfiguredAccount, SeedCredentialsError } from "./seed-account";
+import { revokeAllForUser } from "../src/lib/session-store";
+import { redis } from "../src/lib/redis";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -18,23 +20,28 @@ async function main(): Promise<void> {
     throw new Error("ADMIN_USERNAME and ADMIN_PASSWORD must be set to seed the admin user");
   }
 
-  const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
-
-  await prisma.user.upsert({
-    where: { username },
-    update: { role: Role.ADMIN },
-    create: { username, passwordHash, role: Role.ADMIN },
-  });
-
-  console.log(`Seeded admin user "${username}" (idempotent upsert).`);
+  const result = await syncConfiguredAccount(prisma, { username, password }, revokeAllForUser);
+  console.log(
+    result.created
+      ? "Configured account created."
+      : result.updated
+        ? "Configured credentials synchronized; previous sessions revoked."
+        : "Configured credentials already synchronized.",
+  );
 }
 
 main()
   .then(async () => {
     await prisma.$disconnect();
+    redis.disconnect();
   })
   .catch(async (e) => {
-    console.error(e);
+    console.error(
+      e instanceof SeedCredentialsError
+        ? e.message
+        : "Credential setup failed. Check database/cache connectivity and deployment variables.",
+    );
     await prisma.$disconnect();
+    redis.disconnect();
     process.exit(1);
   });

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { credentialsSchema } from "./auth-schemas";
+import { gmailSchema } from "./validation/email-verification";
 
 const booleanString = z.enum(["true", "false"]).transform((v) => v === "true");
 const optionalNonEmptyString = z.preprocess(
@@ -23,8 +25,8 @@ const envSchema = z.object({
   REDIS_URL: z.string().url(),
 
   // Seed admin
-  ADMIN_USERNAME: z.string().min(1),
-  ADMIN_PASSWORD: z.string().min(8, "ADMIN_PASSWORD must be at least 8 chars"),
+  ADMIN_USERNAME: credentialsSchema.shape.username,
+  ADMIN_PASSWORD: credentialsSchema.shape.password,
 
   // Stellar
   STELLAR_NETWORK: z.enum(["testnet", "public"]),
@@ -44,6 +46,16 @@ const envSchema = z.object({
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
   S3_FORCE_PATH_STYLE: booleanString.default(false),
+
+  // Server-only Gmail SMTP credentials. Verification fails closed when unset.
+  GMAIL_USER: z.preprocess((value) => (value === "" ? undefined : value), gmailSchema.optional()),
+  GMAIL_APP_PASSWORD: z.preprocess(
+    (value) => (typeof value === "string" ? value.replace(/\s/g, "") || undefined : value),
+    z
+      .string()
+      .regex(/^[a-z]{16}$/, "Use a 16-letter Gmail app password")
+      .optional(),
+  ),
 
   // Optional server-only PostHog query access for private admin activity and aggregate homepage metrics.
   POSTHOG_PERSONAL_API_KEY: optionalNonEmptyString,
