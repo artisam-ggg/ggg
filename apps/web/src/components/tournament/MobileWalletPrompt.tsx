@@ -49,7 +49,7 @@ export function MobileWalletPrompt() {
                 ? "Preparing your transaction request. Keep this browser open until the review button is ready."
                 : prompt?.kind === "sign"
                   ? "Tap Review transaction in Freighter, unlock the wallet, and approve the transaction. Then return to this browser to continue."
-                  : "Approve the connection in the Freighter app. Then return to this browser to continue."}
+                  : "Approve the connection in Freighter. Your transaction request follows after approval. If it does not appear, return to this browser to continue."}
             </Dialog.Description>
             {prompt?.networkLabel && (
               <p className="mt-3 text-sm text-on-surface">Network: {prompt.networkLabel}</p>
@@ -74,7 +74,7 @@ export function MobileWalletPrompt() {
               {preparing
                 ? "Sending the request. Keep this browser open."
                 : prompt?.kind === "sign"
-                  ? "The transaction request is ready. Approve it in Freighter, then return here to finish the transaction."
+                  ? "The transaction request has been sent. Approve it in Freighter, then return here to finish. If Freighter did not open, tap Review transaction in Freighter."
                   : "Waiting for approval. If the app did not open, tap Open Freighter."}
             </p>
             {prompt?.kind === "connect" && prompt.pairingUri && (

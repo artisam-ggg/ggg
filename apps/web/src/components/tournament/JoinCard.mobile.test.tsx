@@ -110,7 +110,7 @@ describe("mobile player wallet handoff", () => {
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18 Mobile Safari",
     ],
   ])(
-    "%s with entry fee %s requires a published request and a signature before submitting",
+    "%s with entry fee %s sends the transaction while the player stays in Freighter",
     async (_browser, entryFee, userAgent) => {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
       const approval = deferred<ReturnType<typeof session>>();
@@ -175,11 +175,8 @@ describe("mobile player wallet handoff", () => {
       await act(async () => {
         approval.resolve(session());
       });
-      expect(built).not.toHaveBeenCalled();
-      expect(mocks.client.request).not.toHaveBeenCalled();
-      visibility = "visible";
-      fireEvent(document, new Event("visibilitychange"));
       await waitFor(() => expect(mocks.client.request).toHaveBeenCalledOnce());
+      expect(visibility).toBe("hidden");
       expect(built).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           playerAddress: ADDRESS,
@@ -207,11 +204,8 @@ describe("mobile player wallet handoff", () => {
         "href",
         "freighterwallet://wc?requestId=12345&sessionTopic=session-topic",
       );
-      review.addEventListener("click", (event) => {
-        event.preventDefault();
-        visibility = "hidden";
-      });
-      fireEvent.click(review);
+      // The request reaches the already-open wallet without another browser tap.
+      expect(mocks.open).toHaveBeenCalledTimes(1);
       await act(async () => {
         signed.resolve({ signedXDR: signedXdr });
       });

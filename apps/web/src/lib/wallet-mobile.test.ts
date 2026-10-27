@@ -230,7 +230,7 @@ describe("Freighter Mobile", () => {
     expect(client.disconnect).toHaveBeenCalledOnce();
   });
 
-  it("offers the matching signing-request link only after publication, without an asynchronous redirect", async () => {
+  it("automatically opens the matching signing request only after publication", async () => {
     const signed = deferred<{ signedXDR: string }>();
     client.request.mockReturnValue(signed.promise);
     const mobile = await import("./wallet-mobile");
@@ -245,7 +245,9 @@ describe("Freighter Mobile", () => {
     expect(mobile.getMobileWalletPrompt()?.href).toBe(
       "freighterwallet://wc?requestId=12345&sessionTopic=session-topic",
     );
-    expect(openFreighter).not.toHaveBeenCalled();
+    expect(openFreighter).toHaveBeenCalledExactlyOnceWith(
+      "freighterwallet://wc?requestId=12345&sessionTopic=session-topic",
+    );
     signed.resolve({ signedXDR: "SIGNED" });
     expect(await pending).toBe("SIGNED");
     expect(client.request).toHaveBeenCalledWith({
@@ -290,7 +292,7 @@ describe("Freighter Mobile", () => {
     expect(await pending).toBe("SIGNED");
   });
 
-  it("waits for the player to return from Freighter after connection approval", async () => {
+  it("returns the approved address while the player stays in Freighter so the join can continue", async () => {
     let visibility = "visible";
     vi.spyOn(document, "visibilityState", "get").mockImplementation(
       () => visibility as DocumentVisibilityState,
@@ -307,20 +309,19 @@ describe("Freighter Mobile", () => {
     expect(mobile.getMobileWalletPrompt()?.pairingUri).toBe(URI);
     visibility = "hidden";
     approval.resolve(session());
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(connected).not.toHaveBeenCalled();
-    visibility = "visible";
-    document.dispatchEvent(new Event("visibilitychange"));
     expect(await pending).toBe(ADDRESS);
+    expect(connected).toHaveBeenCalledExactlyOnceWith(ADDRESS);
+    expect(visibility).toBe("hidden");
   });
 
-  it("waits for a visible browser before publishing and before returning the approved signature", async () => {
+  it("publishes while Freighter is foregrounded and waits for return only after signing", async () => {
     let visibility = "visible";
     vi.spyOn(document, "visibilityState", "get").mockImplementation(
       () => visibility as DocumentVisibilityState,
     );
     const mobile = await import("./wallet-mobile");
     await mobile.ensureMobileWallet(PASS);
+    openFreighter.mockClear();
     const signed = deferred<{ signedXDR: string }>();
     client.request.mockReturnValue(signed.promise);
     visibility = "hidden";
@@ -330,17 +331,31 @@ describe("Freighter Mobile", () => {
       return xdr;
     });
     await vi.waitFor(() => expect(mobile.getMobileWalletPrompt()?.kind).toBe("sign"));
-    expect(client.request).not.toHaveBeenCalled();
-    visibility = "visible";
-    document.dispatchEvent(new Event("visibilitychange"));
     await vi.waitFor(() => expect(client.request).toHaveBeenCalledOnce());
     emitRequestSent();
-    visibility = "hidden";
+    expect(mobile.getMobileWalletPrompt()?.href).toContain("requestId=12345");
+    expect(openFreighter).not.toHaveBeenCalled();
     signed.resolve({ signedXDR: "SIGNED" });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(approved).not.toHaveBeenCalled();
     visibility = "visible";
     document.dispatchEvent(new Event("visibilitychange"));
+    expect(await pending).toBe("SIGNED");
+  });
+
+  it("retains the review link if the browser blocks automatic signing handoff", async () => {
+    const signed = deferred<{ signedXDR: string }>();
+    client.request.mockReturnValue(signed.promise);
+    const mobile = await import("./wallet-mobile");
+    await mobile.ensureMobileWallet(PASS);
+    openFreighter.mockImplementation(() => {
+      throw new Error("Browser blocked automatic navigation");
+    });
+    const pending = mobile.signMobileTransaction("U", PASS, ADDRESS);
+    await vi.waitFor(() => expect(client.request).toHaveBeenCalledOnce());
+    emitRequestSent();
+    expect(mobile.getMobileWalletPrompt()?.href).toContain("requestId=12345");
+    signed.resolve({ signedXDR: "SIGNED" });
     expect(await pending).toBe("SIGNED");
   });
 

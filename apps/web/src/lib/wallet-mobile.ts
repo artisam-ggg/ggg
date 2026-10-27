@@ -158,6 +158,7 @@ async function waitForWallet<T>(
     href,
     passphrase,
     autoOpen = true,
+    waitForReturn = false,
     pairingUri,
     onAbandon,
   }: {
@@ -165,6 +166,7 @@ async function waitForWallet<T>(
     href: string | null;
     passphrase: string;
     autoOpen?: boolean;
+    waitForReturn?: boolean;
     pairingUri?: string;
     onAbandon?: () => void;
   },
@@ -224,19 +226,19 @@ async function waitForWallet<T>(
     }
   };
   try {
-    // The browser can receive an approval while Freighter is still foregrounded.
-    // Finish that handoff before preparing/publishing another request.
-    await whenVisible();
+    // WalletConnect approvals can arrive while Freighter is foregrounded. Do
+    // not wait for the browser here: the next signing request must reach the
+    // wallet even when the player stays in the app after approving connection.
     const pending = typeof operation === "function" ? operation() : operation;
     // Some mobile browsers block an app switch after asynchronous work. The
     // prompt keeps the same link available for an explicit user tap.
     try {
-      if (autoOpen && href) openFreighter(href);
+      if (autoOpen && href && document.visibilityState !== "hidden") openFreighter(href);
     } catch {
       /* The explicit link remains available. */
     }
     const result = await Promise.race([pending, cancelled]);
-    await whenVisible();
+    if (waitForReturn) await whenVisible();
     return result;
   } finally {
     clearTimeout(timer);
@@ -354,9 +356,18 @@ export async function signMobileTransaction(
       prompt.cancel !== owner
     )
       return;
-    // A real tap on this link preserves mobile-browser user activation. Neither
-    // an automatic redirect nor a premature fallback can suspend an unsent request.
-    setPrompt({ ...prompt, href: freighterRequestDeepLink(topic, sent.data.id) });
+    const href = freighterRequestDeepLink(topic, sent.data.id);
+    setPrompt({ ...prompt, href });
+    // Publish first, then bring Freighter forward. If it is already foregrounded,
+    // leave it there: WalletConnect delivers the request to its native approval UI.
+    // Browsers that block this asynchronous switch retain the explicit review link.
+    if (document.visibilityState !== "hidden") {
+      try {
+        openFreighter(href);
+      } catch {
+        /* The explicit review link remains available. */
+      }
+    }
   };
   try {
     if (prompt) throw new Error("A Freighter request is already waiting for approval.");
@@ -371,6 +382,7 @@ export async function signMobileTransaction(
         href: null,
         passphrase,
         autoOpen: false,
+        waitForReturn: true,
         onAbandon: () => {
           // Retire an abandoned request's session so it cannot occupy Freighter's
           // approval queue when the player retries. Late signatures are never submitted.
