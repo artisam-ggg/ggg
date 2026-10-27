@@ -50,12 +50,18 @@ Freighter before connecting. Only `stellar_signXDR` is requested.
 The CSP allows the WalletConnect relay WebSocket and its verification endpoints
 and iframe. WalletConnect diagnostic telemetry is disabled. No wallet directory or
 third-party wallet picker is used. Production
-Freighter registers `freighterwallet://` on both platforms. iOS/iPadOS and
-Freighter's Android WebView use `freighterwallet://wc?uri=<encoded URI>`.
+Freighter registers `freighterwallet://wc-redirect` as its native redirect in the
+WalletConnect Explorer. Reown appends `/wc?uri=...` to that redirect. iOS/iPadOS and
+Freighter's Android WebView use `freighterwallet://wc-redirect/wc?uri=<encoded URI>`.
 External Android browsers use
-`intent://wc?uri=<encoded URI>#Intent;scheme=freighterwallet;package=org.stellar.freighterwallet;end`
+`intent://wc-redirect/wc?uri=<encoded URI>#Intent;scheme=freighterwallet;package=org.stellar.freighterwallet;end`
 to target the production Freighter package explicitly. The entire WalletConnect
 URI is encoded into one `uri` parameter and decoded once by the wallet.
+The `wc-redirect` host is required: Freighter's native deep-link handler checks
+that the incoming URL contains its registered redirect before reading `uri`.
+`freighterwallet://wc?uri=...` opens the app but fails that check and is ignored.
+Pairing and signing use WalletConnect v2 through `@walletconnect/sign-client`;
+opening the app is never counted as an approved connection.
 
 ## User flow
 
@@ -150,3 +156,8 @@ References: [Freighter mobile integration](https://github.com/stellar/freighter-
 [WalletConnect request links](https://github.com/reown-com/reown-dotnet/blob/main/src/Reown.Sign.Unity/Runtime/Linker.cs),
 [iOS app scheme](https://github.com/stellar/freighter-mobile/blob/main/ios/freighter-mobile/Info.plist),
 [Android app scheme](https://github.com/stellar/freighter-mobile/blob/main/android/app/build.gradle).
+
+The registered redirect can be checked using the
+[Freighter Explorer lookup](https://github.com/stellar/freighter-developer-docs/blob/main/mobile/featuring-freighter.md).
+See also [Freighter's native redirect guard](https://github.com/stellar/freighter-mobile/blob/main/src/hooks/useWalletKitEventsManager.ts)
+and [Reown's native URL formatting](https://github.com/reown-com/appkit/blob/main/packages/controllers/src/utils/CoreHelperUtil.ts).

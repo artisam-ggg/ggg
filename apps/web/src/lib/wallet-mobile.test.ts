@@ -88,7 +88,7 @@ describe("Freighter Mobile", () => {
       },
     });
     expect(mobile.getMobileWalletPrompt()?.href).toBe(
-      `freighterwallet://wc?uri=${encodeURIComponent(URI)}`,
+      `freighterwallet://wc-redirect/wc?uri=${encodeURIComponent(URI)}`,
     );
     expect(openFreighter).not.toHaveBeenCalled();
     expect(client.request).not.toHaveBeenCalled();
@@ -198,7 +198,9 @@ describe("Freighter Mobile", () => {
     const mobile = await import("./wallet-mobile");
     const pending = mobile.ensureMobileWallet(PASS);
     await vi.waitFor(() =>
-      expect(mobile.getMobileWalletPrompt()?.href).toContain("freighterwallet://wc?uri="),
+      expect(mobile.getMobileWalletPrompt()?.href).toContain(
+        "freighterwallet://wc-redirect/wc?uri=",
+      ),
     );
     approval.resolve(session());
     expect(await pending).toBe(ADDRESS);
@@ -248,10 +250,10 @@ describe("Freighter Mobile", () => {
     expect(openFreighter).not.toHaveBeenCalled();
     emitRequestSent();
     expect(mobile.getMobileWalletPrompt()?.href).toBe(
-      "freighterwallet://wc?requestId=12345&sessionTopic=session-topic",
+      "freighterwallet://wc-redirect/wc?requestId=12345&sessionTopic=session-topic",
     );
     expect(openFreighter).toHaveBeenCalledExactlyOnceWith(
-      "freighterwallet://wc?requestId=12345&sessionTopic=session-topic",
+      "freighterwallet://wc-redirect/wc?requestId=12345&sessionTopic=session-topic",
     );
     signed.resolve({ signedXDR: "SIGNED" });
     expect(await pending).toBe("SIGNED");
