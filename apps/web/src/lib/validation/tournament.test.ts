@@ -256,6 +256,7 @@ describe("joinSchema", () => {
     (email) => {
       expect(
         joinSchema.safeParse({
+          emailVerificationToken: "a".repeat(64),
           playerAddress: G,
           name: "Player One",
           contactNumber: "+1234567890",
@@ -267,19 +268,21 @@ describe("joinSchema", () => {
   it("trims email addresses", () => {
     expect(
       joinSchema.parse({
+        emailVerificationToken: "a".repeat(64),
         playerAddress: G,
         name: "Player One",
         contactNumber: "+1234567890",
-        email: "  player@example.com  ",
+        email: "  player@gmail.com  ",
       }).email,
-    ).toBe("player@example.com");
+    ).toBe("player@gmail.com");
   });
   it("accepts a valid player address, name, and contact number", () => {
     const r = joinSchema.safeParse({
+      emailVerificationToken: "a".repeat(64),
       playerAddress: G,
       name: "Player One",
       contactNumber: "+1-555-123-4567",
-      email: "player@example.com",
+      email: "player@gmail.com",
     });
     expect(r.success).toBe(true);
   });
@@ -287,10 +290,11 @@ describe("joinSchema", () => {
   it("rejects missing or invalid player address", () => {
     expect(
       joinSchema.safeParse({
+        emailVerificationToken: "a".repeat(64),
         playerAddress: "bad",
         name: "Player One",
         contactNumber: "+1-555-123-4567",
-        email: "player@example.com",
+        email: "player@gmail.com",
       }).success,
     ).toBe(false);
   });
@@ -298,10 +302,11 @@ describe("joinSchema", () => {
   it("rejects missing or empty name", () => {
     expect(
       joinSchema.safeParse({
+        emailVerificationToken: "a".repeat(64),
         playerAddress: G,
         name: "",
         contactNumber: "+1-555-123-4567",
-        email: "player@example.com",
+        email: "player@gmail.com",
       }).success,
     ).toBe(false);
   });
@@ -309,10 +314,11 @@ describe("joinSchema", () => {
   it("rejects names containing offensive language", () => {
     expect(
       joinSchema.safeParse({
+        emailVerificationToken: "a".repeat(64),
         playerAddress: G,
         name: "bad_f_u_c_k",
         contactNumber: "+1-555-123-4567",
-        email: "player@example.com",
+        email: "player@gmail.com",
       }).success,
     ).toBe(false);
   });
@@ -320,10 +326,11 @@ describe("joinSchema", () => {
   it("rejects missing or invalid contact number", () => {
     expect(
       joinSchema.safeParse({
+        emailVerificationToken: "a".repeat(64),
         playerAddress: G,
         name: "Player One",
         contactNumber: "12",
-        email: "player@example.com",
+        email: "player@gmail.com",
       }).success,
     ).toBe(false);
   });

@@ -37,7 +37,57 @@ vi.stubGlobal("fetch", mockFetch);
 
 import RegisterPage from "./page";
 
+vi.mock("@/components/auth/EmailVerificationControls", () => ({
+  EmailVerificationControls: ({
+    email,
+    onVerified,
+  }: {
+    email: string;
+    onVerified: (proof: { email: string; token: string; expiresAt: string }) => void;
+  }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onVerified({ email, token: "a".repeat(64), expiresAt: "2099-01-01T00:00:00.000Z" })
+      }
+    >
+      Verify test Gmail
+    </button>
+  ),
+}));
+
+function renderVerifiedPage() {
+  render(<RegisterPage />);
+  fireEvent.change(screen.getByLabelText(/gmail address/i), {
+    target: { value: "organizer@gmail.com" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
+}
+
 describe("/register page", () => {
+  it("requires email verification before posting a signup", async () => {
+    render(<RegisterPage />);
+    fireEvent.change(screen.getByLabelText(/username/i), { target: { value: "alice" } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "securepassword" } });
+    fireEvent.change(screen.getByLabelText(/gmail address/i), {
+      target: { value: "organizer@gmail.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Verify your Gmail/);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("revokes the proof when the signup email changes", async () => {
+    renderVerifiedPage();
+    fireEvent.change(screen.getByLabelText(/username/i), { target: { value: "alice" } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "securepassword" } });
+    fireEvent.change(screen.getByLabelText(/gmail address/i), {
+      target: { value: "other@gmail.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Verify your Gmail/);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -45,7 +95,7 @@ describe("/register page", () => {
   });
 
   it("renders heading, username + password inputs, and submit button", () => {
-    render(<RegisterPage />);
+    renderVerifiedPage();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Create account");
     expect(screen.getByText("Username", { selector: "label" })).toHaveClass(
       "text-sm",
@@ -58,18 +108,18 @@ describe("/register page", () => {
   });
 
   it("password field is type=password", () => {
-    render(<RegisterPage />);
+    renderVerifiedPage();
     expect(screen.getByLabelText(/password/i)).toHaveAttribute("type", "password");
   });
 
   it("shows a link to /login", () => {
-    render(<RegisterPage />);
+    renderVerifiedPage();
     const link = screen.getByRole("link", { name: /sign in/i });
     expect(link).toHaveAttribute("href", "/login");
   });
 
   it("shows field-level validation error for short username without calling fetch", async () => {
-    render(<RegisterPage />);
+    renderVerifiedPage();
 
     await userEvent.type(screen.getByLabelText(/username/i), "ab");
     await userEvent.type(screen.getByLabelText(/password/i), "validpassword123");
@@ -82,7 +132,7 @@ describe("/register page", () => {
   });
 
   it("shows field-level validation error for short password without calling fetch", async () => {
-    render(<RegisterPage />);
+    renderVerifiedPage();
 
     await userEvent.type(screen.getByLabelText(/username/i), "validuser");
     await userEvent.type(screen.getByLabelText(/password/i), "short");
@@ -101,7 +151,7 @@ describe("/register page", () => {
     });
     mockSignIn.mockResolvedValueOnce({ ok: true, error: null });
 
-    render(<RegisterPage />);
+    renderVerifiedPage();
     await userEvent.type(screen.getByLabelText(/username/i), "alice");
     await userEvent.type(screen.getByLabelText(/password/i), "securepassword");
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));
@@ -110,7 +160,12 @@ describe("/register page", () => {
       expect(mockFetch).toHaveBeenCalledWith("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: "alice", password: "securepassword" }),
+        body: JSON.stringify({
+          username: "alice",
+          password: "securepassword",
+          email: "organizer@gmail.com",
+          emailVerificationToken: "a".repeat(64),
+        }),
       });
     });
   });
@@ -122,7 +177,7 @@ describe("/register page", () => {
     });
     mockSignIn.mockResolvedValueOnce({ ok: true, error: null });
 
-    render(<RegisterPage />);
+    renderVerifiedPage();
     await userEvent.type(screen.getByLabelText(/username/i), "alice");
     await userEvent.type(screen.getByLabelText(/password/i), "securepassword");
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));
@@ -144,7 +199,7 @@ describe("/register page", () => {
       json: async () => ({ ok: false, error: "CONFLICT" }),
     });
 
-    render(<RegisterPage />);
+    renderVerifiedPage();
     await userEvent.type(screen.getByLabelText(/username/i), "alice");
     await userEvent.type(screen.getByLabelText(/password/i), "securepassword");
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));
@@ -163,7 +218,7 @@ describe("/register page", () => {
       json: async () => ({ ok: false, error: "CONFLICT" }),
     });
 
-    render(<RegisterPage />);
+    renderVerifiedPage();
     await userEvent.type(screen.getByLabelText(/username/i), "alice");
     await userEvent.type(screen.getByLabelText(/password/i), "securepassword");
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));
@@ -182,7 +237,7 @@ describe("/register page", () => {
     });
     mockSignIn.mockResolvedValueOnce({ ok: true, error: null });
 
-    render(<RegisterPage />);
+    renderVerifiedPage();
     await userEvent.type(screen.getByLabelText(/username/i), "alice");
     await userEvent.type(screen.getByLabelText(/password/i), "securepassword");
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));
@@ -200,7 +255,7 @@ describe("/register page", () => {
     });
     mockSignIn.mockResolvedValueOnce({ ok: true, error: null });
 
-    render(<RegisterPage />);
+    renderVerifiedPage();
     await userEvent.type(screen.getByLabelText(/username/i), "alice");
     await userEvent.type(screen.getByLabelText(/password/i), "securepassword");
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));
@@ -221,7 +276,7 @@ describe("/register page", () => {
     });
     mockSignIn.mockResolvedValueOnce({ ok: false, error: "CredentialsSignin" });
 
-    render(<RegisterPage />);
+    renderVerifiedPage();
     await userEvent.type(screen.getByLabelText(/username/i), "alice");
     await userEvent.type(screen.getByLabelText(/password/i), "securepassword");
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));
@@ -235,7 +290,7 @@ describe("/register page", () => {
     // Never resolves — keeps the button disabled
     mockFetch.mockImplementationOnce(() => new Promise(() => {}));
 
-    render(<RegisterPage />);
+    renderVerifiedPage();
     await userEvent.type(screen.getByLabelText(/username/i), "alice");
     await userEvent.type(screen.getByLabelText(/password/i), "securepassword");
     fireEvent.click(screen.getByRole("button", { name: /create account/i }));
@@ -246,12 +301,12 @@ describe("/register page", () => {
   });
 
   it("submit button has label-caps class", () => {
-    render(<RegisterPage />);
+    renderVerifiedPage();
     expect(screen.getByRole("button", { name: /create account/i })).toHaveClass("label-caps");
   });
 
   it("submit button has bg-primary class", () => {
-    render(<RegisterPage />);
+    renderVerifiedPage();
     expect(screen.getByRole("button", { name: /create account/i })).toHaveClass("bg-primary");
   });
 });

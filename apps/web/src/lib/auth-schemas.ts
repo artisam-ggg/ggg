@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { passwordSchema } from "@/lib/password-schema";
+import { gmailSchema, emailVerificationTokenSchema } from "@/lib/validation/email-verification";
 
 export const credentialsSchema = z.object({
   username: z
@@ -12,3 +13,8 @@ export const credentialsSchema = z.object({
 });
 
 export type CredentialsInput = z.infer<typeof credentialsSchema>;
+
+export const registrationSchema = credentialsSchema.extend({
+  email: gmailSchema,
+  emailVerificationToken: emailVerificationTokenSchema,
+});

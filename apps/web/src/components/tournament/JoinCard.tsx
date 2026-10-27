@@ -11,7 +11,10 @@ import { JoinParticipantModal } from "./JoinParticipantModal";
 import { Guidelines } from "@/components/ui/Guidelines";
 import { WalletActionNotice } from "./WalletActionNotice";
 import { SettlementDeadline } from "./SettlementDeadline";
-import { signAndSubmit, SubmissionError } from "@/lib/wallet";
+import { ensureWallet, signAndSubmit, SubmissionError } from "@/lib/wallet";
+import { captureWalletConnected } from "@/lib/analytics";
+import { trackWalletSignup } from "@/lib/wallet-signup";
+import { stellarNetworkLabel } from "@/lib/stellar-network";
 import { formatStroops } from "@/lib/format-stroops";
 import { apiResponseSchema } from "@/lib/api";
 
@@ -81,6 +84,9 @@ export function JoinCard(props: JoinCardProps) {
   const [joinStatus, setJoinStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [pendingSubmission, setPendingSubmission] = useState<{ txHash: string } | null>(null);
   const statusRequest = useRef<AbortController | null>(null);
+  const joining = useRef(false);
+  const joinAttempt = useRef(0);
+  const [progressMessage, setProgressMessage] = useState<string | undefined>();
 
   const submitting = phase === "signing" || phase === "submitting";
   const full =
@@ -114,11 +120,21 @@ export function JoinCard(props: JoinCardProps) {
     return () => clearTimeout(timeout);
   }, [alreadyJoined, awaitingConfirmation, refreshAttempts, refreshExhausted, router]);
 
-  useEffect(() => () => statusRequest.current?.abort(), []);
+  useEffect(
+    () => () => {
+      statusRequest.current?.abort();
+      joinAttempt.current += 1;
+    },
+    [],
+  );
 
-  function handleConnected(nextPlayer: string | null) {
+  async function handleConnected(
+    nextPlayer: string | null,
+    preserveJoinState = false,
+  ): Promise<"ready" | "pending" | "error"> {
     statusRequest.current?.abort();
-    if (nextPlayer !== player) {
+    if (nextPlayer !== player && !preserveJoinState) {
+      joinAttempt.current += 1;
       setShowJoinModal(false);
       setPhase("idle");
       setErrorMsg(null);
@@ -129,66 +145,108 @@ export function JoinCard(props: JoinCardProps) {
     setPlayer(nextPlayer);
     if (!nextPlayer) {
       setJoinStatus("idle");
-      return;
+      return "error";
     }
 
     const controller = new AbortController();
     statusRequest.current = controller;
     setJoinStatus("loading");
-    void fetch(`/api/participations?playerAddress=${encodeURIComponent(nextPlayer)}`, {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        const parsed = joinStatusResponseSchema.safeParse(await response.json());
-        if (!response.ok || !parsed.success || !parsed.data.ok) {
-          throw new Error("Could not verify prior join submissions");
-        }
-        const pending = parsed.data.data.pendingJoinSubmissions.find(
-          (submission) => submission.tournamentId === props.tournamentId,
-        );
-        setPendingSubmission(pending ? { txHash: pending.txHash } : null);
-        setJoinStatus("ready");
-      })
-      .catch((reason: unknown) => {
-        if (reason instanceof DOMException && reason.name === "AbortError") return;
-        setPendingSubmission(null);
-        setJoinStatus("error");
-      });
+    try {
+      const response = await fetch(
+        `/api/participations?playerAddress=${encodeURIComponent(nextPlayer)}`,
+        {
+          signal: controller.signal,
+        },
+      );
+      const parsed = joinStatusResponseSchema.safeParse(await response.json());
+      if (!response.ok || !parsed.success || !parsed.data.ok) {
+        throw new Error("Could not verify prior join submissions");
+      }
+      const pending = parsed.data.data.pendingJoinSubmissions.find(
+        (submission) => submission.tournamentId === props.tournamentId,
+      );
+      if (controller.signal.aborted) return "error";
+      setPendingSubmission(pending ? { txHash: pending.txHash } : null);
+      setJoinStatus("ready");
+      return pending ? "pending" : "ready";
+    } catch (reason: unknown) {
+      if (
+        controller.signal.aborted ||
+        (reason instanceof DOMException && reason.name === "AbortError")
+      )
+        return "error";
+      setPendingSubmission(null);
+      setJoinStatus("error");
+      return "error";
+    }
   }
 
   async function handleJoinSubmit({
     name,
     contactNumber,
     email,
+    emailVerificationToken,
   }: {
     name: string;
     contactNumber: string;
     email: string;
+    emailVerificationToken: string;
   }) {
-    if (
-      !player ||
-      joinStatus !== "ready" ||
-      submitting ||
-      awaitingConfirmation ||
-      registered ||
-      full
-    )
-      return;
+    if (joining.current || submitting || awaitingConfirmation || registered || full) return;
+    joining.current = true;
+    const attempt = ++joinAttempt.current;
     setShowJoinModal(false);
     setErrorMsg(null);
     setRefreshAttempts(0);
     setTransaction(null);
     setPhase("submitting");
     let network: "testnet" | "public" | null = null;
+    let connectedPlayer: string | null = null;
 
     try {
+      // Player details and inbox verification are complete before any wallet call.
+      setProgressMessage("Connecting your wallet…");
+      const address = await ensureWallet(props.passphrase);
+      connectedPlayer = address;
+      if (attempt !== joinAttempt.current) return;
+      if (address !== player) {
+        const context = {
+          tournamentId: props.tournamentId,
+          network: stellarNetworkLabel(props.passphrase),
+        };
+        captureWalletConnected(address, "PLAYER", context);
+        void trackWalletSignup(address, "PLAYER", context);
+      }
+      setProgressMessage("Checking your registration…");
+      const prior = await handleConnected(address, true);
+      if (attempt !== joinAttempt.current) return;
+      if (
+        props.confirmedParticipants.some((participant) => participant.playerAddress === address)
+      ) {
+        setPhase("idle");
+        return;
+      }
+      if (prior === "pending") {
+        setPhase("awaitingConfirmation");
+        return;
+      }
+      if (prior !== "ready")
+        throw new Error("Prior join status could not be verified. Please try again.");
+      setProgressMessage("Preparing your registration…");
       // 1. Build unsigned XDR and save the participant's registration details on the server.
       const buildRes = await fetch(`/api/tournaments/${props.tournamentId}/join`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ playerAddress: player, name, contactNumber, email }),
+        body: JSON.stringify({
+          playerAddress: address,
+          name,
+          contactNumber,
+          email,
+          emailVerificationToken,
+        }),
       });
       const built = joinResponseSchema.safeParse(await buildRes.json());
+      if (attempt !== joinAttempt.current) return;
       if (!built.success) throw new Error("Failed to build join transaction");
       if (!built.data.ok) {
         throw new Error(
@@ -202,17 +260,19 @@ export function JoinCard(props: JoinCardProps) {
 
       // 2. Sign (Freighter) + submit.
       setPhase("signing");
+      setProgressMessage("Review the transaction in Freighter.");
       const result = await signAndSubmit(
         built.data.data.unsignedXdr,
         "join",
         `/api/tournaments/${props.tournamentId}/submit`,
         props.passphrase,
-        { walletAddress: player, email, username: name, contactNumber },
+        { walletAddress: address, email, username: name, contactNumber },
       );
+      if (attempt !== joinAttempt.current) return;
 
       // 3. Success — refresh so the participant list / pool updates.
       setTransaction({
-        playerAddress: player,
+        playerAddress: address,
         txHash: result.txHash,
         network,
         status: "confirmed",
@@ -220,14 +280,15 @@ export function JoinCard(props: JoinCardProps) {
       setPhase("success");
       router.refresh();
     } catch (e: unknown) {
+      if (attempt !== joinAttempt.current) return;
       if (
         e instanceof SubmissionError &&
         e.details.retryable === true &&
         e.details.txHash !== undefined
       ) {
-        if (network) {
+        if (network && connectedPlayer) {
           setTransaction({
-            playerAddress: player,
+            playerAddress: connectedPlayer,
             txHash: e.details.txHash,
             network,
             status: "pending",
@@ -236,9 +297,14 @@ export function JoinCard(props: JoinCardProps) {
         setPhase("awaitingConfirmation");
         return;
       }
-      if (e instanceof SubmissionError && e.details.txHash !== undefined && network) {
+      if (
+        e instanceof SubmissionError &&
+        e.details.txHash !== undefined &&
+        network &&
+        connectedPlayer
+      ) {
         setTransaction({
-          playerAddress: player,
+          playerAddress: connectedPlayer,
           txHash: e.details.txHash,
           network,
           status: "failed",
@@ -246,6 +312,9 @@ export function JoinCard(props: JoinCardProps) {
       }
       setPhase("error");
       setErrorMsg(e instanceof Error ? e.message : "Join failed");
+    } finally {
+      joining.current = false;
+      setProgressMessage(undefined);
     }
   }
 
@@ -298,20 +367,24 @@ export function JoinCard(props: JoinCardProps) {
         )}
 
         <div data-testid="join-actions" className="flex flex-col items-start gap-3">
-          <WalletButton
-            expectedPassphrase={props.passphrase}
-            onConnected={handleConnected}
-            analyticsRole="PLAYER"
-            tournamentId={props.tournamentId}
-          />
+          {player && (
+            <WalletButton
+              key={player}
+              initialAddress={player}
+              expectedPassphrase={props.passphrase}
+              onConnected={(address) => {
+                void handleConnected(address);
+              }}
+              analyticsRole="PLAYER"
+              tournamentId={props.tournamentId}
+            />
+          )}
 
           {!registered && (
             <button
               type="button"
               onClick={() => setShowJoinModal(true)}
-              disabled={
-                !player || joinStatus !== "ready" || submitting || awaitingConfirmation || full
-              }
+              disabled={submitting || awaitingConfirmation || full}
               className="brutalist-border label-caps bg-electric-violet-strong px-6 py-3 italic text-background transition-transform hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
             >
               {full ? "Full — registration closed" : "Join Tournament"}
@@ -323,7 +396,7 @@ export function JoinCard(props: JoinCardProps) {
             {full
               ? "Full — registration closed. Results and receipts remain available."
               : !player
-                ? "Connect Freighter to enable Join Tournament."
+                ? "Enter your player details and verify Gmail before continuing to your wallet."
                 : joinStatus === "loading"
                   ? "Checking this wallet for an earlier join submission."
                   : joinStatus === "error"
@@ -420,18 +493,22 @@ export function JoinCard(props: JoinCardProps) {
       <SubmitStateModal
         open={submitting || phase === "success"}
         phase={phase === "awaitingConfirmation" ? "idle" : phase}
-        {...(phase === "success" ? { message: "Registration confirmed" } : {})}
+        {...(phase === "success"
+          ? { message: "Registration confirmed" }
+          : progressMessage
+            ? { message: progressMessage }
+            : {})}
         onClose={onModalClose}
       />
-      {player && (
-        <JoinParticipantModal
-          open={showJoinModal}
-          playerAddress={player}
-          onClose={() => setShowJoinModal(false)}
-          onSubmit={handleJoinSubmit}
-          isSubmitting={submitting}
-        />
-      )}
+      <JoinParticipantModal
+        open={showJoinModal}
+        {...(player ? { playerAddress: player } : {})}
+        tournamentId={props.tournamentId}
+        key={props.tournamentId}
+        onClose={() => setShowJoinModal(false)}
+        onSubmit={handleJoinSubmit}
+        isSubmitting={submitting}
+      />
     </div>
   );
 }

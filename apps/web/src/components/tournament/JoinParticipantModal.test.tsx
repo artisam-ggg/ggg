@@ -2,10 +2,30 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { JoinParticipantModal } from "./JoinParticipantModal";
 
+vi.mock("@/components/auth/EmailVerificationControls", () => ({
+  EmailVerificationControls: ({
+    email,
+    onVerified,
+  }: {
+    email: string;
+    onVerified: (proof: { email: string; token: string; expiresAt: string }) => void;
+  }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onVerified({ email, token: "a".repeat(64), expiresAt: "2099-01-01T00:00:00.000Z" })
+      }
+    >
+      Verify test Gmail
+    </button>
+  ),
+}));
+
 describe("JoinParticipantModal", () => {
   it("does not render when open is false", () => {
     render(
       <JoinParticipantModal
+        tournamentId="t_1"
         open={false}
         playerAddress="GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"
         onClose={vi.fn()}
@@ -18,6 +38,7 @@ describe("JoinParticipantModal", () => {
   it("renders modal dialog and requires name and contact number", () => {
     render(
       <JoinParticipantModal
+        tournamentId="t_1"
         open={true}
         playerAddress="GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"
         onClose={vi.fn()}
@@ -37,6 +58,7 @@ describe("JoinParticipantModal", () => {
   it("shows error and keeps submit disabled when name contains profanity", () => {
     render(
       <JoinParticipantModal
+        tournamentId="t_1"
         open={true}
         playerAddress="GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"
         onClose={vi.fn()}
@@ -58,6 +80,7 @@ describe("JoinParticipantModal", () => {
     const handleSubmit = vi.fn();
     render(
       <JoinParticipantModal
+        tournamentId="t_1"
         open={true}
         playerAddress="GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"
         onClose={vi.fn()}
@@ -75,24 +98,32 @@ describe("JoinParticipantModal", () => {
     expect(submitBtn).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/email address/i), { target: { value: "invalid" } });
     expect(submitBtn).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent(/valid email/i);
+    expect(screen.getByRole("alert")).toHaveTextContent(/valid Gmail/i);
     fireEvent.change(screen.getByLabelText(/email address/i), {
-      target: { value: "player@example.com" },
+      target: { value: "player@gmail.com" },
     });
+    expect(submitBtn).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
     expect(submitBtn).not.toBeDisabled();
     fireEvent.click(submitBtn);
 
     expect(handleSubmit).toHaveBeenCalledWith({
       name: "CoolPlayer99",
       contactNumber: "+1-555-0123",
-      email: "player@example.com",
+      email: "player@gmail.com",
+      emailVerificationToken: "a".repeat(64),
     });
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: "other@gmail.com" },
+    });
+    expect(submitBtn).toBeDisabled();
   });
 
   it("triggers onClose when Cancel is clicked", () => {
     const handleClose = vi.fn();
     render(
       <JoinParticipantModal
+        tournamentId="t_1"
         open={true}
         playerAddress="GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"
         onClose={handleClose}
@@ -108,6 +139,7 @@ describe("JoinParticipantModal", () => {
     const handleClose = vi.fn();
     render(
       <JoinParticipantModal
+        tournamentId="t_1"
         open={true}
         playerAddress="GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"
         onClose={handleClose}
@@ -123,6 +155,7 @@ describe("JoinParticipantModal", () => {
     const handleClose = vi.fn();
     render(
       <JoinParticipantModal
+        tournamentId="t_1"
         open={true}
         playerAddress="GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"
         onClose={handleClose}
@@ -138,6 +171,7 @@ describe("JoinParticipantModal", () => {
   it("updates character counters when typing name and contact", () => {
     render(
       <JoinParticipantModal
+        tournamentId="t_1"
         open={true}
         playerAddress="GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"
         onClose={vi.fn()}

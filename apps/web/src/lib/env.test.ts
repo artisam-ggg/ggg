@@ -24,6 +24,17 @@ const valid: Record<string, string> = {
 };
 
 describe("parseEnv", () => {
+  it("rejects configured passwords that the login form cannot accept", () => {
+    expect(() => parseEnv({ ...valid, ADMIN_PASSWORD: "123456789" })).toThrowError(
+      /ADMIN_PASSWORD/,
+    );
+  });
+  it("normalizes the configured username using the login rules", () => {
+    expect(parseEnv({ ...valid, ADMIN_USERNAME: "  admin  " }).ADMIN_USERNAME).toBe("admin");
+    expect(() => parseEnv({ ...valid, ADMIN_USERNAME: "invalid username" })).toThrowError(
+      /ADMIN_USERNAME/,
+    );
+  });
   it("parses a complete valid environment", () => {
     const env = parseEnv(valid);
     expect(env.STELLAR_NETWORK).toBe("testnet");
