@@ -11,7 +11,7 @@ import { JoinParticipantModal } from "./JoinParticipantModal";
 import { Guidelines } from "@/components/ui/Guidelines";
 import { WalletActionNotice } from "./WalletActionNotice";
 import { SettlementDeadline } from "./SettlementDeadline";
-import { ensureWallet, signAndSubmit, SubmissionError } from "@/lib/wallet";
+import { ensureWallet, signAndSubmit, SubmissionError, type WalletTransport } from "@/lib/wallet";
 import { captureWalletConnected } from "@/lib/analytics";
 import { trackWalletSignup } from "@/lib/wallet-signup";
 import { stellarNetworkLabel } from "@/lib/stellar-network";
@@ -76,6 +76,7 @@ type JoinTransaction = {
 export function JoinCard(props: JoinCardProps) {
   const router = useRouter();
   const [player, setPlayer] = useState<string | null>(null);
+  const [walletTransport, setWalletTransport] = useState<WalletTransport>("auto");
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -186,11 +187,13 @@ export function JoinCard(props: JoinCardProps) {
     contactNumber,
     email,
     emailVerificationToken,
+    walletTransport,
   }: {
     name: string;
     contactNumber: string;
     email: string;
     emailVerificationToken: string;
+    walletTransport: WalletTransport;
   }) {
     if (joining.current || submitting || awaitingConfirmation || registered || full) return;
     joining.current = true;
@@ -206,9 +209,10 @@ export function JoinCard(props: JoinCardProps) {
     try {
       // Player details and inbox verification are complete before any wallet call.
       setProgressMessage("Connecting your wallet…");
-      const address = await ensureWallet(props.passphrase);
+      const address = await ensureWallet(props.passphrase, walletTransport);
       connectedPlayer = address;
       if (attempt !== joinAttempt.current) return;
+      setWalletTransport(walletTransport);
       if (address !== player) {
         const context = {
           tournamentId: props.tournamentId,
@@ -267,6 +271,7 @@ export function JoinCard(props: JoinCardProps) {
         `/api/tournaments/${props.tournamentId}/submit`,
         props.passphrase,
         { walletAddress: address, email, username: name, contactNumber },
+        walletTransport,
       );
       if (attempt !== joinAttempt.current) return;
 
@@ -374,6 +379,7 @@ export function JoinCard(props: JoinCardProps) {
               key={player}
               initialAddress={player}
               expectedPassphrase={props.passphrase}
+              transport={walletTransport}
               onConnected={(address) => {
                 void handleConnected(address);
               }}

@@ -24,8 +24,37 @@ describe("MobileWalletPrompt", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     snapshot.current = null;
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone Safari");
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("shows a pairing QR code on desktop without a native app link", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Desktop Chrome");
+    snapshot.current = {
+      kind: "connect",
+      href: "freighterwallet://wc?uri=encoded",
+      pairingUri: "wc:pairing@2?symKey=test",
+      cancel,
+    };
+    render(<MobileWalletPrompt />);
+    expect(screen.getByRole("img", { name: /wallet connection qr code/i })).toBeInTheDocument();
+    expect(screen.getByText(/scan this QR code with its QR scanner/i)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Connect in Freighter" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/Waiting for your phone/);
+  });
+
+  it("keeps desktop transaction approval on the phone", () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Desktop Chrome");
+    snapshot.current = { kind: "sign", href: "freighterwallet://wc?requestId=1", cancel };
+    render(<MobileWalletPrompt />);
+    expect(
+      screen.getByText(/approve the transaction. Keep this browser tab open/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Review transaction/ })).not.toBeInTheDocument();
+  });
 
   it("is hidden outside a wallet request", () => {
     render(<MobileWalletPrompt />);

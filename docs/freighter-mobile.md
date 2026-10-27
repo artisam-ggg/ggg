@@ -1,8 +1,10 @@
 # Freighter Mobile
 
 Mobile Safari and Chrome use WalletConnect v2 to open the Freighter iOS or Android
-app. Desktop browsers and Freighter's own in-app browser continue to use the
-injected Freighter API when it is available. Both transports return signed XDR to
+app. Players on desktop can also choose **Connect wallet on phone** and scan a
+WalletConnect QR code with Freighter. **Connect Freighter** uses the injected
+Freighter API when available and WalletConnect on external mobile browsers.
+Both transports return signed XDR to
 the existing server submission endpoint; Freighter never submits on the app's
 behalf.
 
@@ -57,9 +59,17 @@ URI is encoded into one `uri` parameter and decoded once by the wallet.
 
 ## User flow
 
-- Players first choose **Join Tournament**, complete their player details and
-  Gmail verification, then choose **Continue to Wallet**. No wallet connection
-  request is made while entering or verifying those details.
+- Players first choose **Join Tournament** and complete their player details and
+  Gmail verification. Successful verification automatically displays **Connect
+  Wallet** when the details are valid. If the details are completed after
+  verification, **Continue to Wallet** opens the same step. No wallet connection
+  request is made before the player chooses a connection method.
+- Choose **Connect Freighter** for the extension or the app on the current phone,
+  or **Connect wallet on phone** to use Freighter Mobile from any browser. On a
+  desktop, open Freighter's QR scanner on the phone and scan the displayed pairing
+  QR. Approve the connection, then the registration transaction, on the phone;
+  leave the desktop tab open. Signing and wallet re-checks keep using the chosen
+  phone connection, even when a browser extension is also installed.
 - The site prepares the WalletConnect connection, then displays **Connect in
   Freighter**. Tap that action to open the app with the complete pairing request.
   Connection navigation happens from this user gesture, not from an asynchronous
@@ -73,7 +83,8 @@ URI is encoded into one `uri` parameter and decoded once by the wallet.
   continue.
 - Transaction actions first show **Preparing transaction**. Once WalletConnect
   confirms the matching request is published, the app automatically opens
-  Freighter if the browser is foregrounded. If Freighter is already open, the
+  Freighter if the browser is on a phone and foregrounded. Desktop browsers stay
+  on the tournament page while approval happens on the phone. If Freighter is already open, the
   request reaches its WalletConnect listener without switching back to the
   browser first. If automatic opening is blocked, tap **Review transaction in
   Freighter** as a fallback. The link includes the request ID and session topic;
@@ -122,6 +133,16 @@ Use an HTTPS deployment with a valid project ID and real Freighter installations
 5. Check wrong-network approval, wallet-side disconnect, account changes, page
    reload, and a device without Freighter installed.
 6. Check desktop extension connection, network mismatch, signing, and disconnect.
+7. On desktop, verify Gmail and confirm the wallet choices appear automatically.
+   Choose **Connect wallet on phone** and scan the pairing QR using Freighter.
+   Approve connection and signing on the phone for both free and paid joins.
+   Confirm the desktop browser stays on the tournament page and the registration
+   confirms. Repeat with a Freighter extension installed; ensure the phone signs
+   and **Re-check Wallet** checks that same connection.
+8. Verify Gmail before filling the other required details; ensure wallet actions
+   stay unavailable until the details are valid. Let verification expire at the
+   wallet chooser, then confirm that re-verification is required. Cancel and retry
+   the connection without re-entering details while verification is still valid.
 
 References: [Freighter mobile integration](https://github.com/stellar/freighter-developer-docs/tree/main/mobile),
 [Freighter mobile-browser connection guide](https://help.freighter.app/article/y848tzczm2-how-do-i-connect-to-dapps),

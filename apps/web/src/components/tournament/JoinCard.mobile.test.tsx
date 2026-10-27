@@ -37,7 +37,9 @@ vi.mock("@/lib/analytics", () => ({
   captureWalletTransactionSucceeded: vi.fn(),
 }));
 vi.mock("@/lib/wallet-signup", () => ({ trackWalletSignup: vi.fn() }));
-vi.mock("qrcode.react", () => ({ QRCodeSVG: () => <div /> }));
+vi.mock("qrcode.react", () => ({
+  QRCodeSVG: ({ value }: { value: string }) => <div data-testid="qr" data-value={value} />,
+}));
 vi.mock("@/components/auth/EmailVerificationControls", () => ({
   EmailVerificationControls: ({
     email,
@@ -99,6 +101,8 @@ describe("mobile player wallet handoff", () => {
   it.each([
     ["Android Chrome", "0", "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile"],
     ["Android Chrome", "10000000", "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile"],
+    ["Desktop Chrome", "0", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140"],
+    ["Desktop Chrome", "10000000", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140"],
     [
       "iPhone Safari",
       "0",
@@ -110,8 +114,9 @@ describe("mobile player wallet handoff", () => {
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18 Mobile Safari",
     ],
   ])(
-    "%s with entry fee %s sends the transaction while the player stays in Freighter",
+    "%s with entry fee %s connects and signs with Freighter on the phone",
     async (_browser, entryFee, userAgent) => {
+      const onPhone = /Android|iPhone/.test(userAgent);
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
       const approval = deferred<ReturnType<typeof session>>();
       const signed = deferred<{ signedXDR: string }>();
@@ -165,29 +170,44 @@ describe("mobile player wallet handoff", () => {
       });
       expect(mocks.open).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
-      fireEvent.click(screen.getByRole("button", { name: "Continue to Wallet" }));
-      const connect = await screen.findByRole("link", { name: "Connect in Freighter" });
+      expect(screen.getByRole("dialog", { name: "Connect Wallet" })).toBeInTheDocument();
+      expect(mocks.client.connect).not.toHaveBeenCalled();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: onPhone ? "Connect Freighter" : "Connect wallet on phone",
+        }),
+      );
+      await screen.findByRole("dialog", { name: "Connect Freighter" });
+      const qr = screen.getByRole("img", { name: /wallet connection qr code/i });
+      expect(qr.querySelector("[data-value]")).toHaveAttribute("data-value", URI);
       const scheme = userAgent.includes("Android") ? "intent" : "freighterwallet";
       const suffix =
         scheme === "intent"
           ? "#Intent;scheme=freighterwallet;package=org.stellar.freighterwallet;end"
           : "";
-      expect(connect).toHaveAttribute(
-        "href",
-        `${scheme}://wc?uri=${encodeURIComponent(URI)}${suffix}`,
-      );
       expect(mocks.open).not.toHaveBeenCalled();
       expect(mocks.client.request).not.toHaveBeenCalled();
-      connect.addEventListener("click", (event) => {
-        event.preventDefault();
-        visibility = "hidden";
-      });
-      fireEvent.click(connect);
+      if (onPhone) {
+        const connect = screen.getByRole("link", { name: "Connect in Freighter" });
+        expect(connect).toHaveAttribute(
+          "href",
+          `${scheme}://wc?uri=${encodeURIComponent(URI)}${suffix}`,
+        );
+        connect.addEventListener("click", (event) => {
+          event.preventDefault();
+          visibility = "hidden";
+        });
+        fireEvent.click(connect);
+      } else {
+        expect(
+          screen.queryByRole("link", { name: "Connect in Freighter" }),
+        ).not.toBeInTheDocument();
+      }
       await act(async () => {
         approval.resolve(session());
       });
       await waitFor(() => expect(mocks.client.request).toHaveBeenCalledOnce());
-      expect(visibility).toBe("hidden");
+      expect(visibility).toBe(onPhone ? "hidden" : "visible");
       expect(built).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           playerAddress: ADDRESS,
@@ -210,19 +230,27 @@ describe("mobile player wallet handoff", () => {
             listener({ ...mocks.client.request.mock.calls[0]![0], id: 12345 }),
           );
       });
-      const review = screen.getByRole("link", { name: "Review transaction in Freighter" });
-      expect(review).toHaveAttribute(
-        "href",
-        `${scheme}://wc?requestId=12345&sessionTopic=session-topic${suffix}`,
-      );
+      if (onPhone) {
+        const review = screen.getByRole("link", { name: "Review transaction in Freighter" });
+        expect(review).toHaveAttribute(
+          "href",
+          `${scheme}://wc?requestId=12345&sessionTopic=session-topic${suffix}`,
+        );
+      } else {
+        expect(
+          screen.queryByRole("link", { name: "Review transaction in Freighter" }),
+        ).not.toBeInTheDocument();
+      }
       // The request reaches the already-open wallet without another browser tap.
       expect(mocks.open).not.toHaveBeenCalled();
       await act(async () => {
         signed.resolve({ signedXDR: signedXdr });
       });
-      expect(submitted).not.toHaveBeenCalled();
-      visibility = "visible";
-      fireEvent(document, new Event("visibilitychange"));
+      if (onPhone) {
+        expect(submitted).not.toHaveBeenCalled();
+        visibility = "visible";
+        fireEvent(document, new Event("visibilitychange"));
+      }
       await waitFor(() =>
         expect(submitted).toHaveBeenCalledExactlyOnceWith({ signedXdr, intent: "join" }),
       );

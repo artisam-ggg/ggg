@@ -55,6 +55,32 @@ afterEach(() => vi.mocked(isMobileBrowser).mockReturnValue(false));
 describe("mobile wallet routing", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("connects to a phone from desktop even when a browser extension is available", async () => {
+    expect(await ensureWallet(PASS, "mobile")).toBe(participant.walletAddress);
+    expect(ensureMobileWallet).toHaveBeenCalledExactlyOnceWith(PASS);
+    expect(mocked.isConnected).not.toHaveBeenCalled();
+    expect(mocked.requestAccess).not.toHaveBeenCalled();
+  });
+
+  it("signs with the selected phone instead of switching to the desktop extension", async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
+      Response.json({ ok: true, data: { txHash: "PHONE_TX" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      signAndSubmit("U", "join", "/submit", PASS, participant, "mobile"),
+    ).resolves.toEqual({
+      txHash: "PHONE_TX",
+    });
+    expect(signMobileTransaction).toHaveBeenCalledWith("U", PASS, participant.walletAddress);
+    expect(mocked.isConnected).not.toHaveBeenCalled();
+    expect(mocked.signTransaction).not.toHaveBeenCalled();
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
+      signedXdr: "MOBILE_SIGNED",
+      intent: "join",
+    });
+  });
+
   it("connects mobile browsers without an injected API through WalletConnect", async () => {
     vi.mocked(isMobileBrowser).mockReturnValue(true);
     mocked.isConnected.mockResolvedValueOnce({ isConnected: false });
