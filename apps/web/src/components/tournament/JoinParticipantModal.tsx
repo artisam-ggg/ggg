@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useId, useEffect } from "react";
+import { Portal } from "radix-ui";
 import { Lock, User, Phone, Mail, X, ShieldCheck } from "lucide-react";
 import { validateParticipantName, validateContactNumber } from "@/lib/validation/name-filter";
 
@@ -95,7 +96,7 @@ export function JoinParticipantModal({
     });
   }
 
-  return (
+  const modal = (
     <div
       role="dialog"
       aria-modal="true"
@@ -318,4 +319,6 @@ export function JoinParticipantModal({
       </div>
     </div>
   );
+
+  return <Portal.Root asChild>{modal}</Portal.Root>;
 }
