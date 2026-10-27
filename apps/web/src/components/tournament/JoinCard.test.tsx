@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/components/auth/EmailVerificationControls", () => ({
@@ -89,7 +89,7 @@ const baseProps = {
   settlementDeadline: 1_800_000_000,
 };
 
-function triggerJoinAndFillModal(name = "TestPlayer", contact = "+1 555-0199") {
+async function triggerJoinAndFillModal(name = "TestPlayer", contact = "+1 555-0199") {
   fireEvent.click(screen.getByRole("button", { name: /join tournament/i }));
   fireEvent.change(screen.getByLabelText(/participant name/i), { target: { value: name } });
   fireEvent.change(screen.getByLabelText(/contact number/i), { target: { value: contact } });
@@ -97,7 +97,11 @@ function triggerJoinAndFillModal(name = "TestPlayer", contact = "+1 555-0199") {
     target: { value: "player@gmail.com" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
-  fireEvent.click(screen.getByRole("button", { name: "Connect Freighter" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Connect Freighter" }));
+  });
+  const continueEntry = screen.queryByRole("button", { name: "Continue to tournament entry" });
+  if (continueEntry) fireEvent.click(continueEntry);
 }
 
 describe("JoinCard", () => {
@@ -141,7 +145,7 @@ describe("JoinCard", () => {
       screen.getByText(/free entry still requires your wallet address and a signed registration/i),
     ).toBeInTheDocument();
     expect(mockedEnsureWallet).not.toHaveBeenCalled();
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
     await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
     expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P", "auto");
     const joinRequest = requests.mock.calls.find(([url]) => String(url).endsWith("/join"));
@@ -170,6 +174,7 @@ describe("JoinCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
     expect(mockedEnsureWallet).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Connect wallet on phone" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continue to tournament entry" }));
     await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
     expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P", "mobile");
     expect(mockedSignAndSubmit.mock.calls[0]?.[5]).toBe("mobile");
@@ -182,10 +187,13 @@ describe("JoinCard", () => {
     mockedEnsureWallet.mockRejectedValueOnce(new Error("Wallet connection cancelled"));
     const requests = mockJoinFetch();
     render(<JoinCard {...baseProps} />);
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
     expect(await screen.findByRole("alert")).toHaveTextContent(/connection cancelled/);
     expect(requests).not.toHaveBeenCalled();
     expect(mockedSignAndSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog").querySelector('[aria-current="step"]')).toHaveTextContent(
+      "Connect wallet",
+    );
   });
 
   it("encodes the tournament join URL instead of a direct payment URI", () => {
@@ -248,7 +256,7 @@ describe("JoinCard", () => {
 
   it("shows truncated address chip after wallet connected", async () => {
     render(<JoinCard {...baseProps} />);
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
     // GPLAYERPLAYERPLAYERPLAYERPLAYERPLAYERPLAYERPLAYERPLAYERP → slice(0,6)=GPLAYE, slice(-5)=AYERP
     await waitFor(() => expect(screen.getByText(/GPLAYE…AYERP/)).toBeInTheDocument());
   });
@@ -260,7 +268,7 @@ describe("JoinCard", () => {
         confirmedParticipants={[{ playerAddress: PLAYER, txHash: "JOIN_TX" }]}
       />,
     );
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
 
     expect(
       await screen.findByRole("heading", { name: /registration confirmed/i }),
@@ -276,7 +284,7 @@ describe("JoinCard", () => {
     mockedUseRouter.mockReturnValue({ refresh: mockRefresh });
 
     render(<JoinCard {...baseProps} />);
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
 
     await waitFor(() =>
       expect(mockedSignAndSubmit).toHaveBeenCalledWith(
@@ -291,6 +299,7 @@ describe("JoinCard", () => {
           contactNumber: "+1 555-0199",
         },
         "auto",
+        expect.any(Function),
       ),
     );
 
@@ -317,7 +326,7 @@ describe("JoinCard", () => {
         ),
     );
     render(<JoinCard {...baseProps} />);
-    triggerJoinAndFillModal("ShadowSniper", "+1-555-987-6543");
+    await triggerJoinAndFillModal("ShadowSniper", "+1-555-987-6543");
 
     await waitFor(() =>
       expect(mockFetch.mock.calls.some(([url]) => url === "/api/tournaments/t_1/join")).toBe(true),
@@ -345,7 +354,7 @@ describe("JoinCard", () => {
     );
 
     render(<JoinCard {...baseProps} />);
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Tournament is full"));
     expect(mockedSignAndSubmit).not.toHaveBeenCalled();
@@ -367,7 +376,7 @@ describe("JoinCard", () => {
     );
 
     render(<JoinCard {...baseProps} />);
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
 
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(
@@ -377,7 +386,7 @@ describe("JoinCard", () => {
     expect(mockedSignAndSubmit).not.toHaveBeenCalled();
   });
 
-  it("Join button is disabled while pending (no double-click)", async () => {
+  it("reopens progress while preparation is pending without starting a duplicate join", async () => {
     let resolveFetch!: (value: Response | PromiseLike<Response>) => void;
     mockJoinFetch(
       () =>
@@ -387,12 +396,14 @@ describe("JoinCard", () => {
     );
 
     render(<JoinCard {...baseProps} />);
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
 
-    // While fetch is in flight, button should be disabled
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /join tournament/i })).toBeDisabled(),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Hide progress" }));
+    const progress = screen.getByRole("button", { name: "View join progress" });
+    expect(progress).toBeEnabled();
+    fireEvent.click(progress);
+    expect(screen.getByRole("dialog", { name: "Preparing tournament entry" })).toBeInTheDocument();
+    expect(mockedEnsureWallet).toHaveBeenCalledOnce();
 
     // Wait until the transaction builder is reached before resolving its request.
     await waitFor(() => expect(resolveFetch).toBeTypeOf("function"));
@@ -414,15 +425,18 @@ describe("JoinCard", () => {
     );
 
     render(<JoinCard {...baseProps} />);
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
 
     expect(await screen.findByText(/submitted and awaiting confirmation/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /view submitted transaction/i })).toHaveAttribute(
       "href",
       "https://stellar.expert/explorer/testnet/tx/TX_PENDING",
     );
-    expect(screen.getByRole("button", { name: /join tournament/i })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: /join tournament/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide progress" }));
+    fireEvent.click(screen.getByRole("button", { name: "View join status" }));
+    expect(
+      screen.queryByRole("button", { name: "Continue to tournament entry" }),
+    ).not.toBeInTheDocument();
     expect(mockedSignAndSubmit).toHaveBeenCalledOnce();
   });
 
@@ -436,7 +450,7 @@ describe("JoinCard", () => {
     );
 
     const { rerender } = render(<JoinCard {...baseProps} />);
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
     expect(await screen.findByText(/submitted and awaiting confirmation/i)).toBeInTheDocument();
 
     rerender(
@@ -455,10 +469,12 @@ describe("JoinCard", () => {
   it("restores a persisted pending guard after reload", async () => {
     mockJoinFetch(undefined, [{ tournamentId: "t_1", txHash: "TX_PENDING" }]);
     render(<JoinCard {...baseProps} />);
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
 
     expect(await screen.findByText(/submitted and awaiting confirmation/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /join tournament/i })).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Continue to tournament entry" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /view submitted transaction/i })).toHaveAttribute(
       "href",
       "https://stellar.expert/explorer/testnet/tx/TX_PENDING",
@@ -468,7 +484,7 @@ describe("JoinCard", () => {
 
   it("does not leak a confirmed transaction across wallet changes", async () => {
     render(<JoinCard {...baseProps} />);
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
     expect(
       await screen.findByRole("heading", { name: /registration confirmed/i }),
     ).toBeInTheDocument();
@@ -493,7 +509,7 @@ describe("JoinCard", () => {
     );
 
     render(<JoinCard {...baseProps} />);
-    triggerJoinAndFillModal();
+    await triggerJoinAndFillModal();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/transaction failed on-chain/i);
     expect(screen.getByRole("link", { name: /view failed transaction/i })).toHaveAttribute(

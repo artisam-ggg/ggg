@@ -98,6 +98,66 @@ describe("mobile player wallet handoff", () => {
     vi.unstubAllGlobals();
   });
 
+  it("recovers from a cancelled transaction without losing the participant details or locking joining", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone Safari");
+    mocks.client.connect.mockResolvedValue({ uri: URI, approval: async () => session() });
+    mocks.client.request.mockReturnValue(new Promise(() => {}));
+    const submitted = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.startsWith("/api/participations?"))
+          return Response.json({ ok: true, data: { pendingJoinSubmissions: [] } });
+        if (url.endsWith("/join"))
+          return Response.json({ ok: true, data: { unsignedXdr: "UNSIGNED", network: "testnet" } });
+        submitted();
+        throw new Error("Unexpected submission");
+      }),
+    );
+    render(
+      <>
+        <JoinCard
+          tournamentId="test-tournament"
+          contractId="C_TEST"
+          entryFee="0"
+          asset="XLM"
+          joinUrl="https://ggg.quest/tournaments/test-tournament"
+          passphrase={PASS}
+          network="testnet"
+          confirmedParticipants={[]}
+          settlementDeadline={4_000_000_000}
+        />
+        <MobileWalletPrompt />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Join Tournament" }));
+    fireEvent.change(screen.getByLabelText(/participant name/i), {
+      target: { value: "MobilePlayer" },
+    });
+    fireEvent.change(screen.getByLabelText(/contact number/i), {
+      target: { value: "+1 555-0199" },
+    });
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: "player@gmail.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect Freighter" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continue to tournament entry" }));
+    await screen.findByRole("dialog", { name: "Approve transaction in Freighter" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Signing cancelled/);
+    expect(submitted).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Review details and retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to details" }));
+    expect(screen.getByLabelText(/participant name/i)).toHaveValue("MobilePlayer");
+    expect(screen.getByLabelText(/email address/i)).toHaveValue("player@gmail.com");
+    fireEvent.click(screen.getByRole("button", { name: "Continue to Wallet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect Freighter" }));
+    expect(
+      await screen.findByRole("button", { name: "Continue to tournament entry" }),
+    ).toBeEnabled();
+  });
+
   it.each([
     ["Android Chrome", "0", "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile"],
     ["Android Chrome", "10000000", "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile"],
@@ -120,6 +180,7 @@ describe("mobile player wallet handoff", () => {
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
       const approval = deferred<ReturnType<typeof session>>();
       const signed = deferred<{ signedXDR: string }>();
+      const submitResponse = deferred<Response>();
       mocks.client.connect.mockResolvedValue({ uri: URI, approval: () => approval.promise });
       mocks.client.request.mockReturnValue(signed.promise);
       const unsignedXdr = entryFee === "0" ? "UNSIGNED_FREE" : "UNSIGNED_PAID";
@@ -137,7 +198,7 @@ describe("mobile player wallet handoff", () => {
           }
           if (url.endsWith("/submit")) {
             submitted(JSON.parse(init!.body as string));
-            return Response.json({ ok: true, data: { txHash: "CONFIRMED_TX" } });
+            return submitResponse.promise;
           }
           throw new Error("Unexpected request");
         }),
@@ -206,8 +267,19 @@ describe("mobile player wallet handoff", () => {
       await act(async () => {
         approval.resolve(session());
       });
+      const connectedStep = await screen.findByRole("dialog", { name: "Wallet connected" });
+      expect(mocks.client.request).not.toHaveBeenCalled();
+      expect(built).not.toHaveBeenCalled();
+      const card = screen.getByTestId("join-actions").closest(".kinetic-glass");
+      expect(card).not.toContainElement(connectedStep);
+      visibility = "visible";
+      fireEvent(document, new Event("visibilitychange"));
+      fireEvent.click(screen.getByRole("button", { name: "Hide progress" }));
+      expect(screen.getByRole("button", { name: "Continue joining" })).toBeEnabled();
+      fireEvent.click(screen.getByRole("button", { name: "Continue joining" }));
+      expect(screen.getByRole("dialog", { name: "Wallet connected" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Continue to tournament entry" }));
       await waitFor(() => expect(mocks.client.request).toHaveBeenCalledOnce());
-      expect(visibility).toBe(onPhone ? "hidden" : "visible");
       expect(built).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           playerAddress: ADDRESS,
@@ -223,6 +295,10 @@ describe("mobile player wallet handoff", () => {
       expect(getMobileWalletPrompt()?.href).toBeNull();
       expect(screen.getByRole("button", { name: /preparing transaction/i })).toBeDisabled();
       expect(submitted).not.toHaveBeenCalled();
+      if (onPhone)
+        mocks.open.mockImplementation(() => {
+          visibility = "hidden";
+        });
       act(() => {
         mocks.listeners
           .get("session_request_sent")
@@ -241,8 +317,8 @@ describe("mobile player wallet handoff", () => {
           screen.queryByRole("link", { name: "Review transaction in Freighter" }),
         ).not.toBeInTheDocument();
       }
-      // The request reaches the already-open wallet without another browser tap.
-      expect(mocks.open).not.toHaveBeenCalled();
+      if (onPhone) expect(mocks.open).toHaveBeenCalledOnce();
+      else expect(mocks.open).not.toHaveBeenCalled();
       await act(async () => {
         signed.resolve({ signedXDR: signedXdr });
       });
@@ -254,6 +330,12 @@ describe("mobile player wallet handoff", () => {
       await waitFor(() =>
         expect(submitted).toHaveBeenCalledExactlyOnceWith({ signedXdr, intent: "join" }),
       );
+      const confirming = screen.getByRole("dialog", { name: "Confirming your entry" });
+      expect(card).not.toContainElement(confirming);
+      expect(confirming.querySelector('[aria-current="step"]')).toHaveTextContent("Confirmation");
+      await act(async () => {
+        submitResponse.resolve(Response.json({ ok: true, data: { txHash: "CONFIRMED_TX" } }));
+      });
       expect(
         await screen.findByRole("heading", { name: "Registration confirmed" }),
       ).toBeInTheDocument();

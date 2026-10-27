@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useId, useEffect } from "react";
+import { useState, useId, useEffect, useLayoutEffect, useRef } from "react";
 import { Portal } from "radix-ui";
 import { Lock, User, Phone, Mail, X, ShieldCheck, Wallet, Smartphone } from "lucide-react";
 import { validateParticipantName, validateContactNumber } from "@/lib/validation/name-filter";
@@ -9,6 +9,7 @@ import { participantEmailSchema } from "@/lib/validation/tournament";
 import { EmailVerificationControls } from "@/components/auth/EmailVerificationControls";
 import type { VerifiedEmail } from "@/lib/validation/email-verification";
 import type { WalletTransport } from "@/lib/wallet";
+import { JoinSteps } from "./JoinSteps";
 
 interface JoinParticipantModalProps {
   open: boolean;
@@ -46,6 +47,11 @@ export function JoinParticipantModal({
   const titleId = useId();
   const nameId = useId();
   const contactId = useId();
+  const panel = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (open && panel.current) panel.current.scrollTop = 0;
+  }, [open, step, verifiedEmail]);
 
   useEffect(() => {
     if (!verifiedEmail) return;
@@ -135,7 +141,10 @@ export function JoinParticipantModal({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-background/80 backdrop-blur-md overflow-y-auto"
     >
-      <div className="relative w-full max-w-[390px] sm:max-w-[420px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[88vh] overflow-y-auto overscroll-contain rounded-2xl border border-outline-variant/80 bg-surface p-4 sm:p-5 shadow-2xl kinetic-glass flex flex-col">
+      <div
+        ref={panel}
+        className="relative w-full max-w-[390px] sm:max-w-[420px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[88vh] overflow-y-auto overscroll-contain rounded-2xl border border-outline-variant/80 bg-surface p-4 sm:p-5 shadow-2xl kinetic-glass flex flex-col"
+      >
         {/* Header Bar */}
         <div className="flex items-start justify-between gap-3 pb-2 border-b border-outline-variant/30">
           <div>
@@ -180,13 +189,15 @@ export function JoinParticipantModal({
           </button>
         </div>
 
+        <JoinSteps current={showWalletStep ? 2 : 1} />
         {showWalletStep ? (
           <div className="mt-4 space-y-3">
             <p role="status" className="text-sm text-primary">
               Gmail verified. Connect your wallet to proceed with joining the tournament.
             </p>
             <p className="text-xs text-on-surface-variant">
-              Approve the connection and registration transaction in Freighter to finish joining.
+              First approve the wallet connection in Freighter, then return here. You will review
+              and approve your tournament entry in the next step.
             </p>
             <button
               type="button"

@@ -17,6 +17,7 @@ interface WalletButtonProps {
   analyticsRole?: WalletRole;
   tournamentId?: string;
   transport?: WalletTransport;
+  disabled?: boolean;
 }
 
 export function WalletButton({
@@ -27,6 +28,7 @@ export function WalletButton({
   analyticsRole = "UNKNOWN",
   tournamentId,
   transport,
+  disabled = false,
 }: WalletButtonProps) {
   const [address, setAddress] = useState<string | null>(initialAddress ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +65,7 @@ export function WalletButton({
           </span>
           <button
             type="button"
-            disabled={connecting}
+            disabled={connecting || disabled}
             onClick={handleConnect}
             className="label-caps text-sm text-acid-yellow focus-visible:outline focus-visible:outline-2 focus-visible:outline-electric-violet-strong disabled:opacity-50"
           >
@@ -71,6 +73,7 @@ export function WalletButton({
           </button>
           <button
             type="button"
+            disabled={disabled}
             onClick={() => {
               attemptId.current += 1;
               setConnecting(false);
@@ -106,6 +109,7 @@ export function WalletButton({
   }
 
   async function handleConnect() {
+    if (disabled) return;
     const currentAttempt = ++attemptId.current;
     setError(null);
     setNotice(null);
@@ -150,7 +154,7 @@ export function WalletButton({
     <div>
       <button
         type="button"
-        disabled={connecting}
+        disabled={connecting || disabled}
         onClick={handleConnect}
         className={cn(
           "label-caps rounded-lg bg-acid-yellow px-4 py-2 text-on-secondary-fixed transition-transform active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-electric-violet-strong disabled:opacity-50",

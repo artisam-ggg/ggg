@@ -204,6 +204,19 @@ describe("signAndSubmit", () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
+  it("does not sign if the account changes between wallet connection and entry approval", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      signAndSubmit("UNSIGNED", "join", "/submit", PASS, {
+        ...participant,
+        walletAddress: "previously-connected-wallet",
+      }),
+    ).rejects.toThrow(/wallet account changed/i);
+    expect(mocked.signTransaction).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("signs then POSTs signed XDR with an Idempotency-Key header and correct body", async () => {
     localStorage.setItem(ANALYTICS_CONSENT_KEY, "accepted");
     const fetchMock = vi.fn(
@@ -215,7 +228,17 @@ describe("signAndSubmit", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const r = await signAndSubmit("UNSIGNED", "deploy", "/api/tournaments/t_1/submit", PASS);
+    const progress = vi.fn();
+    const r = await signAndSubmit(
+      "UNSIGNED",
+      "deploy",
+      "/api/tournaments/t_1/submit",
+      PASS,
+      undefined,
+      "auto",
+      progress,
+    );
+    expect(progress.mock.calls).toEqual([["signing"], ["submitting"]]);
 
     expect(r.txHash).toBe("TX");
     const [callUrl, callInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];

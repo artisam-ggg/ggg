@@ -44,19 +44,24 @@ export function MobileWalletPrompt() {
             data-wallet-private
             className="ph-no-capture relative max-h-[calc(100dvh_-_2rem)] w-full min-w-0 max-w-[24rem] overflow-y-auto overscroll-contain break-words rounded-xl border border-outline-variant bg-surface-container p-5 text-on-surface shadow-2xl sm:p-6"
           >
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">
+              {prompt?.kind === "sign"
+                ? "Transaction approval · wallet connected"
+                : "Wallet connection"}
+            </p>
             <Dialog.Title className="text-xl font-semibold">
-              {prompt?.kind === "sign" ? "Approve in Freighter" : "Connect Freighter"}
+              {prompt?.kind === "sign" ? "Approve transaction in Freighter" : "Connect Freighter"}
             </Dialog.Title>
             <Dialog.Description className="mt-3 text-sm text-on-surface-variant">
               {preparing
-                ? "Preparing your transaction request. Keep this browser open until the review button is ready."
+                ? "Your wallet is connected. Preparing your transaction request. Keep this browser open until the review button is ready."
                 : !onPhone && prompt?.kind === "sign"
                   ? "Unlock Freighter on your phone and approve the transaction. Keep this browser tab open."
                   : !onPhone
-                    ? "Open Freighter on your phone and scan this QR code with its QR scanner. Approve Connect to continue."
+                    ? "Open Freighter on your phone and scan this QR code with its QR scanner. Approve Connect, then continue on this page to review the transaction."
                     : prompt?.kind === "sign"
                       ? "Tap Review transaction in Freighter, unlock the wallet, and approve the transaction. Then return to this browser to continue."
-                      : "Tap Connect in Freighter, unlock the wallet, and approve Connect. If the transaction does not follow, return to this browser to continue."}
+                      : "Tap Connect in Freighter, unlock the wallet, and approve Connect. Then return to this browser to continue. This step connects your wallet; transaction approval comes next."}
             </Dialog.Description>
             {prompt?.networkLabel && (
               <p className="mt-3 text-sm text-on-surface">Network: {prompt.networkLabel}</p>
@@ -131,14 +136,16 @@ export function MobileWalletPrompt() {
                 )}
               </div>
             )}
-            <a
-              href="https://freighter.app/"
-              target="_blank"
-              rel="noreferrer"
-              className="mt-4 inline-block text-sm text-primary underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              Install Freighter
-            </a>
+            {prompt?.kind === "connect" && (
+              <a
+                href="https://freighter.app/"
+                target="_blank"
+                rel="noreferrer"
+                className="mt-4 inline-block text-sm text-primary underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                Install Freighter
+              </a>
+            )}
             <Dialog.Close className="mt-5 block w-full rounded-lg border border-outline-variant px-4 py-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
               Cancel
             </Dialog.Close>
