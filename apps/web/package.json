@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:integration": "vitest run -c vitest.integration.config.ts",
     "test:watch": "vitest",
+    "email:check": "tsx scripts/check-email.ts",
     "e2e": "playwright test",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",

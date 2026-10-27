@@ -24,6 +24,15 @@ missing SMTP credentials fail closed with an email-delivery error. The local
 `.env` is ignored by Git; real credentials must also be entered separately in
 Railway. No development or production verification bypass is provided.
 
+Check the configured sender from the web service's environment with
+`pnpm --filter web email:check`. This authenticates to Gmail over TLS without
+sending a message and exits with a failure status if configuration, authentication,
+or SMTP connectivity fails. Credentials and SMTP responses are never printed.
+Changing a local `.env` does not change Railway variables; set both values on the
+Railway **web** service in the environment serving `beta.app.ggg.quest`, then
+redeploy. The existing Railway pre-deploy command applies the verification
+migration automatically.
+
 Run `pnpm --filter web exec prisma migrate deploy` before starting the updated
 app, then rebuild/redeploy. The migration adds nullable verified email fields to
 existing users, verified join metadata, and verification challenges. Existing
@@ -42,6 +51,10 @@ registrations must verify Gmail; login remains username/password based.
   is connected. Wallet authorization is checked when signing the actual join.
   Previously issued wallet-scoped proofs also remain valid for that wallet.
   Email changes require another code.
+- Free entry uses the same details, Gmail verification, and Freighter signature
+  sequence as paid entry. The wallet address registers the player on chain and
+  makes the player eligible for prizes; zero entry fee does not skip signing.
+  Stellar transaction fees still apply.
 - The join builder requires a matching proof before creating unsigned XDR. The
   submit endpoint independently rejects join transactions without verified email
   metadata. Existing confirmed players can still view their receipts.

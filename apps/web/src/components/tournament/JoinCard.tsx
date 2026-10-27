@@ -362,7 +362,9 @@ export function JoinCard(props: JoinCardProps) {
 
         {!registered && (
           <WalletActionNotice expectedPassphrase={props.passphrase}>
-            Freighter transfers the displayed entry fee to this tournament&apos;s escrow.
+            {props.entryFee === "0"
+              ? "Free entry still requires your wallet address and a signed registration. No tournament entry fee is transferred."
+              : "Freighter transfers the displayed entry fee to this tournament's escrow."}
           </WalletActionNotice>
         )}
 
@@ -407,7 +409,9 @@ export function JoinCard(props: JoinCardProps) {
                         : "Join submitted and awaiting confirmation. Do not submit another transaction."
                       : submitting
                         ? "Join transaction is waiting for wallet or network confirmation."
-                        : "Wallet connected. Join Tournament will request the entry-fee transaction."}
+                        : props.entryFee === "0"
+                          ? "Wallet connected. Join Tournament will request your free registration signature."
+                          : "Wallet connected. Join Tournament will request the entry-fee transaction."}
           </p>
         )}
         {awaitingConfirmation && refreshExhausted && (

@@ -109,25 +109,49 @@ describe("JoinCard", () => {
     mockJoinFetch();
   });
 
-  it("does not open a wallet until valid details and Gmail verification are complete", async () => {
-    render(<JoinCard {...baseProps} />);
-    fireEvent.click(screen.getByRole("button", { name: /join tournament/i }));
-    fireEvent.change(screen.getByLabelText(/participant name/i), {
-      target: { value: "TestPlayer" },
-    });
-    fireEvent.change(screen.getByLabelText(/contact number/i), {
-      target: { value: "+1 555-0199" },
-    });
-    fireEvent.change(screen.getByLabelText(/email address/i), {
-      target: { value: "player@gmail.com" },
-    });
-    const proceed = screen.getByRole("button", { name: /continue to wallet/i });
-    expect(proceed).toBeDisabled();
+  it.each(["0", "10000000"])(
+    "entry fee %s waits for details and Gmail verification before opening a wallet",
+    async (entryFee) => {
+      render(<JoinCard {...baseProps} entryFee={entryFee} />);
+      fireEvent.click(screen.getByRole("button", { name: /join tournament/i }));
+      fireEvent.change(screen.getByLabelText(/participant name/i), {
+        target: { value: "TestPlayer" },
+      });
+      fireEvent.change(screen.getByLabelText(/contact number/i), {
+        target: { value: "+1 555-0199" },
+      });
+      fireEvent.change(screen.getByLabelText(/email address/i), {
+        target: { value: "player@gmail.com" },
+      });
+      const proceed = screen.getByRole("button", { name: /continue to wallet/i });
+      expect(proceed).toBeDisabled();
+      expect(mockedEnsureWallet).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
+      expect(proceed).toBeEnabled();
+      fireEvent.click(proceed);
+      await waitFor(() => expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P"));
+    },
+  );
+
+  it("still connects and signs a free entry after verification, recording the wallet address", async () => {
+    const requests = mockJoinFetch();
+    render(<JoinCard {...baseProps} entryFee="0" />);
+    expect(
+      screen.getByText(/free entry still requires your wallet address and a signed registration/i),
+    ).toBeInTheDocument();
     expect(mockedEnsureWallet).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
-    expect(proceed).toBeEnabled();
-    fireEvent.click(proceed);
-    await waitFor(() => expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P"));
+    triggerJoinAndFillModal();
+    await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
+    expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P");
+    const joinRequest = requests.mock.calls.find(([url]) => String(url).endsWith("/join"));
+    expect(JSON.parse(joinRequest?.[1]?.body as string)).toMatchObject({
+      playerAddress: PLAYER,
+      email: "player@gmail.com",
+      emailVerificationToken: "a".repeat(64),
+    });
+    expect(
+      await screen.findByText("Free entry confirmed. No entry fee was transferred."),
+    ).toBeInTheDocument();
   });
 
   it("does not build or sign when wallet connection is cancelled after entering details", async () => {
