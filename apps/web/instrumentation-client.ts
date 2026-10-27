@@ -32,7 +32,8 @@ if (projectToken) {
     session_recording: {
       maskAllElementAttributes: true,
       maskTextSelector: "*",
-      blockSelector: "[data-admin-private], [data-email-verification-private]",
+      blockSelector:
+        "[data-admin-private], [data-email-verification-private], [data-wallet-private]",
     },
   });
 }

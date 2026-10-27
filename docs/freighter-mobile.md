@@ -61,10 +61,23 @@ use `freighterwallet://wc?uri=<encoded WalletConnect URI>`.
   direct connection flow; player registration reaches it after the details form.
 - If the browser blocks the automatic app switch, tap **Open Freighter** in the
   prompt. **Install Freighter** links to the official download page.
-- Transaction actions reopen Freighter for signature approval. Return to the
-  browser to finish submission and view the result.
+- After approving a connection, return to the same browser tab. The app waits
+  for the browser to become visible before preparing the transaction.
+- Transaction actions first show **Preparing transaction**. Once WalletConnect
+  confirms the matching request is published, tap **Review transaction in
+  Freighter**. This is an explicit tap so mobile browsers preserve permission to
+  open the app. The link includes the request ID and session topic; no bare
+  wallet-home link is offered while the request is being prepared. Unlock
+  Freighter, review/sign, then return to the browser to finish submission.
+- Both free and paid joins follow this signature flow. A free join registers the
+  wallet on chain without transferring an entry fee; network fees still apply.
+- If Freighter opens without a connection request, choose **Copy connection
+  link**, open Freighter's QR scanner, and paste that link. The connection link
+  is held in memory and its UI is excluded from session replay.
 - **Cancel**, Escape, or a two-minute timeout ends the pending browser operation.
   A late signature is never submitted. A late connection approval is disconnected.
+  Cancelling/timing out a signing request also disconnects its session so a
+  subsequent attempt does not reuse an abandoned approval request.
 - Disconnecting clears the session; wallet-side deletion, expiry, account changes,
   and network changes clear the connected UI and require another connection check.
 - Session keys remain in tab memory. Reloading the page requires reconnecting;
@@ -78,7 +91,10 @@ Use an HTTPS deployment with a valid project ID and real Freighter installations
 1. On iPhone Safari and Android Chrome, connect on the configured network, approve
    in Freighter, return, and confirm the address appears.
 2. Connect from Freighter's Discover browser and verify the injected API still works.
-3. Sign a Testnet join/sponsorship, return, and confirm the existing submission
+3. Test both a free and paid Testnet join: approve the connection, return to the
+   browser, wait for the review button, and tap it to open Freighter's transaction
+   approval. Confirm that no submission occurs before signing and returning.
+   Sign a Testnet sponsorship, return, and confirm the existing submission
    endpoint receives the signed transaction and reports confirmation.
    Also connect and sign as an organizer on `/tournaments/new` and as the assigned
    referee on `/tournaments/{tournament ID}/settle`.
@@ -89,5 +105,6 @@ Use an HTTPS deployment with a valid project ID and real Freighter installations
 6. Check desktop extension connection, network mismatch, signing, and disconnect.
 
 References: [Freighter mobile integration](https://github.com/stellar/freighter-developer-docs/tree/main/mobile),
+[WalletConnect request links](https://github.com/reown-com/reown-dotnet/blob/main/src/Reown.Sign.Unity/Runtime/Linker.cs),
 [iOS app scheme](https://github.com/stellar/freighter-mobile/blob/main/ios/freighter-mobile/Info.plist),
 [Android app scheme](https://github.com/stellar/freighter-mobile/blob/main/android/app/build.gradle).

@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Dialog } from "radix-ui";
 import {
   getMobileWalletPrompt,
@@ -14,6 +14,20 @@ export function MobileWalletPrompt() {
     getMobileWalletPrompt,
     getServerMobileWalletPrompt,
   );
+  const [copiedUri, setCopiedUri] = useState<string | null>(null);
+  const [copyFailedUri, setCopyFailedUri] = useState<string | null>(null);
+  const preparing = prompt?.kind === "sign" && !prompt.href;
+  async function copyConnection() {
+    const uri = prompt?.pairingUri;
+    if (!uri) return;
+    try {
+      await navigator.clipboard.writeText(uri);
+      setCopiedUri(uri);
+      setCopyFailedUri(null);
+    } catch {
+      setCopyFailedUri(uri);
+    }
+  }
   return (
     <Dialog.Root
       open={prompt !== null}
@@ -23,24 +37,70 @@ export function MobileWalletPrompt() {
     >
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4">
-          <Dialog.Content className="relative max-h-[calc(100dvh_-_2rem)] w-full min-w-0 max-w-[24rem] overflow-y-auto overscroll-contain break-words rounded-xl border border-outline-variant bg-surface-container p-5 text-on-surface shadow-2xl sm:p-6">
+          <Dialog.Content
+            data-wallet-private
+            className="relative max-h-[calc(100dvh_-_2rem)] w-full min-w-0 max-w-[24rem] overflow-y-auto overscroll-contain break-words rounded-xl border border-outline-variant bg-surface-container p-5 text-on-surface shadow-2xl sm:p-6"
+          >
             <Dialog.Title className="text-xl font-semibold">
               {prompt?.kind === "sign" ? "Approve in Freighter" : "Connect Freighter"}
             </Dialog.Title>
             <Dialog.Description className="mt-3 text-sm text-on-surface-variant">
-              {prompt?.kind === "sign"
-                ? "Review and approve the transaction in Freighter. Then return to this browser to continue."
-                : "Approve the connection in the Freighter app. Then return to this browser to continue."}
+              {preparing
+                ? "Preparing your transaction request. Keep this browser open until the review button is ready."
+                : prompt?.kind === "sign"
+                  ? "Tap Review transaction in Freighter, unlock the wallet, and approve the transaction. Then return to this browser to continue."
+                  : "Approve the connection in the Freighter app. Then return to this browser to continue."}
             </Dialog.Description>
-            <a
-              href={prompt?.href}
-              className="mt-5 block w-full rounded-lg bg-primary px-4 py-3 text-center font-semibold text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              Open Freighter
-            </a>
+            {prompt?.networkLabel && (
+              <p className="mt-3 text-sm text-on-surface">Network: {prompt.networkLabel}</p>
+            )}
+            {prompt?.href ? (
+              <a
+                href={prompt.href}
+                className="mt-5 block w-full rounded-lg bg-primary px-4 py-3 text-center font-semibold text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                {prompt.kind === "sign" ? "Review transaction in Freighter" : "Open Freighter"}
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="mt-5 block w-full rounded-lg bg-primary px-4 py-3 text-center font-semibold text-on-primary opacity-50"
+              >
+                Preparing transaction…
+              </button>
+            )}
             <p className="mt-3 text-sm text-on-surface-variant" role="status">
-              Waiting for approval. If the app did not open, tap Open Freighter.
+              {preparing
+                ? "Sending the request. Keep this browser open."
+                : prompt?.kind === "sign"
+                  ? "The transaction request is ready. Approve it in Freighter, then return here to finish the transaction."
+                  : "Waiting for approval. If the app did not open, tap Open Freighter."}
             </p>
+            {prompt?.kind === "connect" && prompt.pairingUri && (
+              <div className="mt-4 text-sm text-on-surface-variant">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void copyConnection();
+                  }}
+                  className="text-primary underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  {copiedUri === prompt.pairingUri
+                    ? "Connection link copied"
+                    : "Copy connection link"}
+                </button>
+                <p className="mt-2">
+                  If no connection request appears, open Freighter&apos;s QR scanner and paste the
+                  copied link.
+                </p>
+                {copyFailedUri === prompt.pairingUri && (
+                  <p role="alert" className="mt-2 text-error">
+                    Could not copy the connection link. Try Open Freighter again.
+                  </p>
+                )}
+              </div>
+            )}
             <a
               href="https://freighter.app/"
               target="_blank"
