@@ -6,17 +6,23 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import posthog from "posthog-js";
 import { credentialsSchema } from "@/lib/auth-schemas";
+import { LoaderCircle } from "lucide-react";
+import { useAuthFeedback } from "@/components/auth/AuthFeedbackProvider";
 
 export default function LoginPage() {
   const router = useRouter();
+  const notify = useAuthFeedback();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({});
   const [authError, setAuthError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+  const busy = pending || redirecting;
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy) return;
     setAuthError(null);
     setFieldErrors({});
 
@@ -51,23 +57,31 @@ export default function LoginPage() {
           ok: boolean;
           data?: { id: string; username: string; role: string };
         };
-        if (
-          process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN &&
-          me.ok &&
-          me.data &&
-          localStorage.getItem("ggg_cookie_consent") === "accepted"
-        ) {
-          posthog.identify(me.data.id, {
-            username: me.data.username,
-            role: me.data.role,
-          });
-          posthog.capture("user_signed_in", { role: me.data.role });
+        try {
+          if (
+            process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN &&
+            me.ok &&
+            me.data &&
+            localStorage.getItem("ggg_cookie_consent") === "accepted"
+          ) {
+            posthog.identify(me.data.id, {
+              username: me.data.username,
+              role: me.data.role,
+            });
+            posthog.capture("user_signed_in", { role: me.data.role });
+          }
+        } catch {
+          // Optional analytics must not prevent a successful sign-in.
         }
         const destination = me.ok && me.data?.role === "ADMIN" ? "/admin" : "/tournaments";
+        notify("Signed in successfully. Welcome back!");
+        setRedirecting(true);
         router.push(destination);
       } catch {
         setAuthError("Could not determine your role. Please try again.");
       }
+    } catch {
+      setAuthError("Could not sign in. Check your connection and try again.");
     } finally {
       setPending(false);
     }
@@ -82,7 +96,12 @@ export default function LoginPage() {
         <h1 className="text-2xl font-extrabold tracking-tight text-on-surface">Sign in</h1>
         <p className="label-caps mt-1 text-on-surface-variant">Good Game Guild</p>
 
-        <form noValidate onSubmit={handleSubmit} className="mt-8 flex flex-col gap-6 w-full">
+        <form
+          noValidate
+          onSubmit={handleSubmit}
+          aria-busy={busy}
+          className="mt-8 flex flex-col gap-6 w-full"
+        >
           {authError && (
             <p
               id="auth-error"
@@ -102,6 +121,7 @@ export default function LoginPage() {
               name="username"
               type="text"
               autoComplete="username"
+              disabled={busy}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               aria-describedby={fieldErrors.username ? "username-error" : undefined}
@@ -125,6 +145,7 @@ export default function LoginPage() {
               name="password"
               type="password"
               autoComplete="current-password"
+              disabled={busy}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               aria-describedby={fieldErrors.password ? "password-error" : undefined}
@@ -141,10 +162,18 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={pending}
+            disabled={busy}
             className="label-caps w-full mt-2 rounded-lg bg-primary px-6 py-3 text-on-primary font-bold transition hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {pending ? "Signing in…" : "Sign in"}
+            <span className="inline-flex items-center justify-center gap-2">
+              {busy && (
+                <LoaderCircle
+                  className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              )}
+              {redirecting ? "Opening your dashboard…" : pending ? "Signing in…" : "Sign in"}
+            </span>
           </button>
         </form>
 

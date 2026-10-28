@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/wallet", () => ({
@@ -91,6 +91,22 @@ describe("WalletButton", () => {
     render(<WalletButton onConnected={onConnected} expectedPassphrase="Test Network" />);
     fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
     await waitFor(() => expect(mockedEnsureWallet).toHaveBeenCalledWith("Test Network"));
+  });
+
+  it("keeps connection progress visible until approval and then confirms success", async () => {
+    let approve!: (address: string) => void;
+    mockedEnsureWallet.mockReturnValueOnce(
+      new Promise<string>((resolve) => {
+        approve = resolve;
+      }),
+    );
+    render(<WalletButton onConnected={vi.fn()} expectedPassphrase="P" />);
+    fireEvent.click(screen.getByRole("button", { name: "Connect Wallet" }));
+    expect(screen.getByRole("button", { name: /connecting/i })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent(/keep this tab open while we finish/i);
+    await act(async () => approve("GABCDEFGHIJABCDEFGHIJ"));
+    expect(screen.getByRole("status")).toHaveTextContent("Wallet connected successfully.");
+    expect(screen.queryByRole("button", { name: /connecting/i })).not.toBeInTheDocument();
   });
 
   it("calls onConnected with the returned address on success", async () => {
@@ -204,7 +220,7 @@ describe("WalletButton", () => {
     await screen.findByRole("button", { name: /re-check wallet/i });
     fireEvent.click(screen.getByRole("button", { name: /re-check wallet/i }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Wallet re-checked");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Wallet re-checked"));
     expect(onConnected).toHaveBeenCalledTimes(1);
     expect(captureWalletConnected).toHaveBeenCalledTimes(1);
   });

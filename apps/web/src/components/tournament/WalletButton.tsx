@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Wallet } from "lucide-react";
+import { LoaderCircle, Wallet } from "lucide-react";
 import { ensureWallet, type WalletTransport } from "@/lib/wallet";
 import { disconnectMobileWallet, subscribeMobileWalletInvalidation } from "@/lib/wallet-mobile";
 import { captureWalletConnected, type WalletRole } from "@/lib/analytics";
@@ -94,6 +94,15 @@ export function WalletButton({
             Wallet is not verified for {networkLabel}. Switch networks, then choose Re-check Wallet.
           </p>
         )}
+        {connecting && (
+          <p role="status" className="flex items-center gap-2 text-sm text-on-surface-variant">
+            <LoaderCircle
+              className="h-4 w-4 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            Checking your wallet connection… Keep this tab open.
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-sm text-error">
             {error}
@@ -109,7 +118,7 @@ export function WalletButton({
   }
 
   async function handleConnect() {
-    if (disabled) return;
+    if (disabled || connecting) return;
     const currentAttempt = ++attemptId.current;
     setError(null);
     setNotice(null);
@@ -131,6 +140,7 @@ export function WalletButton({
         }
       } else {
         setAddress(a);
+        setNotice("Wallet connected successfully.");
         setNeedsRecheck(false);
         captureWalletConnected(a, analyticsRole, {
           network: networkLabel,
@@ -165,8 +175,7 @@ export function WalletButton({
           <span className="inline-flex items-center gap-2">
             <span
               className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-on-secondary-fixed border-t-transparent motion-reduce:animate-none"
-              role="status"
-              aria-label="Loading wallet"
+              aria-hidden="true"
             />
             Connecting…
           </span>
@@ -174,6 +183,11 @@ export function WalletButton({
           "Connect Wallet"
         )}
       </button>
+      {connecting && (
+        <p role="status" className="mt-2 text-sm text-on-surface-variant">
+          Connecting your wallet… Approve in Freighter, then keep this tab open while we finish.
+        </p>
+      )}
       <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">
         Connect on {networkLabel}. Your public address creates a wallet profile. Transactions
         require your approval.

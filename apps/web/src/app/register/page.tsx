@@ -10,6 +10,8 @@ import { gmailSchema, type VerifiedEmail } from "@/lib/validation/email-verifica
 import { EmailVerificationControls } from "@/components/auth/EmailVerificationControls";
 import { apiResponseSchema } from "@/lib/api";
 import { z } from "zod";
+import { LoaderCircle } from "lucide-react";
+import { useAuthFeedback } from "@/components/auth/AuthFeedbackProvider";
 
 const registrationResponseSchema = apiResponseSchema(
   z.object({ id: z.string().min(1), username: z.string().min(1) }),
@@ -17,6 +19,7 @@ const registrationResponseSchema = apiResponseSchema(
 
 export default function RegisterPage() {
   const router = useRouter();
+  const notify = useAuthFeedback();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
@@ -24,9 +27,12 @@ export default function RegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [accountCreated, setAccountCreated] = useState(false);
+  const busy = pending || accountCreated;
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy) return;
     setFormError(null);
     setFieldErrors({});
 
@@ -82,29 +88,37 @@ export default function RegisterPage() {
         return;
       }
       const json = response.data;
+      setAccountCreated(true);
+      notify("Account created successfully. Signing you in…");
 
       // Auto-login after successful registration
       const signInRes = await signIn("credentials", {
         username: parsed.data.username,
         password: parsed.data.password,
         redirect: false,
-      });
+      }).catch(() => null);
 
       if (signInRes?.error || !signInRes?.ok) {
         // Registration succeeded but auto-login failed — send to login page
+        notify("Account created successfully. Please sign in to continue.");
         router.push("/login");
         return;
       }
 
-      if (
-        process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN &&
-        json.data &&
-        localStorage.getItem("ggg_cookie_consent") === "accepted"
-      ) {
-        posthog.identify(json.data.id, { username: json.data.username, role: "ORGANIZER" });
-        posthog.capture("user_registered", { role: "ORGANIZER" });
+      try {
+        if (
+          process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN &&
+          json.data &&
+          localStorage.getItem("ggg_cookie_consent") === "accepted"
+        ) {
+          posthog.identify(json.data.id, { username: json.data.username, role: "ORGANIZER" });
+          posthog.capture("user_registered", { role: "ORGANIZER" });
+        }
+      } catch {
+        // Optional analytics must not turn a completed signup into an error.
       }
 
+      notify("Account created successfully. You're now signed in!");
       router.push("/tournaments");
     } catch (err) {
       console.error(err);
@@ -120,7 +134,12 @@ export default function RegisterPage() {
         <h1 className="text-2xl font-extrabold tracking-tight text-on-surface">Create account</h1>
         <p className="label-caps mt-1 text-on-surface-variant">Good Game Guild</p>
 
-        <form noValidate onSubmit={handleSubmit} className="mt-8 flex flex-col gap-6 w-full">
+        <form
+          noValidate
+          onSubmit={handleSubmit}
+          aria-busy={busy}
+          className="mt-8 flex flex-col gap-6 w-full"
+        >
           {formError && (
             <p
               id="form-error"
@@ -140,6 +159,7 @@ export default function RegisterPage() {
               name="username"
               type="text"
               autoComplete="username"
+              disabled={busy}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               aria-describedby={fieldErrors.username ? "username-error" : undefined}
@@ -163,6 +183,7 @@ export default function RegisterPage() {
               name="password"
               type="password"
               autoComplete="new-password"
+              disabled={busy}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               aria-describedby={fieldErrors.password ? "password-error" : undefined}
@@ -191,7 +212,7 @@ export default function RegisterPage() {
                 setEmail(event.target.value);
                 setVerifiedEmail(null);
               }}
-              disabled={pending}
+              disabled={busy}
               placeholder="you@gmail.com"
               required
               maxLength={254}
@@ -201,7 +222,7 @@ export default function RegisterPage() {
               key={email}
               email={email}
               purpose="signup"
-              disabled={pending}
+              disabled={busy}
               onVerified={setVerifiedEmail}
               verified={verifiedEmail}
             />
@@ -209,10 +230,22 @@ export default function RegisterPage() {
 
           <button
             type="submit"
-            disabled={pending}
+            disabled={busy}
             className="label-caps w-full mt-2 rounded-lg bg-primary px-6 py-3 text-on-primary font-bold transition hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {pending ? "Creating account…" : "Create account"}
+            <span className="inline-flex items-center justify-center gap-2">
+              {busy && (
+                <LoaderCircle
+                  className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              )}
+              {accountCreated
+                ? "Account created. Continuing…"
+                : pending
+                  ? "Creating account…"
+                  : "Create account"}
+            </span>
           </button>
         </form>
 

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import userEvent from "@testing-library/user-event";
 
@@ -36,6 +36,11 @@ vi.mock("next/link", () => ({
 vi.stubGlobal("fetch", mockFetch);
 
 import RegisterPage from "./page";
+import { AuthFeedbackProvider } from "@/components/auth/AuthFeedbackProvider";
+
+function render(ui: React.ReactElement) {
+  return rtlRender(ui, { wrapper: AuthFeedbackProvider });
+}
 
 vi.mock("@/components/auth/EmailVerificationControls", () => ({
   EmailVerificationControls: ({
@@ -245,6 +250,12 @@ describe("/register page", () => {
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith("/tournaments");
     });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Account created successfully. You're now signed in!",
+    );
+    expect(screen.getByRole("button", { name: /account created. continuing/i })).toBeDisabled();
+    fireEvent.submit(screen.getByLabelText(/username/i).closest("form")!);
+    expect(mockFetch).toHaveBeenCalledOnce();
   });
 
   it("identifies and captures a successful consented registration", async () => {
@@ -284,6 +295,45 @@ describe("/register page", () => {
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith("/login");
     });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Account created successfully. Please sign in to continue.",
+    );
+  });
+
+  it("confirms account creation while auto-login is pending", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ ok: true, data: { id: "1", username: "alice" } }),
+    });
+    mockSignIn.mockImplementationOnce(() => new Promise(() => {}));
+    renderVerifiedPage();
+    fireEvent.change(screen.getByLabelText(/username/i), { target: { value: "alice" } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "securepassword" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Account created successfully. Signing you in…",
+      ),
+    );
+    expect(screen.getByRole("button", { name: /account created. continuing/i })).toBeDisabled();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("preserves signup success when auto-login throws a network error", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ ok: true, data: { id: "1", username: "alice" } }),
+    });
+    mockSignIn.mockRejectedValueOnce(new Error("Network error"));
+    renderVerifiedPage();
+    fireEvent.change(screen.getByLabelText(/username/i), { target: { value: "alice" } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "securepassword" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/login"));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /account created successfully. please sign in/i,
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("disables the submit button while pending", async () => {

@@ -259,6 +259,14 @@ describe("mobile player wallet handoff", () => {
           visibility = "hidden";
         });
         fireEvent.click(connect);
+        fireEvent(document, new Event("visibilitychange"));
+        visibility = "visible";
+        fireEvent(document, new Event("visibilitychange"));
+        expect(
+          screen.getByRole("dialog", { name: "Processing wallet connection" }),
+        ).toBeInTheDocument();
+        expect(screen.getByRole("status")).toHaveTextContent(/processing your wallet connection/i);
+        expect(built).not.toHaveBeenCalled();
       } else {
         expect(
           screen.queryByRole("link", { name: "Connect in Freighter" }),
