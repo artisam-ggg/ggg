@@ -9,7 +9,7 @@ import { buildJoin } from "@/server/services/tournaments";
 import { EmailVerificationError } from "@/server/services/email-verification";
 
 // Public endpoint — no requireUser. The player authenticates by signing the
-// returned XDR with their own wallet (Freighter). The signed XDR is later
+// returned XDR with their own wallet (Varial). The signed XDR is later
 // submitted to POST /api/tournaments/[id]/submit with intent "join".
 export async function POST(
   req: NextRequest,
@@ -61,7 +61,13 @@ export async function POST(
     if (status === 404) return err("NOT_FOUND", (e as Error).message, 404);
     if (status === 409) {
       const code = (e as { code?: string }).code;
-      return err(code === "ALREADY_JOINED" ? code : "CONFLICT", (e as Error).message, 409);
+      return err(
+        code && ["ALREADY_JOINED", "EMAIL_ALREADY_JOINED", "JOIN_PENDING"].includes(code)
+          ? code
+          : "CONFLICT",
+        (e as Error).message,
+        409,
+      );
     }
     return err("INTERNAL_ERROR", "Could not build join transaction", 500);
   }

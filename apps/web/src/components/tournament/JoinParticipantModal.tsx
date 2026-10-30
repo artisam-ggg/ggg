@@ -173,7 +173,8 @@ export function JoinParticipantModal({
               </div>
             ) : !showWalletStep ? (
               <p className="mt-2 text-xs text-on-surface-variant">
-                Enter your details and verify Gmail before continuing to your wallet.
+                Enter your details and verify Gmail before continuing to your wallet. Each Gmail
+                address and wallet can join this tournament once.
               </p>
             ) : null}
           </div>
@@ -196,7 +197,7 @@ export function JoinParticipantModal({
               Gmail verified. Connect your wallet to proceed with joining the tournament.
             </p>
             <p className="text-xs text-on-surface-variant">
-              First approve the wallet connection in Freighter, then return here. You will review
+              First approve the wallet connection in Varial, then return here. You will review
               and approve your tournament entry in the next step.
             </p>
             <button
@@ -207,10 +208,10 @@ export function JoinParticipantModal({
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 font-semibold text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40"
             >
               <Wallet className="h-4 w-4" aria-hidden="true" />
-              Connect Freighter
+              Connect Varial
             </button>
             <p className="text-xs text-on-surface-variant">
-              Use the browser extension or open the Freighter app on this phone.
+              Use the browser extension or open the Varial app on this phone.
             </p>
             <button
               type="button"
@@ -222,7 +223,7 @@ export function JoinParticipantModal({
               Connect wallet on phone
             </button>
             <p className="text-xs text-on-surface-variant">
-              Scan a QR code with Freighter on your phone, or open the app on this device.
+              Scan a QR code with Varial on your phone, or open the app on this device.
             </p>
             <button
               type="button"

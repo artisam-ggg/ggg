@@ -141,9 +141,9 @@ describe("mobile player wallet handoff", () => {
       target: { value: "player@gmail.com" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
-    fireEvent.click(screen.getByRole("button", { name: "Connect Freighter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect Varial" }));
     fireEvent.click(await screen.findByRole("button", { name: "Continue to tournament entry" }));
-    await screen.findByRole("dialog", { name: "Approve transaction in Freighter" });
+    await screen.findByRole("dialog", { name: "Approve transaction in Varial" });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/Signing cancelled/);
     expect(submitted).not.toHaveBeenCalled();
@@ -152,7 +152,7 @@ describe("mobile player wallet handoff", () => {
     expect(screen.getByLabelText(/participant name/i)).toHaveValue("MobilePlayer");
     expect(screen.getByLabelText(/email address/i)).toHaveValue("player@gmail.com");
     fireEvent.click(screen.getByRole("button", { name: "Continue to Wallet" }));
-    fireEvent.click(screen.getByRole("button", { name: "Connect Freighter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect Varial" }));
     expect(
       await screen.findByRole("button", { name: "Continue to tournament entry" }),
     ).toBeEnabled();
@@ -174,7 +174,7 @@ describe("mobile player wallet handoff", () => {
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18 Mobile Safari",
     ],
   ])(
-    "%s with entry fee %s connects and signs with Freighter on the phone",
+    "%s with entry fee %s connects and signs with Varial on the phone",
     async (_browser, entryFee, userAgent) => {
       const onPhone = /Android|iPhone/.test(userAgent);
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
@@ -235,10 +235,10 @@ describe("mobile player wallet handoff", () => {
       expect(mocks.client.connect).not.toHaveBeenCalled();
       fireEvent.click(
         screen.getByRole("button", {
-          name: onPhone ? "Connect Freighter" : "Connect wallet on phone",
+          name: onPhone ? "Connect Varial" : "Connect wallet on phone",
         }),
       );
-      await screen.findByRole("dialog", { name: "Connect Freighter" });
+      await screen.findByRole("dialog", { name: "Connect Varial" });
       const qr = screen.getByRole("img", { name: /wallet connection qr code/i });
       expect(qr.querySelector("[data-value]")).toHaveAttribute("data-value", URI);
       const scheme = userAgent.includes("Android") ? "intent" : "freighterwallet";
@@ -249,7 +249,7 @@ describe("mobile player wallet handoff", () => {
       expect(mocks.open).not.toHaveBeenCalled();
       expect(mocks.client.request).not.toHaveBeenCalled();
       if (onPhone) {
-        const connect = screen.getByRole("link", { name: "Connect in Freighter" });
+        const connect = screen.getByRole("link", { name: "Connect in Varial" });
         expect(connect).toHaveAttribute(
           "href",
           `${scheme}://wc-redirect/wc?uri=${encodeURIComponent(URI)}${suffix}`,
@@ -269,7 +269,7 @@ describe("mobile player wallet handoff", () => {
         expect(built).not.toHaveBeenCalled();
       } else {
         expect(
-          screen.queryByRole("link", { name: "Connect in Freighter" }),
+          screen.queryByRole("link", { name: "Connect in Varial" }),
         ).not.toBeInTheDocument();
       }
       await act(async () => {
@@ -315,14 +315,14 @@ describe("mobile player wallet handoff", () => {
           );
       });
       if (onPhone) {
-        const review = screen.getByRole("link", { name: "Review transaction in Freighter" });
+        const review = screen.getByRole("link", { name: "Review transaction in Varial" });
         expect(review).toHaveAttribute(
           "href",
           `${scheme}://wc-redirect/wc?requestId=12345&sessionTopic=session-topic${suffix}`,
         );
       } else {
         expect(
-          screen.queryByRole("link", { name: "Review transaction in Freighter" }),
+          screen.queryByRole("link", { name: "Review transaction in Varial" }),
         ).not.toBeInTheDocument();
       }
       if (onPhone) expect(mocks.open).toHaveBeenCalledOnce();

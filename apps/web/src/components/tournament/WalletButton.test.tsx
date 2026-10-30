@@ -174,14 +174,14 @@ describe("WalletButton", () => {
     const onConnected = vi.fn();
     mockedEnsureWallet
       .mockResolvedValueOnce("GABCDEFGHIJABCDEFGHIJ")
-      .mockRejectedValueOnce(new Error("Freighter access denied"));
+      .mockRejectedValueOnce(new Error("Varial access denied"));
     render(<WalletButton onConnected={onConnected} expectedPassphrase="P" />);
 
     fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
     await screen.findByRole("button", { name: /re-check wallet/i });
     fireEvent.click(screen.getByRole("button", { name: /re-check wallet/i }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Freighter access denied");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Varial access denied");
     expect(screen.getByLabelText("Wallet GABCDEFGHIJABCDEFGHIJ")).toBeInTheDocument();
     expect(screen.getByText(/wallet is not verified/i)).toBeInTheDocument();
     expect(onConnected).toHaveBeenLastCalledWith(null);
@@ -295,7 +295,7 @@ describe("WalletButton", () => {
     const onConnected = vi.fn();
     mockedEnsureWallet
       .mockResolvedValueOnce("GABCDEFGHIJABCDEFGHIJ")
-      .mockRejectedValueOnce(new Error("Freighter access denied"));
+      .mockRejectedValueOnce(new Error("Varial access denied"));
     render(<WalletButton onConnected={onConnected} expectedPassphrase="P" />);
 
     fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
@@ -309,11 +309,11 @@ describe("WalletButton", () => {
 
   it("shows an error message when ensureWallet throws", async () => {
     const onConnected = vi.fn();
-    mockedEnsureWallet.mockRejectedValueOnce(new Error("Freighter not installed"));
+    mockedEnsureWallet.mockRejectedValueOnce(new Error("Varial not installed"));
     render(<WalletButton onConnected={onConnected} expectedPassphrase="P" />);
     fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
     await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent("Freighter not installed"),
+      expect(screen.getByRole("alert")).toHaveTextContent("Varial not installed"),
     );
     expect(onConnected).not.toHaveBeenCalled();
     expect(captureWalletConnected).not.toHaveBeenCalled();

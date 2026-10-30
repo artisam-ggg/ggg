@@ -104,7 +104,7 @@ describe("listPendingJoinSubmissions", () => {
       { tournamentId: "t_pending", txHash: "PENDING_TX" },
     ]);
     expect(findPending).toHaveBeenCalledWith({
-      where: { playerAddr: PLAYER },
+      where: { playerAddr: PLAYER, submissionStartedAt: { not: null } },
       select: { tournamentId: true, txHash: true },
       orderBy: { submittedAt: "desc" },
     });

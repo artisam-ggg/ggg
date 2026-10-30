@@ -14,14 +14,14 @@ const pairingUriSchema = z
   .max(4096)
   .regex(/^wc:[^\s?#]+@2\?[^\s#]+$/);
 
-// Freighter's WalletConnect Explorer listing registers the wc-redirect host.
+// Varial's WalletConnect Explorer listing registers the wc-redirect host.
 // Reown appends /wc to that native redirect when passing a pairing URI. The
 // wallet ignores links to other hosts even when the OS opens the app.
 const FREIGHTER_WALLETCONNECT_ROUTE = "wc-redirect/wc";
 
 function freighterAppLink(route: string): string {
   // Android Chrome and Brave support explicit package-targeted intent links.
-  // Keep native links inside Freighter's Android WebView, which handles custom
+  // Keep native links inside Varial's Android WebView, which handles custom
   // schemes itself, and on iOS/iPadOS.
   const agent = navigator.userAgent;
   if (/Android/i.test(agent) && !/\bwv\b/i.test(agent)) {
@@ -30,7 +30,7 @@ function freighterAppLink(route: string): string {
   return `freighterwallet://${route}`;
 }
 
-// The URI stays encoded inside one parameter until Freighter decodes it.
+// The URI stays encoded inside one parameter until Varial decodes it.
 export function freighterDeepLink(uri: string): string {
   return freighterAppLink(
     `${FREIGHTER_WALLETCONNECT_ROUTE}?uri=${encodeURIComponent(pairingUriSchema.parse(uri))}`,

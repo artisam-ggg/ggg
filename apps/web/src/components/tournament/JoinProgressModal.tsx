@@ -24,7 +24,7 @@ const copy = {
   idle: ["Join tournament", "Complete each step to register your entry."],
   connecting: [
     "Connect your wallet",
-    "Approve the wallet connection in Freighter, then return here. Your tournament entry comes next.",
+    "Approve the wallet connection in Varial, then return here. Your tournament entry comes next.",
   ],
   checking: [
     "Wallet connected",
@@ -36,11 +36,11 @@ const copy = {
   ],
   preparing: [
     "Preparing tournament entry",
-    "Preparing your registration for Freighter. Your wallet is already connected.",
+    "Preparing your registration for Varial. Your wallet is already connected.",
   ],
   signing: [
     "Approve tournament entry",
-    "Approve the registration transaction in Freighter, then return here. Connecting your wallet alone does not register your entry.",
+    "Approve the registration transaction in Varial, then return here. Connecting your wallet alone does not register your entry.",
   ],
   submitting: [
     "Confirming your entry",

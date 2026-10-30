@@ -42,7 +42,7 @@ describe("MobileWalletPrompt", () => {
     render(<MobileWalletPrompt />);
     expect(screen.getByRole("img", { name: /wallet connection qr code/i })).toBeInTheDocument();
     expect(screen.getByText(/scan this QR code with its QR scanner/i)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Connect in Freighter" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Connect in Varial" })).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/Waiting for your phone/);
   });
 
@@ -65,14 +65,14 @@ describe("MobileWalletPrompt", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("shows connection progress after opening Freighter and returning before approval", () => {
+  it("shows connection progress after opening Varial and returning before approval", () => {
     snapshot.current = {
       kind: "connect",
       href: "freighterwallet://wc-redirect/wc?uri=encoded",
       cancel,
     };
     render(<MobileWalletPrompt />);
-    const link = screen.getByRole("link", { name: "Connect in Freighter" });
+    const link = screen.getByRole("link", { name: "Connect in Varial" });
     link.addEventListener("click", (event) => event.preventDefault());
     fireEvent.click(link);
     expect(screen.getByRole("status")).toHaveTextContent(/connecting your wallet/i);
@@ -87,7 +87,7 @@ describe("MobileWalletPrompt", () => {
       screen.getByRole("dialog", { name: "Processing wallet connection" }),
     ).toBeInTheDocument();
     const status = screen.getByRole("status");
-    expect(status).toHaveTextContent(/processing your wallet connection.*waiting for freighter/i);
+    expect(status).toHaveTextContent(/processing your wallet connection.*waiting for varial/i);
     expect(status.querySelector("svg")).toHaveClass("animate-spin", "motion-reduce:animate-none");
     expect(cancel).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -106,7 +106,7 @@ describe("MobileWalletPrompt", () => {
     expect(screen.getByRole("dialog", { name: "Processing wallet approval" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/processing your wallet approval/i);
     expect(
-      screen.getByRole("link", { name: "Review transaction in Freighter" }),
+      screen.getByRole("link", { name: "Review transaction in Varial" }),
     ).toBeInTheDocument();
   });
 
@@ -124,8 +124,8 @@ describe("MobileWalletPrompt", () => {
     fireEvent(window, new Event("focus"));
     snapshot.current = { kind: "connect", href: "freighterwallet://new", cancel: vi.fn() };
     view.rerender(<MobileWalletPrompt />);
-    expect(screen.getByRole("dialog", { name: "Connect Freighter" })).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(/Tap Connect in Freighter/);
+    expect(screen.getByRole("dialog", { name: "Connect Varial" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/Tap Connect in Varial/);
   });
 
   it("provides a focusable app link, installation help, and cancellation", () => {
@@ -135,16 +135,16 @@ describe("MobileWalletPrompt", () => {
       cancel,
     };
     render(<MobileWalletPrompt />);
-    expect(screen.getByRole("dialog", { name: "Connect Freighter" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Connect in Freighter" })).toHaveAttribute(
+    expect(screen.getByRole("dialog", { name: "Connect Varial" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Connect in Varial" })).toHaveAttribute(
       "href",
       snapshot.current.href,
     );
-    expect(screen.getByRole("link", { name: "Install Freighter" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Install Varial" })).toHaveAttribute(
       "href",
       "https://freighter.app/",
     );
-    expect(screen.getByRole("status")).toHaveTextContent(/Tap Connect in Freighter/);
+    expect(screen.getByRole("status")).toHaveTextContent(/Tap Connect in Varial/);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(cancel).toHaveBeenCalledOnce();
   });
@@ -157,9 +157,9 @@ describe("MobileWalletPrompt", () => {
       networkLabel: "Testnet",
     };
     render(<MobileWalletPrompt />);
-    const dialog = screen.getByRole("dialog", { name: "Approve transaction in Freighter" });
+    const dialog = screen.getByRole("dialog", { name: "Approve transaction in Varial" });
     expect(screen.getByText(/return to this browser to continue/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Review transaction in Freighter" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Review transaction in Varial" })).toHaveAttribute(
       "href",
       snapshot.current.href,
     );
@@ -172,9 +172,9 @@ describe("MobileWalletPrompt", () => {
     render(<MobileWalletPrompt />);
     expect(screen.getByRole("button", { name: /preparing transaction/i })).toBeDisabled();
     expect(
-      screen.queryByRole("link", { name: "Review transaction in Freighter" }),
+      screen.queryByRole("link", { name: "Review transaction in Varial" }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Connect in Freighter" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Connect in Varial" })).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/Keep this browser open/);
   });
   it("provides a copy-and-paste fallback for a connection that only launches the app", async () => {

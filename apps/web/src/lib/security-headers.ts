@@ -5,7 +5,7 @@
 // covering soroban-testnet/horizon-testnet and their mainnet peers), the
 // Stellar.Expert explorer (a distinct domain, so listed explicitly), and the
 // S3/MinIO image origin; everything else is locked to 'self'.
-// WalletConnect relay/verification origins enable the Freighter mobile handoff.
+// WalletConnect relay/verification origins enable the Varial mobile handoff.
 export function buildSecurityHeaders(): Array<[string, string]> {
   // S3/MinIO public origin for tournament banner images; falls back to the
   // local docker-compose MinIO endpoint in dev.

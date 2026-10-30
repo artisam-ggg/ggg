@@ -185,7 +185,7 @@ export function WalletButton({
       </button>
       {connecting && (
         <p role="status" className="mt-2 text-sm text-on-surface-variant">
-          Connecting your wallet… Approve in Freighter, then keep this tab open while we finish.
+          Connecting your wallet… Approve in Varial, then keep this tab open while we finish.
         </p>
       )}
       <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">

@@ -48,6 +48,7 @@ vi.mock("next/navigation", () => ({
 import { JoinCard } from "./JoinCard";
 import { ensureWallet, signAndSubmit, SubmissionError } from "@/lib/wallet";
 import { useRouter } from "next/navigation";
+import { trackWalletSignup } from "@/lib/wallet-signup";
 
 const mockedEnsureWallet = ensureWallet as ReturnType<typeof vi.fn>;
 const mockedSignAndSubmit = signAndSubmit as ReturnType<typeof vi.fn>;
@@ -98,7 +99,7 @@ async function triggerJoinAndFillModal(name = "TestPlayer", contact = "+1 555-01
   });
   fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Connect Freighter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect Varial" }));
   });
   const continueEntry = screen.queryByRole("button", { name: "Continue to tournament entry" });
   if (continueEntry) fireEvent.click(continueEntry);
@@ -133,7 +134,7 @@ describe("JoinCard", () => {
       fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
       expect(screen.getByRole("dialog", { name: "Connect Wallet" })).toBeInTheDocument();
       expect(mockedEnsureWallet).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole("button", { name: "Connect Freighter" }));
+      fireEvent.click(screen.getByRole("button", { name: "Connect Varial" }));
       await waitFor(() => expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P", "auto"));
     },
   );
@@ -194,6 +195,28 @@ describe("JoinCard", () => {
     expect(screen.getByRole("dialog").querySelector('[aria-current="step"]')).toHaveTextContent(
       "Connect wallet",
     );
+  });
+
+  it("shows a reused Gmail error without signing or recording a player signup", async () => {
+    mockJoinFetch(async () =>
+      Response.json(
+        {
+          ok: false,
+          error: {
+            code: "EMAIL_ALREADY_JOINED",
+            message: "This Gmail address has already been used to join this tournament.",
+          },
+        },
+        { status: 409 },
+      ),
+    );
+    render(<JoinCard {...baseProps} />);
+    await triggerJoinAndFillModal();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This Gmail address has already been used to join this tournament.",
+    );
+    expect(mockedSignAndSubmit).not.toHaveBeenCalled();
+    expect(trackWalletSignup).not.toHaveBeenCalled();
   });
 
   it("encodes the tournament join URL instead of a direct payment URI", () => {
@@ -289,9 +312,7 @@ describe("JoinCard", () => {
       await screen.findByRole("heading", { name: /registration confirmed/i }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /join tournament/i })).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/freighter transfers the displayed entry fee/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/varial transfers the displayed entry fee/i)).not.toBeInTheDocument();
 
     mockedEnsureWallet.mockResolvedValueOnce(OTHER_PLAYER);
     fireEvent.click(screen.getByRole("button", { name: "Re-check Wallet" }));

@@ -14,7 +14,6 @@ import { WalletActionNotice } from "./WalletActionNotice";
 import { SettlementDeadline } from "./SettlementDeadline";
 import { ensureWallet, signAndSubmit, SubmissionError, type WalletTransport } from "@/lib/wallet";
 import { captureWalletConnected } from "@/lib/analytics";
-import { trackWalletSignup } from "@/lib/wallet-signup";
 import { stellarNetworkLabel } from "@/lib/stellar-network";
 import { formatStroops } from "@/lib/format-stroops";
 import { apiResponseSchema } from "@/lib/api";
@@ -75,8 +74,8 @@ type JoinTransaction = {
  * - QrTile: a public GGG tournament URL, so scanning leads to the signed
  *   `join_tournament` flow instead of a direct token payment.
  * - ContractAddress: copyable contract address.
- * - WalletButton: connects Freighter; provides `playerAddress`.
- * - Join button: POSTs to /api/tournaments/[id]/join, signs XDR via Freighter,
+ * - WalletButton: connects Varial; provides `playerAddress`.
+ * - Join button: POSTs to /api/tournaments/[id]/join, signs XDR via Varial,
  *   submits to /api/tournaments/[id]/submit, then refreshes the page on success.
  * - JoinProgressModal: separates connection, entry approval, and confirmation,
  *   and preserves progress when the player returns from or reopens the wallet.
@@ -262,7 +261,6 @@ export function JoinCard(props: JoinCardProps) {
           network: stellarNetworkLabel(props.passphrase),
         };
         captureWalletConnected(address, "PLAYER", context);
-        void trackWalletSignup(address, "PLAYER", context);
       }
       setPhase("checking");
       const prior = await handleConnected(address, true);
@@ -323,7 +321,7 @@ export function JoinCard(props: JoinCardProps) {
       if (!built.data.data) throw new Error("Failed to build join transaction");
       network = built.data.data.network;
 
-      // 2. Sign (Freighter) + submit.
+      // 2. Sign (Varial) + submit.
       setPhase("signing");
       const result = await signAndSubmit(
         built.data.data.unsignedXdr,
@@ -445,7 +443,7 @@ export function JoinCard(props: JoinCardProps) {
           <WalletActionNotice expectedPassphrase={props.passphrase}>
             {props.entryFee === "0"
               ? "Free entry still requires your wallet address and a signed registration. No tournament entry fee is transferred."
-              : "Freighter transfers the displayed entry fee to this tournament's escrow."}
+              : "Varial transfers the displayed entry fee to this tournament's escrow."}
           </WalletActionNotice>
         )}
 

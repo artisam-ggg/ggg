@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { requireEmailVerification, EmailVerificationError } from "./email-verification";
+import { assertJoinIdentityAvailable, withJoinIdentityLock } from "./join-identity";
 import { env } from "@/lib/env";
 import { EscrowSdkError, type ConfirmedEscrowTransaction } from "@goodgameguild/escrow-sdk";
 import {
@@ -15,6 +16,7 @@ import {
   CURRENT_ESCROW_WASM_HASH,
 } from "@/lib/stellar/escrow-sdk";
 import { explorerContractUrl, explorerTxUrl, StellarError } from "@/lib/stellar";
+import { participantEmailSchema } from "@/lib/validation/tournament";
 
 import type {
   CreateTournamentInput,
@@ -267,35 +269,65 @@ export async function submitTournamentTx(
   let joinName: string | null = null;
   let joinContactNumber: string | null = null;
   let joinEmail: string | null = null;
+  let joinWasStarted = false;
+  let recoveredJoin: ConfirmedEscrowTransaction | null = null;
   if (input.intent === "join") {
     if (tournament.status !== "ACTIVE" || !tournament.contractId) {
       throw Object.assign(new Error("Tournament is not open for joining"), { status: 409 });
     }
     joinPlayer = built.source;
     joinTxHash = built.hash;
-    const submission = await prisma.joinSubmission.findUnique({ where: { txHash: joinTxHash } });
-    if (
-      !submission?.emailVerifiedAt ||
-      !submission.email ||
-      submission.tournamentId !== id ||
-      submission.playerAddr !== joinPlayer
-    ) {
-      throw new EmailVerificationError(
-        "EMAIL_VERIFICATION_REQUIRED",
-        "Verify your Gmail address and prepare a new join transaction.",
-        403,
+    await withJoinIdentityLock(id, async (tx) => {
+      const submission = await tx.joinSubmission.findUnique({ where: { txHash: built.hash } });
+      if (
+        !submission?.emailVerifiedAt ||
+        !submission.email ||
+        submission.tournamentId !== id ||
+        submission.playerAddr !== built.source
+      ) {
+        throw new EmailVerificationError(
+          "EMAIL_VERIFICATION_REQUIRED",
+          "Verify your Gmail address and prepare a new join transaction.",
+          403,
+        );
+      }
+      await assertJoinIdentityAvailable(
+        tx,
+        id,
+        submission.playerAddr,
+        submission.email,
+        built.hash,
       );
+      await tx.joinSubmission.update({
+        where: { txHash: built.hash },
+        data: { submissionStartedAt: submission.submissionStartedAt ?? new Date() },
+      });
+      joinEmail = submission.email;
+      joinSubmittedAt = submission.submittedAt;
+      joinName = submission.name ?? null;
+      joinContactNumber = submission.contactNumber ?? null;
+      joinWasStarted = submission.submissionStartedAt != null;
+    });
+    if (joinWasStarted) {
+      // A retry must reconcile the original broadcast before any new send. A
+      // rejected resend must never release an identity whose first send may land.
+      const prior = await sdk.lookup(built.hash, "join");
+      if (prior.status === "PENDING") {
+        throw new StellarError("TX_TIMEOUT", "Previous registration is still unconfirmed", {
+          txHash: built.hash,
+          retryable: true,
+        });
+      }
+      recoveredJoin = prior;
     }
-    joinEmail = submission.email;
-    joinSubmittedAt = submission.submittedAt;
-    joinName = (submission as { name?: string | null }).name ?? null;
-    joinContactNumber = (submission as { contactNumber?: string | null }).contactNumber ?? null;
   }
 
   let result: ConfirmedEscrowTransaction;
   try {
     result =
-      recoveredDeployment ?? (await sdk.submit(input.signedXdr, built, env.NETWORK_PASSPHRASE));
+      recoveredDeployment ??
+      recoveredJoin ??
+      (await sdk.submit(input.signedXdr, built, env.NETWORK_PASSPHRASE));
   } catch (error) {
     if (
       input.intent === "join" &&
@@ -600,7 +632,7 @@ export async function listPlayerParticipations(playerAddress: string) {
 
 export async function listPendingJoinSubmissions(playerAddress: string) {
   return prisma.joinSubmission.findMany({
-    where: { playerAddr: playerAddress },
+    where: { playerAddr: playerAddress, submissionStartedAt: { not: null } },
     select: { tournamentId: true, txHash: true },
     orderBy: { submittedAt: "desc" },
   });
@@ -630,33 +662,39 @@ export async function buildJoin(
       code: "ALREADY_JOINED",
     });
   }
-  const verifiedEmail = await requireEmailVerification(email ?? "", emailVerificationToken ?? "", [
-    `join:${id}`,
-    `join:${id}:${playerAddress}`,
-  ]);
+  const normalizedEmail = participantEmailSchema.parse(email);
+  const verifiedEmail = await requireEmailVerification(
+    normalizedEmail,
+    emailVerificationToken ?? "",
+    [`join:${id}`, `join:${id}:${playerAddress}`],
+  );
+  await assertJoinIdentityAvailable(prisma, id, playerAddress, normalizedEmail);
   const sdk = await requireCurrentEscrow(t.contractId);
   const prepared = await sdk.buildJoin(playerAddress);
   const saved = await savePrepared(id, prepared);
 
   if (name || contactNumber || email) {
-    await prisma.joinSubmission.upsert({
-      where: { txHash: prepared.hash },
-      create: {
-        txHash: prepared.hash,
-        tournamentId: id,
-        playerAddr: playerAddress,
-        name: name?.trim() ?? null,
-        contactNumber: contactNumber?.trim() ?? null,
-        email: email?.trim() ?? null,
-        emailVerifiedAt: verifiedEmail.verifiedAt,
-        submittedAt: new Date(),
-      },
-      update: {
-        ...(name ? { name: name.trim() } : {}),
-        ...(contactNumber ? { contactNumber: contactNumber.trim() } : {}),
-        ...(email ? { email: email.trim() } : {}),
-        emailVerifiedAt: verifiedEmail.verifiedAt,
-      },
+    await withJoinIdentityLock(id, async (tx) => {
+      await assertJoinIdentityAvailable(tx, id, playerAddress, normalizedEmail);
+      await tx.joinSubmission.upsert({
+        where: { txHash: prepared.hash },
+        create: {
+          txHash: prepared.hash,
+          tournamentId: id,
+          playerAddr: playerAddress,
+          name: name?.trim() ?? null,
+          contactNumber: contactNumber?.trim() ?? null,
+          email: normalizedEmail,
+          emailVerifiedAt: verifiedEmail.verifiedAt,
+          submittedAt: new Date(),
+        },
+        update: {
+          ...(name ? { name: name.trim() } : {}),
+          ...(contactNumber ? { contactNumber: contactNumber.trim() } : {}),
+          email: normalizedEmail,
+          emailVerifiedAt: verifiedEmail.verifiedAt,
+        },
+      });
     });
   }
 

@@ -46,12 +46,21 @@ registrations must verify Gmail; login remains username/password based.
   account creation, and verified email addresses are unique across accounts.
 - Player join: choose **Join Tournament**, enter contact details and Gmail, and
   verify the code before **Continue to Wallet**. Only then does the app connect
-  Freighter and check prior registration before preparing/signing a transaction.
+  Varial and check prior registration before preparing/signing a transaction.
   The inbox proof is scoped to the tournament, so it can be issued before a wallet
   is connected. Wallet authorization is checked when signing the actual join.
   Previously issued wallet-scoped proofs also remain valid for that wallet.
   Email changes require another code.
-- Free entry uses the same details, Gmail verification, and Freighter signature
+- Each tournament accepts a wallet address and a Gmail mailbox only once. Gmail
+  matching ignores case, dots, and `+tags`, including for historical entries.
+  Preparation and submission both check for duplicates. A signed submission
+  reserves its wallet and mailbox before broadcast, so concurrent requests cannot
+  create duplicate entries. Confirmed failures release the reservation; uncertain
+  outcomes retain it and retries look up the original transaction first.
+- A new wallet with a new Gmail becomes a player signup after its join is
+  confirmed. Connecting during the join flow alone does not record a signup.
+  The uniqueness rule is per tournament, so players can enter other tournaments.
+- Free entry uses the same details, Gmail verification, and Varial signature
   sequence as paid entry. The wallet address registers the player on chain and
   makes the player eligible for prizes; zero entry fee does not skip signing.
   Stellar transaction fees still apply.

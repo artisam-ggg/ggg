@@ -51,6 +51,8 @@ vi.mock("@/lib/env", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   prisma: {
+    $queryRaw: vi.fn(async () => []),
+    $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(prisma)),
     tournament: {
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         mocks.row = {
@@ -93,6 +95,7 @@ vi.mock("@/lib/db", () => ({
         emailVerifiedAt: new Date(),
       })),
       deleteMany: mocks.joinSubmissionDelete,
+      update: vi.fn(),
     },
   },
 }));
@@ -298,6 +301,40 @@ describe("SDK-backed tournament routes", () => {
     expect(mocks.built().buildJoin).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["email", "EMAIL_ALREADY_JOINED"],
+    ["pending_wallet", "JOIN_PENDING"],
+  ])("blocks a reused %s before asking for a transaction signature", async (kind, code) => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ kind }]);
+    const response = await join(
+      request(`/${tournamentId}/join`, {
+        playerAddress: players[0],
+        name: "Player 1",
+        contactNumber: "+1234567890",
+        email: "player@gmail.com",
+      }),
+      ctx,
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code } });
+    expect(mocks.built().buildJoin).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the Gmail reservation before broadcasting a previously prepared join", async () => {
+    // First query acquires the lock; the second checks the identity under that lock.
+    vi.mocked(prisma.$queryRaw)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ kind: "email" }]);
+    const response = await deployOrSubmit(
+      request(`/${tournamentId}/submit`, { ...signed, intent: "join" }),
+      ctx,
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: "EMAIL_ALREADY_JOINED" } });
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(prisma.joinSubmission.update).not.toHaveBeenCalled();
+  });
+
   it("rejects a signed join with unverified preparation metadata before submission", async () => {
     vi.mocked(prisma.joinSubmission.findUnique).mockResolvedValueOnce({
       email: "player@gmail.com",
@@ -452,7 +489,36 @@ describe("SDK-backed tournament routes", () => {
 
     expect(response.status).toBe(504);
     expect(mocks.joinSubmissionDelete).not.toHaveBeenCalled();
+    expect(prisma.joinSubmission.update).toHaveBeenCalledWith({
+      where: { txHash: "hash" },
+      data: { submissionStartedAt: expect.any(Date) },
+    });
   });
+
+  it.each(["PENDING", "SUCCESS", "FAILED"])(
+    "reconciles an already-started join with status %s without rebroadcasting",
+    async (status) => {
+      vi.mocked(prisma.joinSubmission.findUnique).mockResolvedValueOnce({
+        tournamentId,
+        playerAddr: players[0],
+        email: "player@gmail.com",
+        emailVerifiedAt: new Date(),
+        submittedAt: new Date(),
+        submissionStartedAt: new Date(),
+      } as never);
+      mocks.lookup.mockResolvedValueOnce({ hash: "hash", status });
+      const response = await deployOrSubmit(
+        request(`/${tournamentId}/submit`, { ...signed, intent: "join" }),
+        ctx,
+      );
+      expect(response.status).toBe(status === "PENDING" ? 504 : status === "FAILED" ? 422 : 200);
+      expect(mocks.lookup).toHaveBeenCalledWith("hash", "join");
+      expect(mocks.submit).not.toHaveBeenCalled();
+      if (status === "PENDING") expect(mocks.joinSubmissionDelete).not.toHaveBeenCalled();
+      if (status === "SUCCESS") expect(mocks.participantUpsert).toHaveBeenCalledOnce();
+      if (status === "FAILED") expect(mocks.joinSubmissionDelete).toHaveBeenCalledOnce();
+    },
+  );
 
   it("keeps a deployment draft pending when confirmation is uncertain", async () => {
     Object.assign(mocks.row!, {
