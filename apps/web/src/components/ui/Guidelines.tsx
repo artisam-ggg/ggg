@@ -22,7 +22,7 @@ const guides: Record<Journey, GuideContent> = {
     title: "Create a tournament",
     steps: [
       "Set the entry fee, referee wallet, deadline, and payout ranks.",
-      "Connect Freighter and approve one deployment transaction.",
+      "Connect Varial and approve one deployment transaction.",
     ],
     guideUrl: "https://goodgameguild.gitbook.io/ggg/guides/organizer",
   },
@@ -30,7 +30,7 @@ const guides: Record<Journey, GuideContent> = {
     title: "Join a tournament",
     steps: [
       "Review the entry fee and deadline on the public tournament page.",
-      "Enter your player details and verify Gmail, then connect Freighter and approve the join transaction.",
+      "Enter your player details and verify Gmail, then connect Varial and approve the join transaction.",
     ],
     guideUrl: "https://goodgameguild.gitbook.io/ggg/guides/player",
   },

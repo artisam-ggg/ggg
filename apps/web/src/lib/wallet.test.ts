@@ -91,7 +91,7 @@ describe("mobile wallet routing", () => {
     expect(mocked.requestAccess).not.toHaveBeenCalled();
   });
 
-  it("keeps Freighter's in-app browser on the injected API", async () => {
+  it("keeps Varial's in-app browser on the injected API", async () => {
     vi.mocked(isMobileBrowser).mockReturnValue(true);
     await ensureWallet(PASS);
     expect(mocked.requestAccess).toHaveBeenCalled();
@@ -150,14 +150,14 @@ describe("ensureWallet", () => {
     });
     await expect(ensureWallet(PASS)).rejects.toMatchObject({
       name: "SubmissionError",
-      message: "Wrong network. Switch Freighter to Stellar Testnet, then try again.",
+      message: "Wrong network. Switch Varial to Stellar Testnet, then try again.",
       details: { code: "NETWORK_MISMATCH", retryable: false },
     });
   });
 
-  it("throws when Freighter is not installed (isConnected returns false)", async () => {
+  it("throws when Varial is not installed (isConnected returns false)", async () => {
     mocked.isConnected.mockResolvedValueOnce({ isConnected: false });
-    await expect(ensureWallet(PASS)).rejects.toThrow(/Freighter/);
+    await expect(ensureWallet(PASS)).rejects.toThrow(/Varial/);
   });
 
   it("throws when isConnected returns an error field", async () => {
@@ -174,7 +174,7 @@ describe("ensureWallet", () => {
       error: { code: 3, message: "User rejected" },
     });
     await expect(ensureWallet(PASS)).rejects.toThrow(
-      "Wallet connection was not approved. Approve the Freighter request, then try again.",
+      "Wallet connection was not approved. Approve the Varial request, then try again.",
     );
   });
 
@@ -184,11 +184,11 @@ describe("ensureWallet", () => {
       error: { code: 2, message: "Could not get address" },
     });
     await expect(ensureWallet(PASS)).rejects.toThrow(
-      "Freighter could not read the active account. Unlock Freighter, then try again.",
+      "Varial could not read the active account. Unlock Varial, then try again.",
     );
   });
 
-  it("rejects an invalid address returned by Freighter", async () => {
+  it("rejects an invalid address returned by Varial", async () => {
     mocked.getAddress.mockResolvedValueOnce({ address: "G_INVALID" });
 
     await expect(ensureWallet(PASS)).rejects.toThrow(/invalid Stellar address/);
@@ -459,7 +459,7 @@ describe("signAndSubmit", () => {
     });
     vi.stubGlobal("fetch", vi.fn());
     await expect(signAndSubmit("U", "join", "/x", PASS, participant)).rejects.toThrow(
-      "Transaction signature was not approved. Review the request in Freighter, then try again. Nothing was submitted.",
+      "Transaction signature was not approved. Review the request in Varial, then try again. Nothing was submitted.",
     );
     expect(posthog.capture).not.toHaveBeenCalled();
   });

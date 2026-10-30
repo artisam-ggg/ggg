@@ -1042,7 +1042,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
               Public tournament preview
             </h2>
             <p className="mt-2 text-xs text-on-surface-variant">
-              Confirm these details before signing in Freighter.
+              Confirm these details before signing in Varial.
             </p>
             <dl className="mt-5 grid gap-4 sm:grid-cols-2">
               <div>

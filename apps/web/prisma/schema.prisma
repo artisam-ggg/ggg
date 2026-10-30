@@ -130,10 +130,13 @@ model JoinSubmission {
   email         String?
   emailVerifiedAt DateTime?
   contactNumber String?
+  // Durable identity reservation once a signed transaction may reach Stellar.
+  submissionStartedAt DateTime?
   submittedAt   DateTime
   createdAt     DateTime   @default(now())
 
   @@index([tournamentId, playerAddr])
+  @@index([tournamentId, submissionStartedAt])
 }
 
 model EmailVerification {

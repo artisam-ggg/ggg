@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { freighterDeepLink, freighterRequestDeepLink, isMobileBrowser } from "./freighter-link";
 
-// Freighter's production listing in the WalletConnect Explorer. Its native
+// Varial's production listing in the WalletConnect Explorer. Its native
 // onDeepLink handler rejects URLs that do not contain this registered redirect.
 const FREIGHTER_REGISTERED_REDIRECT = "freighterwallet://wc-redirect";
 
-describe("Freighter mobile links", () => {
+describe("Varial mobile links", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -30,7 +30,7 @@ describe("Freighter mobile links", () => {
     );
     expect(isMobileBrowser()).toBe(false);
   });
-  it("encodes all pairing URI parameters inside Freighter's uri parameter", () => {
+  it("encodes all pairing URI parameters inside Varial's uri parameter", () => {
     const uri = "wc:topic@2?symKey=secret&relay-protocol=irn";
     expect(new URL(freighterDeepLink(uri)).searchParams.get("uri")).toBe(uri);
   });
@@ -52,11 +52,11 @@ describe("Freighter mobile links", () => {
       false,
     ],
     [
-      "Freighter Android WebView",
+      "Varial Android WebView",
       "Mozilla/5.0 (Linux; Android 15; Pixel Build/ABC; wv) Version/4.0 Chrome/140 Mobile Safari",
       false,
     ],
-  ])("targets Freighter's registered WalletConnect v2 handler on %s", (_name, agent, intent) => {
+  ])("targets Varial's registered WalletConnect v2 handler on %s", (_name, agent, intent) => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent as string);
     const uri = `wc:${"a".repeat(64)}@2?relay-protocol=irn&symKey=${"b".repeat(64)}&expiryTimestamp=2000000000`;
     const href = freighterDeepLink(uri);
@@ -67,7 +67,7 @@ describe("Freighter mobile links", () => {
       );
     } else expect(href).toMatch(/^freighterwallet:\/\/wc-redirect\/wc\?uri=/);
     // Android resolves the explicit intent into the same native URL that iOS
-    // receives. Match Freighter's registered-redirect guard before its URI parser.
+    // receives. Match Varial's registered-redirect guard before its URI parser.
     const native = href.replace(/^intent:/, "freighterwallet:").split("#Intent;")[0]!;
     expect(native).toContain(FREIGHTER_REGISTERED_REDIRECT);
     expect(new URL(native).pathname).toBe("/wc");

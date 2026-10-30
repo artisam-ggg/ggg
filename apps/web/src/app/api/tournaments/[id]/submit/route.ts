@@ -151,7 +151,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
           : status === 403
             ? "FORBIDDEN"
             : status === 409
-              ? "CONFLICT"
+              ? ((e as Error & { code?: string }).code ?? "CONFLICT")
               : status === 502
                 ? "TX_FAILED"
                 : "INTERNAL_ERROR";

@@ -55,7 +55,7 @@ function invalidate() {
 function chainFor(passphrase: string) {
   if (passphrase === "Test SDF Network ; September 2015") return "stellar:testnet";
   if (passphrase === "Public Global Stellar Network ; September 2015") return "stellar:pubnet";
-  throw new Error("Freighter Mobile supports Stellar Testnet and the Stellar Public Network.");
+  throw new Error("Varial Mobile supports Stellar Testnet and the Stellar Public Network.");
 }
 
 // Protocol keys and approved accounts live only in this tab's memory. A reload
@@ -124,7 +124,7 @@ async function getClient(): Promise<SignClient> {
     return client;
   })().catch(() => {
     clientPromise = undefined;
-    throw new Error("Could not reach Freighter Mobile. Check your connection, then try again.");
+    throw new Error("Could not reach Varial Mobile. Check your connection, then try again.");
   });
   return clientPromise;
 }
@@ -139,20 +139,20 @@ const sessionSchema = z.object({
 function addressFrom(session: Session, chain: string, passphrase: string): string {
   const parsed = sessionSchema.safeParse(session);
   if (!parsed.success || parsed.data.expiry <= Date.now() / 1000) {
-    throw new Error("Your mobile wallet session has expired. Connect Freighter again.");
+    throw new Error("Your mobile wallet session has expired. Connect Varial again.");
   }
   const namespace = parsed.data.namespaces.stellar;
   if (!namespace.methods.includes("stellar_signXDR")) {
-    throw new Error("Freighter did not approve transaction signing. Disconnect and connect again.");
+    throw new Error("Varial did not approve transaction signing. Disconnect and connect again.");
   }
   const account = namespace.accounts.find((account) => account.startsWith(`${chain}:`));
   if (!account) {
     throw new Error(
-      `Wrong network. Switch Freighter to ${stellarNetworkLabel(passphrase)}, then connect again.`,
+      `Wrong network. Switch Varial to ${stellarNetworkLabel(passphrase)}, then connect again.`,
     );
   }
   const address = stellarPublicKey.safeParse(account.slice(chain.length + 1));
-  if (!address.success) throw new Error("Freighter returned an invalid Stellar address.");
+  if (!address.success) throw new Error("Varial returned an invalid Stellar address.");
   return address.data;
 }
 
@@ -176,7 +176,7 @@ async function waitForWallet<T>(
     onAbandon?: () => void;
   },
 ): Promise<T> {
-  if (prompt) throw new Error("A Freighter request is already waiting for approval.");
+  if (prompt) throw new Error("A Varial request is already waiting for approval.");
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abandoned = false;
   let cancel!: () => void;
@@ -207,7 +207,7 @@ async function waitForWallet<T>(
       () =>
         abandon(
           new Error(
-            "Freighter did not respond. Return to the browser and try again. Nothing was submitted.",
+            "Varial did not respond. Return to the browser and try again. Nothing was submitted.",
           ),
         ),
       WAIT_MS,
@@ -231,7 +231,7 @@ async function waitForWallet<T>(
     }
   };
   try {
-    // WalletConnect approvals can arrive while Freighter is foregrounded. Do
+    // WalletConnect approvals can arrive while Varial is foregrounded. Do
     // not wait for the browser here: the next signing request must reach the
     // wallet even when the player stays in the app after approving connection.
     const pending = typeof operation === "function" ? operation() : operation;
@@ -253,7 +253,7 @@ async function waitForWallet<T>(
 }
 
 async function connect(client: SignClient, chain: string, passphrase: string): Promise<string> {
-  if (prompt) throw new Error("A Freighter request is already waiting for approval.");
+  if (prompt) throw new Error("A Varial request is already waiting for approval.");
   const { uri, approval } = await client.connect({
     requiredNamespaces: {
       stellar: { chains: [chain], methods: ["stellar_signXDR"], events: ["accountsChanged"] },
@@ -278,7 +278,7 @@ async function connect(client: SignClient, chain: string, passphrase: string): P
     () => {},
   );
   try {
-    if (!uri) throw new Error("Could not open Freighter. Please try connecting again.");
+    if (!uri) throw new Error("Could not open Varial. Please try connecting again.");
     const session = await waitForWallet(approved, {
       kind: "connect",
       href: freighterDeepLink(uri),
@@ -306,7 +306,7 @@ async function connect(client: SignClient, chain: string, passphrase: string): P
       void client.core.pairing.disconnect({ topic: uri.slice(3).split("@")[0]! }).catch(() => {});
     throw error instanceof Error
       ? error
-      : new Error("Wallet connection was not approved. Open Freighter and try again.");
+      : new Error("Wallet connection was not approved. Open Varial and try again.");
   }
 }
 
@@ -323,7 +323,7 @@ export async function ensureMobileWallet(passphrase: string): Promise<string> {
   }
   if (connecting) {
     if (connecting.chain !== chain)
-      throw new Error("Finish the current Freighter connection before switching networks.");
+      throw new Error("Finish the current Varial connection before switching networks.");
     return connecting.promise;
   }
   const promise = connect(client, chain, passphrase);
@@ -344,7 +344,7 @@ export async function signMobileTransaction(
   const topic = sessionTopic;
   const chain = chainFor(passphrase);
   if (!topic || addressFrom(client.session.get(topic), chain, passphrase) !== address) {
-    throw new Error("Your wallet account changed. Connect Freighter again before signing.");
+    throw new Error("Your wallet account changed. Connect Varial again before signing.");
   }
   const request = { method: "stellar_signXDR", params: { xdr } };
   let owner: MobileWalletPrompt["cancel"] | undefined;
@@ -367,7 +367,7 @@ export async function signMobileTransaction(
       return;
     const href = freighterRequestDeepLink(topic, sent.data.id);
     setPrompt({ ...prompt, href });
-    // Publish first, then bring Freighter forward. If it is already foregrounded,
+    // Publish first, then bring Varial forward. If it is already foregrounded,
     // leave it there: WalletConnect delivers the request to its native approval UI.
     // Browsers that block this asynchronous switch retain the explicit review link.
     if (isMobileBrowser() && document.visibilityState !== "hidden") {
@@ -379,7 +379,7 @@ export async function signMobileTransaction(
     }
   };
   try {
-    if (prompt) throw new Error("A Freighter request is already waiting for approval.");
+    if (prompt) throw new Error("A Varial request is already waiting for approval.");
     client.on("session_request_sent", readyWhenSent);
     const result = await waitForWallet(
       () => {
@@ -393,7 +393,7 @@ export async function signMobileTransaction(
         autoOpen: false,
         waitForReturn: true,
         onAbandon: () => {
-          // Retire an abandoned request's session so it cannot occupy Freighter's
+          // Retire an abandoned request's session so it cannot occupy Varial's
           // approval queue when the player retries. Late signatures are never submitted.
           void disconnectMobileWallet();
         },
@@ -403,17 +403,17 @@ export async function signMobileTransaction(
       sessionTopic !== topic ||
       addressFrom(client.session.get(topic), chain, passphrase) !== address
     ) {
-      throw new Error("Your wallet account changed. Connect Freighter again before signing.");
+      throw new Error("Your wallet account changed. Connect Varial again before signing.");
     }
     const parsed = z.object({ signedXDR: z.string().trim().min(1) }).safeParse(result);
     if (!parsed.success)
-      throw new Error("Freighter returned an invalid signed transaction. Nothing was submitted.");
+      throw new Error("Varial returned an invalid signed transaction. Nothing was submitted.");
     return parsed.data.signedXDR;
   } catch (error) {
     throw error instanceof Error
       ? error
       : new Error(
-          "Transaction signature was not approved. Review the request in Freighter, then try again. Nothing was submitted.",
+          "Transaction signature was not approved. Review the request in Varial, then try again. Nothing was submitted.",
         );
   } finally {
     client.off("session_request_sent", readyWhenSent);

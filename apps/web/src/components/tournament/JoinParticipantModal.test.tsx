@@ -35,7 +35,7 @@ describe("JoinParticipantModal", () => {
       target: { value: "player@gmail.com" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
-    expect(screen.queryByRole("button", { name: "Connect Freighter" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Connect Varial" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue to Wallet" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/participant name/i), { target: { value: "Player" } });
     fireEvent.change(screen.getByLabelText(/contact number/i), {
@@ -149,7 +149,7 @@ describe("JoinParticipantModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
     expect(screen.getByRole("dialog", { name: "Connect Wallet" })).toBeInTheDocument();
     expect(handleSubmit).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Connect Freighter" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect Varial" }));
 
     expect(handleSubmit).toHaveBeenCalledWith({
       name: "CoolPlayer99",

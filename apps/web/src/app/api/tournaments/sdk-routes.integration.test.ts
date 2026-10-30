@@ -280,6 +280,20 @@ describe("SDK-backed tournament route integration", () => {
       contactNumber: "+1234567890",
       email: "player@gmail.com",
     });
+    // Confirmed registrations are player signups; the same inbox cannot create
+    // another entry by connecting a fresh wallet, including through Gmail aliases.
+    const duplicate = await buildJoinRoute(
+      await request("join", {
+        playerAddress: otherPlayer.publicKey(),
+        name: "Another Player",
+        contactNumber: "+1234567890",
+        email: "p.l.a.y.e.r+second@gmail.com",
+      }),
+      { params: Promise.resolve({ id: tournamentId }) },
+    );
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({ error: { code: "EMAIL_ALREADY_JOINED" } });
+    expect(await prisma.participant.count({ where: { tournamentId } })).toBe(1);
   });
 
   it("does not register a join when RPC confirmation fails", async () => {
@@ -304,6 +318,7 @@ describe("SDK-backed tournament route integration", () => {
     } as never);
     expect((await submit("join", xdr)).status).toBe(422);
     expect(await prisma.participant.count({ where: { tournamentId } })).toBe(0);
+    expect(await prisma.joinSubmission.count({ where: { tournamentId } })).toBe(0);
   });
 
   it("rejects a signed transaction for a different contract before broadcast", async () => {

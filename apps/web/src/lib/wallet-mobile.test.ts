@@ -49,7 +49,7 @@ function emitRequestSent(overrides: Record<string, unknown> = {}) {
   emit("session_request_sent", { ...params, id: 12345, ...overrides });
 }
 
-describe("Freighter Mobile", () => {
+describe("Varial Mobile", () => {
   // Compile the lazy module outside individual test deadlines on cold CI workers.
   beforeAll(async () => {
     await import("./wallet-mobile");
@@ -155,7 +155,7 @@ describe("Freighter Mobile", () => {
   it("rejects a missing pairing URI and closes the unusable session", async () => {
     client.connect.mockResolvedValueOnce({ approval: async () => session() });
     const mobile = await import("./wallet-mobile");
-    await expect(mobile.ensureMobileWallet(PASS)).rejects.toThrow(/Could not open Freighter/);
+    await expect(mobile.ensureMobileWallet(PASS)).rejects.toThrow(/Could not open Varial/);
     expect(openFreighter).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(client.disconnect).toHaveBeenCalledOnce());
   });
@@ -313,7 +313,7 @@ describe("Freighter Mobile", () => {
     expect(await pending).toBe("SIGNED");
   });
 
-  it("returns the approved address while the player stays in Freighter so the join can continue", async () => {
+  it("returns the approved address while the player stays in Varial so the join can continue", async () => {
     let visibility = "visible";
     vi.spyOn(document, "visibilityState", "get").mockImplementation(
       () => visibility as DocumentVisibilityState,
@@ -335,7 +335,7 @@ describe("Freighter Mobile", () => {
     expect(visibility).toBe("hidden");
   });
 
-  it("publishes while Freighter is foregrounded and waits for return only after signing", async () => {
+  it("publishes while Varial is foregrounded and waits for return only after signing", async () => {
     let visibility = "visible";
     vi.spyOn(document, "visibilityState", "get").mockImplementation(
       () => visibility as DocumentVisibilityState,

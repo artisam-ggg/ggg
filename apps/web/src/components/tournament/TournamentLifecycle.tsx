@@ -63,7 +63,7 @@ export function getTournamentLifecyclePresentation({
       "All places are filled. The referee can still settle; cancellation and deadline refund rules still apply.";
   } else {
     detail =
-      "Players can join with Freighter. The configured referee wallet can finalize the ranked payouts.";
+      "Players can join with Varial. The configured referee wallet can finalize the ranked payouts.";
   }
 
   return { title, detail };
