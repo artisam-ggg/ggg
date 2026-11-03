@@ -1,3 +1,4 @@
+import { filterPriceToStroops } from "@/lib/validation/tournament";
 import { prisma } from "@/lib/db";
 import { requireEmailVerification, EmailVerificationError } from "./email-verification";
 import { assertJoinIdentityAvailable, withJoinIdentityLock } from "./join-identity";
@@ -484,6 +485,31 @@ export async function listTournaments(userId: string, q: ListQueryInput) {
     where: {
       organizerId: userId,
       ...(q.status ? { status: q.status } : {}),
+      ...(q.search
+        ? {
+            OR: [
+              { name: { contains: q.search, mode: "insensitive" as const } },
+              { gameTitle: { contains: q.search, mode: "insensitive" as const } },
+            ],
+          }
+        : {}),
+      ...(q.asset ? { asset: q.asset } : {}),
+      ...(q.dateFrom || q.dateTo
+        ? {
+            createdAt: {
+              ...(q.dateFrom ? { gte: new Date(`${q.dateFrom}T00:00:00.000Z`) } : {}),
+              ...(q.dateTo ? { lte: new Date(`${q.dateTo}T23:59:59.999Z`) } : {}),
+            },
+          }
+        : {}),
+      ...(q.minPrice !== undefined || q.maxPrice !== undefined
+        ? {
+            entryFee: {
+              ...(q.minPrice !== undefined ? { gte: filterPriceToStroops(q.minPrice) } : {}),
+              ...(q.maxPrice !== undefined ? { lte: filterPriceToStroops(q.maxPrice) } : {}),
+            },
+          }
+        : {}),
     },
     include: {
       _count: { select: { participants: true } },
@@ -545,7 +571,7 @@ export async function listTournaments(userId: string, q: ListQueryInput) {
     };
   });
 
-  const nextCursor = rows.length > q.take ? (rows[q.take]?.id ?? null) : null;
+  const nextCursor = rows.length > q.take ? (items.at(-1)?.id ?? null) : null;
 
   return { items, nextCursor };
 }

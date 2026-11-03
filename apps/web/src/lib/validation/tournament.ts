@@ -205,11 +205,59 @@ export type FinalizeInput = z.infer<typeof finalizeSchema>;
 
 // --- listQuerySchema ---
 
-export const listQuerySchema = z.object({
-  status: statusSchema.optional(),
-  cursor: z.string().optional(),
-  take: z.coerce.number().int().min(1).max(50).default(20),
-});
+/** Convert a validated decimal token amount without floating-point rounding. */
+export function filterPriceToStroops(value: string): bigint {
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole!) * 10_000_000n + BigInt(fraction.padEnd(7, "0"));
+}
+
+const optionalFilterPrice = z
+  .string()
+  .trim()
+  .regex(/^\d{1,12}(\.\d{1,7})?$/, "Entry fee must be nonnegative with at most 7 decimal places")
+  .refine(
+    (value) =>
+      !/^\d{1,12}(\.\d{1,7})?$/.test(value) ||
+      filterPriceToStroops(value) <= 9_223_372_036_854_775_807n,
+    "Entry fee is too large",
+  )
+  .optional();
+const emptyToUndefined = (value: unknown) => (value === "" ? undefined : value);
+
+export const listQuerySchema = z
+  .object({
+    status: statusSchema.optional(),
+    cursor: z.string().optional(),
+    take: z.coerce.number().int().min(1).max(50).default(20),
+    search: z.preprocess(emptyToUndefined, z.string().trim().max(200).optional()),
+    dateFrom: z.preprocess(emptyToUndefined, z.iso.date().optional()),
+    dateTo: z.preprocess(emptyToUndefined, z.iso.date().optional()),
+    minPrice: z.preprocess(emptyToUndefined, optionalFilterPrice),
+    maxPrice: z.preprocess(emptyToUndefined, optionalFilterPrice),
+    asset: z.preprocess(emptyToUndefined, assetSchema.optional()),
+  })
+  .superRefine((value, ctx) => {
+    if (value.dateFrom && value.dateTo && value.dateFrom > value.dateTo) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dateTo"],
+        message: "End date must be on or after start date",
+      });
+    }
+    if (
+      value.minPrice !== undefined &&
+      value.maxPrice !== undefined &&
+      /^\d{1,12}(\.\d{1,7})?$/.test(value.minPrice) &&
+      /^\d{1,12}(\.\d{1,7})?$/.test(value.maxPrice) &&
+      filterPriceToStroops(value.minPrice) > filterPriceToStroops(value.maxPrice)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["maxPrice"],
+        message: "Maximum entry fee must be at least the minimum",
+      });
+    }
+  });
 export type ListQueryInput = z.infer<typeof listQuerySchema>;
 
 export const uploadFileSchema = z
