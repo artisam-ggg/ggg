@@ -5,7 +5,7 @@ const OTHER_PLAYER = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
 vi.mock("@/lib/db", () => ({
   prisma: {
-    tournament: { findUnique: vi.fn() },
+    tournament: { findUnique: vi.fn(), findMany: vi.fn() },
     participant: { findMany: vi.fn() },
     joinSubmission: { findMany: vi.fn() },
   },
@@ -16,6 +16,7 @@ vi.mock("@/lib/env", () => ({
 
 import { prisma } from "@/lib/db";
 import {
+  listTournaments,
   listPendingJoinSubmissions,
   listPlayerParticipations,
   getOrganizerParticipants,
@@ -168,5 +169,50 @@ describe("getOrganizerParticipants", () => {
 
     const result = await getOrganizerParticipants("non_existent", "org_user");
     expect(result).toBeNull();
+  });
+});
+
+describe("listTournaments filters", () => {
+  it("combines owner scope with name/game search, inclusive dates, and exact entry fee bounds", async () => {
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue([]);
+    await listTournaments("organizer-1", {
+      take: 20,
+      search: "Cup",
+      dateFrom: "2026-11-01",
+      dateTo: "2026-11-03",
+      minPrice: "0",
+      maxPrice: "1.0000001",
+      asset: "XLM",
+      status: "ACTIVE",
+    });
+    expect(prisma.tournament.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          organizerId: "organizer-1",
+          status: "ACTIVE",
+          asset: "XLM",
+          OR: [
+            { name: { contains: "Cup", mode: "insensitive" } },
+            { gameTitle: { contains: "Cup", mode: "insensitive" } },
+          ],
+          createdAt: {
+            gte: new Date("2026-11-01T00:00:00.000Z"),
+            lte: new Date("2026-11-03T23:59:59.999Z"),
+          },
+          entryFee: { gte: 0n, lte: 10_000_001n },
+        },
+        take: 21,
+      }),
+    );
+  });
+
+  it("uses the last displayed row as cursor so the next page does not skip a match", async () => {
+    const rows = ["one", "two", "three"].map((id) =>
+      tournament({ id, _count: { participants: 1 } }),
+    );
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue(rows as never);
+    const result = await listTournaments("organizer-1", { take: 2 });
+    expect(result.items.map((item) => item.id)).toEqual(["one", "two"]);
+    expect(result.nextCursor).toBe("two");
   });
 });

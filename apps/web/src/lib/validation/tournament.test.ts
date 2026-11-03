@@ -396,3 +396,38 @@ describe("listQuerySchema", () => {
     expect(r.cursor).toBe("abc123");
   });
 });
+
+describe("tournament list filters", () => {
+  it("accepts blank bounds, trimmed searches and free-entry prices", () => {
+    expect(
+      listQuerySchema.parse({
+        search: "  Tekken  ",
+        dateFrom: "",
+        minPrice: "",
+        maxPrice: "0",
+        asset: "",
+      }),
+    ).toMatchObject({
+      search: "Tekken",
+      dateFrom: undefined,
+      minPrice: undefined,
+      maxPrice: "0",
+      asset: undefined,
+    });
+  });
+
+  it.each([
+    { dateFrom: "2026-02-30" },
+    { dateFrom: "2026-11-04", dateTo: "2026-11-03" },
+    { minPrice: "2", maxPrice: "1.9999999" },
+    { minPrice: "-1" },
+    { maxPrice: "1.00000001" },
+    { maxPrice: "1e3" },
+    { minPrice: "abc", maxPrice: "2" },
+    { maxPrice: "922337203685.4775808" },
+    { asset: "USD" },
+    { search: ["foo", "bar"] },
+  ])("rejects invalid filters %j", (input) => {
+    expect(listQuerySchema.safeParse(input).success).toBe(false);
+  });
+});

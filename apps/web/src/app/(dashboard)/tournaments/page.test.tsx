@@ -181,3 +181,49 @@ describe("/tournaments page", () => {
     );
   });
 });
+
+it("renders populated filters and preserves them in pagination", async () => {
+  mockRequireUser.mockResolvedValue(FAKE_USER);
+  mockListTournaments.mockResolvedValue({ items: SAMPLE_ITEMS, nextCursor: "next" });
+  const filters = {
+    search: "Summer & Cup",
+    dateFrom: "2026-11-01",
+    dateTo: "2026-11-03",
+    minPrice: "0",
+    maxPrice: "2.5",
+    asset: "XLM",
+    status: "ACTIVE",
+    take: "10",
+  };
+  render(await TournamentsPage({ searchParams: Promise.resolve({ ...filters, cursor: "old" }) }));
+  expect(screen.getByRole("searchbox")).toHaveValue(filters.search);
+  expect(screen.getByLabelText("Minimum entry fee")).toHaveValue(0);
+  expect(screen.getByLabelText("Currency")).toHaveValue("XLM");
+  const href = screen.getByRole("link", { name: /load more/i }).getAttribute("href")!;
+  const params = new URL(href, "http://localhost").searchParams;
+  for (const [key, value] of Object.entries(filters)) expect(params.get(key)).toBe(value);
+  expect(params.get("cursor")).toBe("next");
+  expect(
+    screen.getByRole("form", { name: "Tournament filters" }).querySelector('[name="cursor"]'),
+  ).toBeNull();
+});
+
+it("shows a filtered empty state", async () => {
+  mockRequireUser.mockResolvedValue(FAKE_USER);
+  mockListTournaments.mockResolvedValue({ items: [], nextCursor: null });
+  render(await TournamentsPage({ searchParams: Promise.resolve({ search: "missing" }) }));
+  expect(screen.getByText("No tournaments match your filters.")).toBeInTheDocument();
+  expect(screen.queryByText(/create your first tournament/i)).not.toBeInTheDocument();
+});
+
+it("explains invalid ranges without silently returning unfiltered tournaments", async () => {
+  mockRequireUser.mockResolvedValue(FAKE_USER);
+  mockListTournaments.mockClear();
+  render(
+    await TournamentsPage({ searchParams: Promise.resolve({ minPrice: "5", maxPrice: "1" }) }),
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Maximum entry fee must be at least the minimum",
+  );
+  expect(mockListTournaments).not.toHaveBeenCalled();
+});
