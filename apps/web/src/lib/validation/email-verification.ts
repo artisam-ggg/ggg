@@ -17,10 +17,10 @@ export const emailVerificationRequestSchema = z.discriminatedUnion("purpose", [
     purpose: z.literal("join"),
     email: gmailSchema,
     tournamentId: z.string().min(1).max(128),
+    // Month 2 #431: a join verification is always bound to the selected wallet.
     playerAddress: z
-      .string()
-      .refine(isValidEscrowPublicKey, "Invalid Stellar wallet address")
-      .optional(),
+      .string({ error: "Connect your wallet before verifying your email" })
+      .refine(isValidEscrowPublicKey, "Invalid Stellar wallet address"),
   }),
 ]);
 export const emailVerificationConfirmSchema = z.object({
@@ -32,10 +32,12 @@ export const emailVerificationConfirmSchema = z.object({
 });
 export type EmailVerificationRequest = z.infer<typeof emailVerificationRequestSchema>;
 export type VerifiedEmail = { email: string; token: string; expiresAt: string };
+/** The (purpose, tournament, wallet) a verification is bound to. Email is bound separately. */
+export function joinVerificationContext(tournamentId: string, playerAddress: string): string {
+  return `join:${tournamentId}:${playerAddress}`;
+}
 export function emailVerificationContext(input: EmailVerificationRequest): string {
   return input.purpose === "signup"
     ? "signup"
-    : input.playerAddress
-      ? `join:${input.tournamentId}:${input.playerAddress}`
-      : `join:${input.tournamentId}`;
+    : joinVerificationContext(input.tournamentId, input.playerAddress);
 }

@@ -30,7 +30,7 @@ const guides: Record<Journey, GuideContent> = {
     title: "Join a tournament",
     steps: [
       "Review the entry fee and deadline on the public tournament page.",
-      "Enter your player details and verify Gmail, then connect Varial and approve the join transaction.",
+      "Enter your player details, connect Varial, verify Gmail for that wallet, then approve the join transaction.",
     ],
     guideUrl: "https://goodgameguild.gitbook.io/ggg/guides/player",
   },

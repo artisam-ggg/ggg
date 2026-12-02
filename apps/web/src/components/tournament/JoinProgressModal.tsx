@@ -31,8 +31,8 @@ const copy = {
     "Checking whether this wallet already has a tournament entry. Keep this tab open.",
   ],
   ready: [
-    "Wallet connected",
-    "Your wallet is linked. Continue to review and approve your tournament entry in a separate transaction.",
+    "Email verified for this wallet",
+    "Your Gmail is verified for this tournament and wallet. Continue to review and approve your tournament entry in a separate transaction.",
   ],
   preparing: [
     "Preparing tournament entry",
@@ -72,7 +72,7 @@ export function JoinProgressModal({
   entryLabel: string;
   networkLabel: string;
   error: string | null;
-  errorStep: 2 | 3 | 4;
+  errorStep: 2 | 4 | 5;
   transactionUrl: string | null;
   onContinue: () => void;
   onRetry: () => void;
@@ -85,8 +85,8 @@ export function JoinProgressModal({
       : ["connecting", "checking"].includes(phase)
         ? 2
         : ["submitting", "awaitingConfirmation", "success", "alreadyJoined"].includes(phase)
-          ? 4
-          : 3;
+          ? 5
+          : 4;
   const busy = ["connecting", "checking", "preparing", "signing", "submitting"].includes(phase);
   return (
     <Dialog.Root
