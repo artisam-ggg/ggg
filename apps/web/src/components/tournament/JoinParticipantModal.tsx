@@ -197,8 +197,8 @@ export function JoinParticipantModal({
               Gmail verified. Connect your wallet to proceed with joining the tournament.
             </p>
             <p className="text-xs text-on-surface-variant">
-              First approve the wallet connection in Varial, then return here. You will review
-              and approve your tournament entry in the next step.
+              First approve the wallet connection in Varial, then return here. You will review and
+              approve your tournament entry in the next step.
             </p>
             <button
               type="button"
