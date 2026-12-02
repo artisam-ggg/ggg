@@ -268,9 +268,7 @@ describe("mobile player wallet handoff", () => {
         expect(screen.getByRole("status")).toHaveTextContent(/processing your wallet connection/i);
         expect(built).not.toHaveBeenCalled();
       } else {
-        expect(
-          screen.queryByRole("link", { name: "Connect in Varial" }),
-        ).not.toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: "Connect in Varial" })).not.toBeInTheDocument();
       }
       await act(async () => {
         approval.resolve(session());

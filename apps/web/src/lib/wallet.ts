@@ -62,9 +62,7 @@ async function resolveWallet(expectedPassphrase: string, transport: WalletTransp
   }
   if (connected.error) throw new Error(`Varial error: ${connected.error.message}`);
   if (!connected.isConnected)
-    throw new Error(
-      "Varial is not installed or unavailable. Please install the Varial extension.",
-    );
+    throw new Error("Varial is not installed or unavailable. Please install the Varial extension.");
 
   const access = await freighter.requestAccess();
   if (access.error)
@@ -74,17 +72,13 @@ async function resolveWallet(expectedPassphrase: string, transport: WalletTransp
 
   const { address, error: addrError } = await freighter.getAddress();
   if (addrError)
-    throw new Error(
-      "Varial could not read the active account. Unlock Varial, then try again.",
-    );
+    throw new Error("Varial could not read the active account. Unlock Varial, then try again.");
   const parsedAddress = stellarPublicKey.safeParse(address);
   if (!parsedAddress.success) throw new Error("Varial returned an invalid Stellar address.");
 
   const { networkPassphrase, error: netError } = await freighter.getNetwork();
   if (netError)
-    throw new Error(
-      "Varial could not read the active network. Unlock Varial, then try again.",
-    );
+    throw new Error("Varial could not read the active network. Unlock Varial, then try again.");
 
   if (networkPassphrase !== expectedPassphrase)
     throw new SubmissionError(

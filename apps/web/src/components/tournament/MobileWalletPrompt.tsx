@@ -162,9 +162,7 @@ export function MobileWalletPrompt() {
                 onClick={() => setHandoff({ request: prompt.cancel, returned: false })}
                 className="mt-5 block w-full rounded-lg bg-primary px-4 py-3 text-center font-semibold text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
-                {prompt.kind === "sign"
-                  ? "Review transaction in Varial"
-                  : "Connect in Varial"}
+                {prompt.kind === "sign" ? "Review transaction in Varial" : "Connect in Varial"}
               </a>
             ) : preparing ? (
               <button

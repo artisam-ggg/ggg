@@ -105,9 +105,7 @@ describe("MobileWalletPrompt", () => {
     fireEvent(window, new Event(event));
     expect(screen.getByRole("dialog", { name: "Processing wallet approval" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/processing your wallet approval/i);
-    expect(
-      screen.getByRole("link", { name: "Review transaction in Varial" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review transaction in Varial" })).toBeInTheDocument();
   });
 
   it("clears progress after completion and does not carry it into the next request", () => {
