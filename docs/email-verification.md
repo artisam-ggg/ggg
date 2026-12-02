@@ -97,3 +97,12 @@ and the tested app at the same test database. They do not send real emails.
 References: [Gmail transport](https://nodemailer.com/usage/using-gmail/),
 [SMTP settings](https://nodemailer.com/smtp),
 [email verification guidance](https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html).
+
+## Delivery log
+
+Each verification email is sent through `deliverEmail()`, which writes an
+`EmailDelivery` row (`kind = VERIFICATION`) before sending. The row is marked
+`ACCEPTED` when Gmail accepts it, or `FAILED` with a fixed error code. Observed
+inbox receipt is recorded separately in `receivedAt`. Provider error text and
+message bodies, including codes, are never stored. Rate limits are defined in
+`apps/web/src/lib/rate-limit-policies.ts`. See `docs/month-2/baseline.md`.
