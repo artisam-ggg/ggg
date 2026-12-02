@@ -31,7 +31,7 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 - Baseline, Testnet config, provider decision, sprint calendar, organizer
   email migration path, validation task script and evidence checklist committed
   under `docs/month-2/`.
-- Commit `83e551d` on `429-m2-baseline-email-delivery`.
+- Commit `83e551d` on `429-m2-baseline-email-delivery`; merged to `develop` via PR #449.
 
 **Carry-over (needs people, not code)**
 
@@ -62,6 +62,7 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 - Tests: 54 new tests (`testnet-readiness`, `wallet-readiness`, readiness
   probes, `/api/readiness` route, panel component incl. keyboard re-check and
   "never signs" assertions). Tournament component suite: 261/261.
+- PR #451 (into `develop`).
 
 **Evidence still to capture**
 
@@ -95,6 +96,8 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
   binding in the modal and card, re-verify after wallet change and after a
   consumed proof. Full web suite: 1259 passed; 1 pre-existing failure
   (`prisma/seed.test.ts` needs a live database).
+
+- PR #452 (stacked on #451; retarget to `develop` after #451 merges).
 
 **Deploy note**
 
