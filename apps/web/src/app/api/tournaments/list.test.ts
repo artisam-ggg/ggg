@@ -122,7 +122,9 @@ describe("GET /api/tournaments", () => {
 
     expect(json.ok).toBe(true);
     expect(json.data.items).toHaveLength(2);
-    expect(json.data.nextCursor).toBe("t_3");
+    // The query pages with `cursor` + `skip: 1`, so the cursor is the last
+    // displayed row; using the first hidden row (t_3) would skip it next page.
+    expect(json.data.nextCursor).toBe("t_2");
   });
 
   it("returns null nextCursor when no more rows", async () => {
