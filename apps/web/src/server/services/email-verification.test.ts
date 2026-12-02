@@ -84,13 +84,17 @@ describe("email ownership verification", () => {
     expect(mocks.create.mock.calls[0]?.[0].data.context).toBe("join:t1:GPLAYER");
   });
 
-  it("scopes a details-first challenge to the tournament without requesting a wallet", async () => {
+  it("binds a player challenge to (tournament, wallet) and stores only hashes", async () => {
     await requestEmailVerification({
       purpose: "join",
       email: "player@gmail.com",
       tournamentId: "t1",
+      playerAddress: "GPLAYER",
     });
-    expect(mocks.create.mock.calls[0]?.[0].data.context).toBe("join:t1");
+    const data = mocks.create.mock.calls[0]?.[0].data;
+    expect(data.context).toBe("join:t1:GPLAYER");
+    expect(data.codeHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(JSON.stringify(data)).not.toMatch(/"code"/);
   });
 
   it("shares send limits across Gmail dot and plus aliases without storing emails in Redis keys", async () => {
@@ -189,25 +193,28 @@ describe("email ownership verification", () => {
     expect(mocks.find).toHaveBeenCalledWith({ where: { tokenHash: verificationTokenHash(token) } });
   });
 
-  it.each(["join:t1", "join:t1:GPLAYER"])(
-    "accepts a matching details-first or legacy player scope: %s",
-    async (context) => {
-      mocks.find.mockResolvedValue({ ...record(), context, verifiedAt: new Date() });
-      await expect(
-        requireEmailVerification("player@gmail.com", token, ["join:t1", "join:t1:GPLAYER"]),
-      ).resolves.toMatchObject({ context });
-    },
-  );
+  it("accepts a player proof only for the exact tournament and wallet", async () => {
+    mocks.find.mockResolvedValue({
+      ...record(),
+      context: "join:t1:GPLAYER",
+      verifiedAt: new Date(),
+    });
+    await expect(
+      requireEmailVerification("player@gmail.com", token, "join:t1:GPLAYER"),
+    ).resolves.toMatchObject({ context: "join:t1:GPLAYER" });
+  });
 
-  it.each(["signup", "join:other", "join:t1:OTHERWALLET"])(
-    "rejects player proof scope %s",
-    async (context) => {
-      mocks.find.mockResolvedValue({ ...record(), context, verifiedAt: new Date() });
-      await expect(
-        requireEmailVerification("player@gmail.com", token, ["join:t1", "join:t1:GPLAYER"]),
-      ).rejects.toMatchObject({ status: 403 });
-    },
-  );
+  it.each([
+    ["signup", "signup"],
+    ["another tournament", "join:other:GPLAYER"],
+    ["another wallet", "join:t1:OTHERWALLET"],
+    ["a wallet-less legacy scope", "join:t1"],
+  ])("rejects a player proof scoped to %s", async (_label, context) => {
+    mocks.find.mockResolvedValue({ ...record(), context, verifiedAt: new Date() });
+    await expect(
+      requireEmailVerification("player@gmail.com", token, "join:t1:GPLAYER"),
+    ).rejects.toMatchObject({ status: 403 });
+  });
 
   it.each(["different email", "different context", "expired", "unverified", "consumed"])(
     "rejects a proof that is %s",

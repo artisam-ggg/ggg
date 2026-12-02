@@ -44,13 +44,22 @@ registrations must verify Gmail; login remains username/password based.
 - Signup: enter username, password, and Gmail; send and verify the emailed code;
   create the account. The proof is consumed in the same database transaction as
   account creation, and verified email addresses are unique across accounts.
-- Player join: choose **Join Tournament**, enter contact details and Gmail, and
-  verify the code before **Continue to Wallet**. Only then does the app connect
-  Varial and check prior registration before preparing/signing a transaction.
-  The inbox proof is scoped to the tournament, so it can be issued before a wallet
-  is connected. Wallet authorization is checked when signing the actual join.
-  Previously issued wallet-scoped proofs also remain valid for that wallet.
-  Email changes require another code.
+- Player join (Month 2 #431): choose **Join Tournament**, enter contact details
+  and Gmail, choose **Continue to Wallet**, and connect Varial. Connecting only
+  reads the wallet address; nothing is prepared or signed. The player then
+  verifies the emailed code, and the proof is bound to **(email, tournament,
+  wallet)** (`context = join:{tournamentId}:{walletAddress}`). A join challenge
+  without a wallet is rejected. Changing the email, tournament or wallet
+  invalidates the proof and requires a new code.
+- The proof is **single use**: the join builder consumes it (`consumedAt`) in the
+  same database transaction that records the verified `JoinSubmission`, after
+  re-checking it under the join identity lock. An unverified, expired, reused or
+  mismatched proof never reaches the escrow SDK, and a prepared transaction with
+  no verified `JoinSubmission` (or a different signing wallet) is rejected at
+  submit. A retry after a cancelled or failed signature asks for a new code.
+- Verification never grants wallet authority. Players stay account-free, still
+  approve the entry in Varial, and refunds still require the joining wallet's
+  signature; the refund flow is unchanged.
 - Each tournament accepts a wallet address and a Gmail mailbox only once. Gmail
   matching ignores case, dots, and `+tags`, including for historical entries.
   Preparation and submission both check for duplicates. A signed submission
@@ -71,7 +80,8 @@ registrations must verify Gmail; login remains username/password based.
   cooldown, with per-inbox and per-IP limits. Gmail dot/+ aliases share send limits.
 - Codes are stored as keyed hashes; proof tokens are stored as SHA-256 hashes.
   Codes cannot be reused. Proofs stay in component memory and expire with their
-  challenge; join retries within that interval can reuse the same scoped proof.
+  challenge. Join proofs are consumed when a join is prepared, so each prepare
+  needs a fresh code.
 - Verification failures return generic messages and never log codes, tokens, or
   SMTP credentials. Redis outages block verification and account creation.
 

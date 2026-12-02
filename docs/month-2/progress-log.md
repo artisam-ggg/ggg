@@ -14,7 +14,7 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | ---------- | ----------- | ----- | ------------------------------------------------------------- | --------- | ----------------------------------- |
 | W1 · D1    | Wed Dec 2   | #429  | Release baseline, email provider/sender, validation script    | ☑ Closed  | `429-m2-baseline-email-delivery`    |
 | W1 · D2    | Thu Dec 3   | #430  | Read-only Testnet readiness check in Join/Create guidance     | ☑ Closed  | `430-testnet-readiness-check`       |
-| W1 · D3    | Fri Dec 4   | #431  | Player email verification bound to email, tournament, wallet  | ☐ Open    | —                                   |
+| W1 · D3    | Fri Dec 4   | #431  | Player email verification bound to email, tournament, wallet  | ☑ Closed  | `431-join-email-wallet-binding`     |
 | W1 · D4    | Sat Dec 5   | #432  | Verification resend/abuse controls, organizer-email enrollment | ☐ Open    | —                                   |
 | W1 · D5    | Sun Dec 6   | #433  | Forgot Password + reset with session revocation; D1 evidence  | ☐ Open    | —                                   |
 
@@ -67,5 +67,43 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 
 - Readiness-matrix screenshots (mobile + desktop) and a keyboard walkthrough on
   the Testnet URL.
+
+**Blockers:** none.
+
+### W1 · D3 — #431 Player email verification bound to email, tournament and wallet
+
+**Done**
+
+- Join verification is bound to **(email, tournament, wallet)**: a join
+  challenge now requires `playerAddress`; context is
+  `join:{tournamentId}:{walletAddress}`. Codes and tokens stay hashed only.
+- Single use with atomic consumption: `buildJoin` pre-checks the proof (so a bad
+  proof never reaches the escrow SDK), then re-checks and consumes it
+  (`consumedAt`) in the same transaction that records the verified
+  `JoinSubmission`. Submit still rejects any join without that record or signed
+  by a different wallet.
+- Join modal re-ordered: Details → Connect wallet (address only, no signing) →
+  Verify email for that wallet → Approve entry → Confirmation. States covered:
+  request code, enter code, verified, expired, wallet-changed mismatch →
+  re-verify, consumed-after-failed-sign → re-verify.
+- Players stay account-free; verification grants no wallet authority. Refund
+  flow untouched (refund route tests unchanged and passing).
+- Copy updated: player guide, join hint, progress modal, `docs/email-verification.md`,
+  `docs/freighter-mobile.md` QA steps.
+- Tests: new gate tests (valid / expired / reused / mismatched email, wallet,
+  tournament / concurrent consume / unverified or wrong-wallet submit), wallet
+  binding in the modal and card, re-verify after wallet change and after a
+  consumed proof. Full web suite: 1259 passed; 1 pre-existing failure
+  (`prisma/seed.test.ts` needs a live database).
+
+**Deploy note**
+
+- Proofs issued before this release without a wallet (`join:{tournamentId}`) are
+  no longer accepted. Anyone mid-join at deploy time must verify again.
+
+**Evidence still to capture**
+
+- A real inbox receiving the verification email (redacted sample) and a short
+  verify → sign demo on the Testnet URL.
 
 **Blockers:** none.
