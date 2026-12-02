@@ -10,6 +10,7 @@ import { prisma } from "@/lib/db";
 import { redis } from "@/lib/redis";
 import { env } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
+import { EMAIL_RESEND_COOLDOWN_SEC, RATE_LIMITS } from "@/lib/rate-limit-policies";
 import {
   emailVerificationContext,
   gmailSchema,
@@ -42,10 +43,12 @@ function invalidCode(): never {
 
 export async function verificationRateLimit(ip: string, purpose: "send" | "confirm") {
   try {
-    const limit = await rateLimit(`email-verification:${purpose}:ip:${verificationTokenHash(ip)}`, {
-      limit: purpose === "send" ? 15 : 60,
-      windowSec: 3600,
-    });
+    const limit = await rateLimit(
+      `email-verification:${purpose}:ip:${verificationTokenHash(ip)}`,
+      purpose === "send"
+        ? RATE_LIMITS.emailVerificationSendIp
+        : RATE_LIMITS.emailVerificationConfirmIp,
+    );
     if (!limit.ok)
       throw new EmailVerificationError(
         "TOO_MANY_REQUESTS",
@@ -69,11 +72,11 @@ export async function requestEmailVerification(input: EmailVerificationRequest) 
   const cooldown = `email-verification:cooldown:${recipientKey}`;
   const id = randomUUID();
   try {
-    const limit = await rateLimit(`email-verification:recipient:${recipientKey}`, {
-      limit: 5,
-      windowSec: 3600,
-    });
-    if (!limit.ok || !(await redis.set(cooldown, id, "EX", 60, "NX"))) {
+    const limit = await rateLimit(
+      `email-verification:recipient:${recipientKey}`,
+      RATE_LIMITS.emailVerificationRecipient,
+    );
+    if (!limit.ok || !(await redis.set(cooldown, id, "EX", EMAIL_RESEND_COOLDOWN_SEC, "NX"))) {
       throw new EmailVerificationError(
         "TOO_MANY_REQUESTS",
         "Please wait before requesting another code.",
@@ -112,7 +115,7 @@ export async function requestEmailVerification(input: EmailVerificationRequest) 
       503,
     );
   }
-  return { challengeId: id, expiresIn: TTL_MS / 1000, resendAfter: 60 };
+  return { challengeId: id, expiresIn: TTL_MS / 1000, resendAfter: EMAIL_RESEND_COOLDOWN_SEC };
 }
 
 export async function confirmEmailVerification(challengeId: string, code: string) {
