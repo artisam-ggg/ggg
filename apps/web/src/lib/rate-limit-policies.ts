@@ -14,6 +14,8 @@ export const RATE_LIMITS = {
   passwordResetRequestIp: { limit: 10, windowSec: 3600 },
   passwordResetRequestAccount: { limit: 3, windowSec: 3600 },
   passwordResetConfirmIp: { limit: 30, windowSec: 3600 },
+  // Month 2 Deliverable 1 Day 2: read-only Testnet readiness probe (RPC + balance).
+  readinessIp: { limit: 60, windowSec: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** Minimum seconds between two verification emails to the same inbox. */

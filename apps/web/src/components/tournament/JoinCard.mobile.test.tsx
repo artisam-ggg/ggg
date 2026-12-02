@@ -37,6 +37,8 @@ vi.mock("@/lib/analytics", () => ({
   captureWalletTransactionSucceeded: vi.fn(),
 }));
 vi.mock("@/lib/wallet-signup", () => ({ trackWalletSignup: vi.fn() }));
+// Readiness has its own tests; keep this flow test's strict fetch mock focused on joining.
+vi.mock("./TestnetReadinessPanel", () => ({ TestnetReadinessPanel: () => null }));
 vi.mock("qrcode.react", () => ({
   QRCodeSVG: ({ value }: { value: string }) => <div data-testid="qr" data-value={value} />,
 }));
