@@ -127,9 +127,12 @@ All email and recovery limits live in `apps/web/src/lib/rate-limit-policies.ts`
 | `passwordResetRequestIp`      | 10 / 1h        | Forgot Password requests, per IP (#433)                            |
 | `passwordResetRequestAccount` | 3 / 1h         | Forgot Password requests, per account/email (#433)                 |
 | `passwordResetConfirmIp`      | 30 / 1h        | reset-token submissions, per IP (#433)                             |
+| `readinessIp`                 | 60 / 1min      | read-only Testnet readiness probe `/api/readiness`, per IP (#430)  |
 
 A rate-limited response must be generic and must not reveal whether an account
-or email exists. If Redis is down, these endpoints fail closed.
+or email exists. If Redis is down, these endpoints fail closed. The exception is
+`readinessIp`: it is read-only and fails open, so an outage of the limiter store
+does not hide RPC status.
 
 ## 7. Related documents
 

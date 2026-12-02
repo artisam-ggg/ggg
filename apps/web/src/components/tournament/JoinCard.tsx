@@ -11,6 +11,8 @@ import { JoinSteps } from "./JoinSteps";
 import { JoinParticipantModal } from "./JoinParticipantModal";
 import { Guidelines } from "@/components/ui/Guidelines";
 import { WalletActionNotice } from "./WalletActionNotice";
+import { TestnetReadinessPanel } from "./TestnetReadinessPanel";
+import { requiredReadinessStroops } from "@/lib/testnet-readiness";
 import { SettlementDeadline } from "./SettlementDeadline";
 import { ensureWallet, signAndSubmit, SubmissionError, type WalletTransport } from "@/lib/wallet";
 import { captureWalletConnected } from "@/lib/analytics";
@@ -445,6 +447,15 @@ export function JoinCard(props: JoinCardProps) {
               ? "Free entry still requires your wallet address and a signed registration. No tournament entry fee is transferred."
               : "Varial transfers the displayed entry fee to this tournament's escrow."}
           </WalletActionNotice>
+        )}
+
+        {!registered && !full && (
+          <TestnetReadinessPanel
+            context="join"
+            expectedPassphrase={props.passphrase}
+            requiredStroops={requiredReadinessStroops(props.entryFee, props.asset).toString()}
+            knownAddress={player}
+          />
         )}
 
         <div data-testid="join-actions" className="flex flex-col items-start gap-3">

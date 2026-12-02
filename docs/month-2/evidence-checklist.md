@@ -18,7 +18,7 @@ Legend: ☐ not started · ◐ partial · ☑ present
 ## Deliverable 1: Onboarding and account access (#429–#433)
 
 - ☐ Public Testnet URL
-- ☐ Readiness matrix (wallet address, network, Testnet XLM, RPC) × (ok, disconnected, wrong network, low XLM, RPC failure), on mobile + desktop, plus keyboard check
+- ◐ Readiness matrix (wallet address, network, Testnet XLM, RPC) × (ok, disconnected, wrong network, low XLM, RPC failure), on mobile + desktop, plus keyboard check — unit/component tests for every cell and keyboard re-check committed (#430); mobile + desktop screenshots still to capture on the Testnet URL
 - ☐ Verification tests: valid / expired / reused / mismatched email·wallet·tournament / rate-limited
 - ☐ Resend behaviour (cooldown, limits)
 - ☐ Organizer enrollment / migration notes
