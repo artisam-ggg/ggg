@@ -77,6 +77,14 @@ describe("/login page", () => {
     expect(link).toHaveAttribute("href", "/register");
   });
 
+  it("links to Forgot Password (#433)", () => {
+    render(<LoginPage />);
+    expect(screen.getByRole("link", { name: /forgot password/i })).toHaveAttribute(
+      "href",
+      "/forgot-password",
+    );
+  });
+
   it("shows field-level validation error for short username without calling signIn", async () => {
     render(<LoginPage />);
 

@@ -72,7 +72,23 @@ Known limit: uniqueness is on the exact lowercased address. Gmail dot/+ aliases
 of one inbox (`a.b@gmail.com`, `ab+x@gmail.com`) count as different addresses
 for `User_email_key`. Send limits already treat them as one inbox.
 
-Tests: `organizer-email.test.ts`, `organizer-email.integration.test.ts`
+## Implementation (#433): password reset
+
+- `/forgot-password` takes a username or email. `POST /api/auth/password-reset/request`
+  always returns the same message; the lookup and email run after the response.
+- A link is issued only where `emailVerifiedAt IS NOT NULL`. Organizers without
+  one get the same response and no email. The page tells them to sign in and
+  add a verified email first.
+- Tokens: 32 random bytes, SHA-256 stored in `PasswordResetToken`, 30-minute
+  expiry, single use, and a new request replaces any earlier link. The token is
+  only in the link's `#fragment`.
+- `POST /api/auth/password-reset/confirm` enforces `passwordSchema`, consumes the
+  token and sets the new hash in one transaction, and revokes every session
+  before and after the write.
+- Limits: `passwordResetRequestIp` (generic `429`), `passwordResetRequestAccount`
+  (silent, same response), `passwordResetConfirmIp`.
+
+Enrollment tests: `organizer-email.test.ts`, `organizer-email.integration.test.ts`
 (real Postgres: legacy row untouched, enroll + consume once, wrong-context
 proof refused, duplicate refused, change re-verified), `app/api/auth/me/email/route.test.ts`,
 `OrganizerEmailSettings.test.tsx`, `OrganizerEmailPrompt.test.tsx`.
