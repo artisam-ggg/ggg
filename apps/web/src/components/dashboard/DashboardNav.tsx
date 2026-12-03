@@ -1,10 +1,17 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth-guards";
 import { LogoutButton } from "@/components/ui/LogoutButton";
+import { OrganizerEmailPrompt } from "@/components/account/OrganizerEmailPrompt";
+import { getOrganizerEmailStatus } from "@/server/services/organizer-email";
 
 export async function DashboardNav() {
   const user = await getCurrentUser();
   if (!user) return null;
+  // The enrollment prompt is advisory; a status lookup failure must not break navigation.
+  const needsEmail = await getOrganizerEmailStatus(user.id).then(
+    (status) => !status.emailVerifiedAt,
+    () => false,
+  );
 
   return (
     <header className="border-b border-outline-variant bg-background">
@@ -16,9 +23,16 @@ export async function DashboardNav() {
           >
             Tournaments
           </Link>
+          <Link
+            href="/account"
+            className="label-caps text-on-surface transition hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
+          >
+            Account
+          </Link>
         </nav>
         <LogoutButton />
       </div>
+      {needsEmail && <OrganizerEmailPrompt />}
     </header>
   );
 }

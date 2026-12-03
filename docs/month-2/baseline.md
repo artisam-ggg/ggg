@@ -123,7 +123,8 @@ All email and recovery limits live in `apps/web/src/lib/rate-limit-policies.ts`
 | `emailVerificationConfirmIp`  | 60 / 1h        | verification confirm, per IP (unchanged)                           |
 | `emailVerificationRecipient`  | 5 / 1h         | verification send, per Gmail inbox incl. dot/+ aliases (unchanged) |
 | `EMAIL_RESEND_COOLDOWN_SEC`   | 60s            | resend cooldown per inbox (unchanged)                              |
-| `organizerEmailEnrollment`    | 5 / 1h         | organizer email enrollment (#432)                                  |
+| `emailVerificationWallet`     | 5 / 1h         | player join verification send, per wallet across inboxes (#432)    |
+| `organizerEmailEnrollment`    | 5 / 1h         | organizer enrollment: code sends and saves, each per account (#432) |
 | `passwordResetRequestIp`      | 10 / 1h        | Forgot Password requests, per IP (#433)                            |
 | `passwordResetRequestAccount` | 3 / 1h         | Forgot Password requests, per account/email (#433)                 |
 | `passwordResetConfirmIp`      | 30 / 1h        | reset-token submissions, per IP (#433)                             |

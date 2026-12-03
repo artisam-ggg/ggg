@@ -1,5 +1,6 @@
 import { ok, err } from "@/lib/api";
 import { assertSameOrigin, CsrfError } from "@/lib/csrf";
+import { getCurrentUser } from "@/lib/auth-guards";
 import {
   emailVerificationRequestSchema,
   emailVerificationConfirmSchema,
@@ -50,7 +51,12 @@ export function emailVerificationHandler(action: "send" | "confirm") {
         const parsed = emailVerificationRequestSchema.safeParse(body);
         if (!parsed.success)
           return err("INVALID_REQUEST", parsed.error.issues[0]?.message ?? "Invalid email", 400);
-        return ok(await requestEmailVerification(parsed.data));
+        if (parsed.data.purpose !== "organizer-enrollment")
+          return ok(await requestEmailVerification(parsed.data));
+        // Enrollment is bound to the session account, never to a body-supplied id.
+        const user = await getCurrentUser();
+        if (!user) return err("UNAUTHORIZED", "Sign in to add an email to your account.", 401);
+        return ok(await requestEmailVerification(parsed.data, user.id));
       }
       const parsed = emailVerificationConfirmSchema.safeParse(body);
       if (!parsed.success)

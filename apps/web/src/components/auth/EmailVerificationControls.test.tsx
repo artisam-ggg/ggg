@@ -123,4 +123,26 @@ describe("EmailVerificationControls", () => {
     expect(signal.aborted).toBe(true);
     expect(verified).toHaveBeenCalledWith(null);
   });
+
+  it("shows the resend countdown when the server throttles a send (#432)", async () => {
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        {
+          ok: false,
+          error: {
+            code: "TOO_MANY_REQUESTS",
+            message: "Too many requests. Please wait before trying again.",
+          },
+        },
+        { status: 429 },
+      ),
+    );
+    render(
+      <EmailVerificationControls email="player@gmail.com" purpose="signup" onVerified={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests");
+    expect(screen.getByRole("button", { name: /Resend code in 60s/ })).toBeDisabled();
+  });
 });

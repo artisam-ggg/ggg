@@ -9,6 +9,8 @@ export const RATE_LIMITS = {
   emailVerificationSendIp: { limit: 15, windowSec: 3600 },
   emailVerificationConfirmIp: { limit: 60, windowSec: 3600 },
   emailVerificationRecipient: { limit: 5, windowSec: 3600 },
+  // Month 2 Deliverable 1 Day 4 (#432): codes requested for one wallet, across emails.
+  emailVerificationWallet: { limit: 5, windowSec: 3600 },
   // Month 2 Deliverable 1: organizer email enrollment and password recovery.
   organizerEmailEnrollment: { limit: 5, windowSec: 3600 },
   passwordResetRequestIp: { limit: 10, windowSec: 3600 },

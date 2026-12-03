@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/env", () => ({ env: { APP_URL: "https://beta.app.ggg.quest" } }));
+const getCurrentUser = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth-guards", () => ({ getCurrentUser }));
 vi.mock("./email-verification", () => ({
   verificationRateLimit: vi.fn(async () => {}),
   requestEmailVerification: vi.fn(async () => ({ challengeId: "id", resendAfter: 60 })),
@@ -114,5 +116,22 @@ describe("email verification endpoints", () => {
       429,
     );
     expect(requestEmailVerification).not.toHaveBeenCalled();
+  });
+  it("refuses organizer email enrollment without a session (#432)", async () => {
+    getCurrentUser.mockResolvedValue(null);
+    const res = await send(request({ purpose: "organizer-enrollment", email: "org@gmail.com" }));
+    expect(res.status).toBe(401);
+    expect(requestEmailVerification).not.toHaveBeenCalled();
+  });
+  it("binds organizer enrollment to the session account, not the body (#432)", async () => {
+    getCurrentUser.mockResolvedValue({ id: "session-user", username: "org", role: "ORGANIZER" });
+    const res = await send(
+      request({ purpose: "organizer-enrollment", email: "org@gmail.com", userId: "someone-else" }),
+    );
+    expect(res.status).toBe(200);
+    expect(requestEmailVerification).toHaveBeenCalledWith(
+      { purpose: "organizer-enrollment", email: "org@gmail.com" },
+      "session-user",
+    );
   });
 });

@@ -1,3 +1,4 @@
+import type { EmailVerificationPurpose } from "@/lib/validation/email-verification";
 import nodemailer from "nodemailer";
 import { env } from "@/lib/env";
 import { deliverEmail } from "./email-delivery";
@@ -21,8 +22,13 @@ export function gmailTransport() {
 export async function sendVerificationEmail(
   email: string,
   code: string,
-  purpose: "join" | "signup",
+  purpose: EmailVerificationPurpose,
 ) {
+  const use = {
+    join: "continue your tournament registration",
+    signup: "create your Good Game Guild account",
+    "organizer-enrollment": "add this address to your Good Game Guild organizer account",
+  }[purpose];
   const transport = gmailTransport();
   await deliverEmail({
     kind: "VERIFICATION",
@@ -32,7 +38,7 @@ export async function sendVerificationEmail(
         from: { name: "Good Game Guild", address: env.GMAIL_USER! },
         to: email,
         subject: "Your Good Game Guild verification code",
-        text: `Your verification code is ${code}.\n\nUse it to ${purpose === "join" ? "continue your tournament registration" : "create your Good Game Guild account"}. It expires in 10 minutes.\n\nIf you did not request this code, you can ignore this email. Never share this code with anyone.`,
+        text: `Your verification code is ${code}.\n\nUse it to ${use}. It expires in 10 minutes.\n\nIf you did not request this code, you can ignore this email. Never share this code with anyone.`,
       }),
   });
 }
