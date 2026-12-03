@@ -16,7 +16,7 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W1 · D2    | Thu Dec 3   | #430  | Read-only Testnet readiness check in Join/Create guidance     | ☑ Closed  | `430-testnet-readiness-check`       |
 | W1 · D3    | Fri Dec 4   | #431  | Player email verification bound to email, tournament, wallet  | ☑ Closed  | `431-join-email-wallet-binding`     |
 | W1 · D4    | Sat Dec 5   | #432  | Verification resend/abuse controls, organizer-email enrollment | ☑ Closed  | `432-verification-abuse-organizer-email` |
-| W1 · D5    | Sun Dec 6   | #433  | Forgot Password + reset with session revocation; D1 evidence  | ☐ Open    | —                                   |
+| W1 · D5    | Sun Dec 6   | #433  | Forgot Password + reset with session revocation; D1 evidence  | ☑ Closed  | `433-password-reset-d1-evidence`    |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
 
@@ -153,5 +153,57 @@ Worked Thu Dec 3, ahead of the scheduled Sat Dec 5.
 
 - Email uniqueness is exact-address. Gmail aliases of one inbox could be put on
   two accounts. Raise it if needed before #433 sends resets.
+
+**Blockers:** none.
+
+### W1 · D5 — #433 Forgot Password, password reset with session revocation; D1 evidence
+
+Worked Fri Dec 4, ahead of the scheduled Sun Dec 6.
+
+**Done**
+
+- `/forgot-password` (linked from `/login`) takes a username or email.
+  `POST /api/auth/password-reset/request` always returns one message; the
+  lookup, token write and email run after the response (`after()`), so neither
+  body nor timing shows whether an account matched.
+- Links go only to a verified organizer email (`emailVerifiedAt` set). New
+  `PasswordResetToken` table (migration `20261204000000_password_reset_tokens`):
+  SHA-256 hash only, 30-minute expiry, single use (`usedAt`), and a new request
+  replaces earlier links. The raw token is only in the link's `#fragment`, and
+  `/reset-password` strips it from the address bar.
+- Reset enforces the existing `passwordSchema`, consumes the token and writes
+  the new hash in one transaction, and revokes every session before the write
+  (a Redis failure aborts with the password unchanged) and again after it.
+- Limits from baseline §6: `passwordResetRequestIp` (generic `429`),
+  `passwordResetRequestAccount` (silent, so it can't probe accounts),
+  `passwordResetConfirmIp`. All fail closed.
+- D1 evidence package: [d1-evidence.md](./d1-evidence.md) maps every SOW §4.3
+  D1 criterion to tests/docs, with the reset matrix and the "verification is not
+  wallet authority" statement. Checklist and migration doc updated.
+- Tests: validation, service, both routes, both pages, login link, plus a
+  Postgres/Redis integration test (two live sessions invalid after reset, token
+  reuse/expiry, link replacement, unverified email, 3/h account limit), and the
+  reset email template. Full web suite: 1337 passed; 1 pre-existing failure
+  (`prisma/seed.test.ts` needs a live database). `JoinCard.mobile.test.tsx`
+  timed out twice in one full run under load; it passes 7/7 alone, with and
+  without this change. The integration test runs in CI; not run locally
+  (Docker down).
+- Branched from `staging`; PR #456 into `staging`.
+
+**Evidence still to capture**
+
+- Redacted reset email from a controlled inbox, and a two-browser recording
+  (reset in one, the other signed out) on the Testnet URL.
+- All D1 manual captures listed in [d1-evidence.md](./d1-evidence.md).
+
+**Deploy note**
+
+- Run `prisma migrate deploy` for `PasswordResetToken` before the new routes go live.
+
+**Known limit**
+
+- Email uniqueness is still exact-address (see D4). A reset by email looks up
+  the exact address; a Gmail alias of a stored address gets the generic
+  response and no email. Username lookup is unaffected.
 
 **Blockers:** none.

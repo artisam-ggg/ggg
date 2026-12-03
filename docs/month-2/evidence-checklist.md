@@ -17,15 +17,17 @@ Legend: ☐ not started · ◐ partial · ☑ present
 
 ## Deliverable 1: Onboarding and account access (#429–#433)
 
+Full index against SOW §4.3: [d1-evidence.md](./d1-evidence.md) (#433).
+
 - ☐ Public Testnet URL
 - ◐ Readiness matrix (wallet address, network, Testnet XLM, RPC) × (ok, disconnected, wrong network, low XLM, RPC failure), on mobile + desktop, plus keyboard check — unit/component tests for every cell and keyboard re-check committed (#430); mobile + desktop screenshots still to capture on the Testnet URL
 - ◐ Verification tests: valid / expired / reused / mismatched email·wallet·tournament / rate-limited — valid/expired/reused/mismatched gate tests committed (#431); rate-limit tests (per IP, inbox, wallet, account, cooldown; one generic 429) committed (#432)
 - ◐ Resend behaviour (cooldown, limits) — server cooldown + layered limits and the client countdown (also on a throttled 429) tested (#432); screen recording still to capture
 - ◐ Organizer enrollment / migration notes — [organizer-email-migration.md](./organizer-email-migration.md) implementation section + unit and Postgres integration tests (#432); enrollment screenshots and unenrolled count still to capture
-- ☐ Password reset + session-revocation tests
-- ☐ Redacted received-email samples (verification, reset)
-- ◐ Statement + test showing email verification does not replace wallet signing, wallet approval or refund authorization — statement in [email-verification.md](../email-verification.md); join still requires the Varial signature and submit rejects a different signing wallet; refund route tests unchanged and passing (#431)
-- ☐ PR links and CI output
+- ☑ Password reset + session-revocation tests — generic response, verified-email only, throttling, hashed 30-min single-use token, password policy, all sessions revoked; unit, route, page and Postgres/Redis integration tests (#433). See [d1-evidence.md §5](./d1-evidence.md#5-password-reset-and-session-revocation-433)
+- ☐ Redacted received-email samples (verification, reset) — reset email template shipped (#433); samples still to capture from a controlled inbox
+- ◐ Statement + test showing email verification does not replace wallet signing, wallet approval or refund authorization — statement in [email-verification.md](../email-verification.md); join still requires the Varial signature and submit rejects a different signing wallet; refund route tests unchanged and passing (#431); password reset changes only the password hash and sessions (#433). See [d1-evidence.md §6](./d1-evidence.md#6-email-verification-is-not-wallet-authority)
+- ◐ PR links and CI output — PRs listed in [d1-evidence.md §8](./d1-evidence.md#8-prs-and-ci); CI output to attach after the D5 PR
 
 ## Deliverable 2: Organizer dashboard and payout review (#434–#438)
 

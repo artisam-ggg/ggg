@@ -158,6 +158,12 @@ export default function LoginPage() {
                 {fieldErrors.password}
               </p>
             )}
+            <Link
+              href="/forgot-password"
+              className="self-end text-xs text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
+            >
+              Forgot password?
+            </Link>
           </div>
 
           <button
