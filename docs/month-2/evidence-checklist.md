@@ -19,9 +19,9 @@ Legend: ☐ not started · ◐ partial · ☑ present
 
 - ☐ Public Testnet URL
 - ◐ Readiness matrix (wallet address, network, Testnet XLM, RPC) × (ok, disconnected, wrong network, low XLM, RPC failure), on mobile + desktop, plus keyboard check — unit/component tests for every cell and keyboard re-check committed (#430); mobile + desktop screenshots still to capture on the Testnet URL
-- ◐ Verification tests: valid / expired / reused / mismatched email·wallet·tournament / rate-limited — valid/expired/reused/mismatched gate tests committed (#431); rate-limit/resend evidence lands with #432
-- ☐ Resend behaviour (cooldown, limits)
-- ☐ Organizer enrollment / migration notes
+- ◐ Verification tests: valid / expired / reused / mismatched email·wallet·tournament / rate-limited — valid/expired/reused/mismatched gate tests committed (#431); rate-limit tests (per IP, inbox, wallet, account, cooldown; one generic 429) committed (#432)
+- ◐ Resend behaviour (cooldown, limits) — server cooldown + layered limits and the client countdown (also on a throttled 429) tested (#432); screen recording still to capture
+- ◐ Organizer enrollment / migration notes — [organizer-email-migration.md](./organizer-email-migration.md) implementation section + unit and Postgres integration tests (#432); enrollment screenshots and unenrolled count still to capture
 - ☐ Password reset + session-revocation tests
 - ☐ Redacted received-email samples (verification, reset)
 - ◐ Statement + test showing email verification does not replace wallet signing, wallet approval or refund authorization — statement in [email-verification.md](../email-verification.md); join still requires the Varial signature and submit rejects a different signing wallet; refund route tests unchanged and passing (#431)

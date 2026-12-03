@@ -117,6 +117,69 @@ describe("email ownership verification", () => {
     },
   );
 
+  it("throttles a wallet that requests codes for many inboxes (#432)", async () => {
+    mocks.limit.mockImplementation(async (key: string) => ({ ok: !key.includes(":wallet:") }));
+    await expect(
+      requestEmailVerification({
+        purpose: "join",
+        email: "other@gmail.com",
+        tournamentId: "t1",
+        playerAddress: "GPLAYER",
+      }),
+    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS", status: 429 });
+    const walletKey = mocks.limit.mock.calls.find(([key]) => key.includes(":wallet:"))?.[0];
+    expect(walletKey).toBeDefined();
+    expect(walletKey).not.toContain("GPLAYER");
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("throttles organizer enrollment per account (#432)", async () => {
+    mocks.limit.mockImplementation(async (key: string) => ({ ok: !key.includes(":account:") }));
+    await expect(
+      requestEmailVerification({ purpose: "organizer-enrollment", email: "org@gmail.com" }, "u1"),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("returns one generic response whichever send limit is hit (#432)", async () => {
+    const messages = new Set<string>();
+    for (const limited of ["recipient", "wallet", "cooldown"]) {
+      mocks.limit.mockImplementation(async (key: string) => ({
+        ok: !key.includes(`:${limited}:`),
+      }));
+      mocks.set.mockResolvedValue(limited === "cooldown" ? null : "OK");
+      const error = await requestEmailVerification({
+        purpose: "join",
+        email: "player@gmail.com",
+        tournamentId: "t1",
+        playerAddress: "GPLAYER",
+      }).catch((e: unknown) => e);
+      expect(error).toMatchObject({ code: "TOO_MANY_REQUESTS", status: 429 });
+      messages.add((error as Error).message);
+    }
+    mocks.limit.mockResolvedValue({ ok: false });
+    const ipError = await verificationRateLimit("127.0.0.1", "confirm").catch((e: unknown) => e);
+    messages.add((ipError as Error).message);
+    expect(messages.size).toBe(1);
+    expect([...messages][0]).not.toMatch(/email|account|wallet|exist/i);
+  });
+
+  it("binds organizer enrollment to the signed-in account and requires one", async () => {
+    await requestEmailVerification(
+      { purpose: "organizer-enrollment", email: "org@gmail.com" },
+      "user-1",
+    );
+    expect(mocks.create.mock.calls[0]?.[0].data.context).toBe("organizer-enrollment:user-1");
+    expect(mocks.send).toHaveBeenCalledWith(
+      "org@gmail.com",
+      expect.any(String),
+      "organizer-enrollment",
+    );
+    await expect(
+      requestEmailVerification({ purpose: "organizer-enrollment", email: "org@gmail.com" }),
+    ).rejects.toThrow();
+  });
+
   it("fails closed when Redis is unavailable", async () => {
     mocks.limit.mockRejectedValue(new Error("private infrastructure error"));
     await expect(verificationRateLimit("127.0.0.1", "send")).rejects.toMatchObject({ status: 503 });

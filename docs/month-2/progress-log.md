@@ -15,7 +15,7 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W1 · D1    | Wed Dec 2   | #429  | Release baseline, email provider/sender, validation script    | ☑ Closed  | `429-m2-baseline-email-delivery`    |
 | W1 · D2    | Thu Dec 3   | #430  | Read-only Testnet readiness check in Join/Create guidance     | ☑ Closed  | `430-testnet-readiness-check`       |
 | W1 · D3    | Fri Dec 4   | #431  | Player email verification bound to email, tournament, wallet  | ☑ Closed  | `431-join-email-wallet-binding`     |
-| W1 · D4    | Sat Dec 5   | #432  | Verification resend/abuse controls, organizer-email enrollment | ☐ Open    | —                                   |
+| W1 · D4    | Sat Dec 5   | #432  | Verification resend/abuse controls, organizer-email enrollment | ☑ Closed  | `432-verification-abuse-organizer-email` |
 | W1 · D5    | Sun Dec 6   | #433  | Forgot Password + reset with session revocation; D1 evidence  | ☐ Open    | —                                   |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
@@ -108,5 +108,50 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 
 - A real inbox receiving the verification email (redacted sample) and a short
   verify → sign demo on the Testnet URL.
+
+**Blockers:** none.
+
+### W1 · D4 — #432 Verification resend/abuse controls and organizer-email enrollment
+
+Worked Thu Dec 3, ahead of the scheduled Sat Dec 5.
+
+**Done**
+
+- Layered send throttling, all failing closed: per IP, per Gmail inbox
+  (dot/+ aliases share a key), new **per wallet** for player joins
+  (`emailVerificationWallet`, 5/h, across inboxes), **per account** for
+  organizer enrollment (`organizerEmailEnrollment`), plus the 60s resend
+  cooldown. Redis keys hold hashes only, never emails or wallets.
+- Every throttled request returns one generic `429` message that doesn't say
+  which limit was hit or whether an account, email or wallet exists. The
+  existing 5-attempt cap per code is unchanged.
+- The resend button counts down after each send, and now also after a throttled
+  `429`.
+- New organizers: signup already required a verified Gmail (no change).
+- Existing organizers: a dismissible dashboard prompt and an `/account` page to
+  add or change a verified Gmail. Codes are bound to
+  `organizer-enrollment:{userId}` from the session. `PUT /api/auth/me/email`
+  consumes the proof and sets `email` + `emailVerifiedAt` in one transaction.
+  No backfill. Enrollment never blocks sign-in or wallet actions.
+- Email change needs a fresh proof for the new address. An address on another
+  account gets a generic `409 EMAIL_UNAVAILABLE`, and nothing changes.
+- Docs: [organizer-email-migration.md](./organizer-email-migration.md)
+  implementation section; [baseline.md §6](./baseline.md) limits table.
+- Tests: throttle tests (wallet, account, generic message across all limits),
+  enrollment binding, `/api/auth/me/email` route, service, Postgres integration
+  test for legacy rows, settings/prompt/nav components, `/account` protection,
+  countdown on 429. Full web suite: 1289 passed; 1 pre-existing failure
+  (`prisma/seed.test.ts` needs a live database).
+- Branched from `staging`; PR into `staging`.
+
+**Evidence still to capture**
+
+- Enrollment screenshots (prompt, `/account` before/after, change email) and the
+  unenrolled-organizer count before and after, on the Testnet URL.
+
+**Known limit**
+
+- Email uniqueness is exact-address. Gmail aliases of one inbox could be put on
+  two accounts. Raise it if needed before #433 sends resets.
 
 **Blockers:** none.

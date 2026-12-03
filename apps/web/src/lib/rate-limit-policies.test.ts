@@ -15,6 +15,7 @@ describe("rate-limit policies", () => {
     );
     expect(RATE_LIMITS.passwordResetConfirmIp).toBeDefined();
     expect(RATE_LIMITS.organizerEmailEnrollment).toBeDefined();
+    expect(RATE_LIMITS.emailVerificationWallet).toEqual({ limit: 5, windowSec: 3600 });
   });
 
   it("uses positive whole-number limits and windows", () => {
