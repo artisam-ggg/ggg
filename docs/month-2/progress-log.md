@@ -188,7 +188,7 @@ Worked Fri Dec 4, ahead of the scheduled Sun Dec 6.
   timed out twice in one full run under load; it passes 7/7 alone, with and
   without this change. The integration test runs in CI; not run locally
   (Docker down).
-- Branched from `staging`; PR into `staging`.
+- Branched from `staging`; PR #456 into `staging`.
 
 **Evidence still to capture**
 
