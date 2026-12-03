@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { env } from "@/lib/env";
+import { deliverEmail } from "./email-delivery";
 
 export function gmailTransport() {
   if (!env.GMAIL_USER || !env.GMAIL_APP_PASSWORD)
@@ -23,11 +24,15 @@ export async function sendVerificationEmail(
   purpose: "join" | "signup",
 ) {
   const transport = gmailTransport();
-  const result = await transport.sendMail({
-    from: { name: "Good Game Guild", address: env.GMAIL_USER! },
-    to: email,
-    subject: "Your Good Game Guild verification code",
-    text: `Your verification code is ${code}.\n\nUse it to ${purpose === "join" ? "continue your tournament registration" : "create your Good Game Guild account"}. It expires in 10 minutes.\n\nIf you did not request this code, you can ignore this email. Never share this code with anyone.`,
+  await deliverEmail({
+    kind: "VERIFICATION",
+    recipient: email,
+    send: () =>
+      transport.sendMail({
+        from: { name: "Good Game Guild", address: env.GMAIL_USER! },
+        to: email,
+        subject: "Your Good Game Guild verification code",
+        text: `Your verification code is ${code}.\n\nUse it to ${purpose === "join" ? "continue your tournament registration" : "create your Good Game Guild account"}. It expires in 10 minutes.\n\nIf you did not request this code, you can ignore this email. Never share this code with anyone.`,
+      }),
   });
-  if (!result.accepted.length) throw new Error("Email was not accepted for delivery");
 }

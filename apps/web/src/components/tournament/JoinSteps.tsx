@@ -1,10 +1,12 @@
 import { Check } from "lucide-react";
 
-const steps = ["Details & email", "Connect wallet", "Approve entry", "Confirmation"];
+// Month 2 #431: the wallet is connected (address only) before email verification,
+// so the verification can be bound to (email, tournament, wallet).
+const steps = ["Details", "Connect wallet", "Verify email", "Approve entry", "Confirmation"];
 
 export function JoinSteps({ current, complete = false }: { current: number; complete?: boolean }) {
   return (
-    <ol aria-label="Tournament join progress" className="my-4 grid grid-cols-4 gap-2">
+    <ol aria-label="Tournament join progress" className="my-4 grid grid-cols-5 gap-1 sm:gap-2">
       {steps.map((label, index) => {
         const number = index + 1;
         const done = number < current || complete;

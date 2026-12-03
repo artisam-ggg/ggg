@@ -4,13 +4,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/components/auth/EmailVerificationControls", () => ({
   EmailVerificationControls: ({
     email,
+    playerAddress,
     onVerified,
   }: {
     email: string;
+    playerAddress?: string;
     onVerified: (proof: { email: string; token: string; expiresAt: string }) => void;
   }) => (
     <button
       type="button"
+      data-wallet={playerAddress}
       onClick={() =>
         onVerified({ email, token: "a".repeat(64), expiresAt: "2099-01-01T00:00:00.000Z" })
       }
@@ -22,6 +25,7 @@ vi.mock("@/components/auth/EmailVerificationControls", () => ({
 
 vi.mock("@/lib/analytics", () => ({ captureWalletConnected: vi.fn() }));
 vi.mock("@/lib/wallet-signup", () => ({ trackWalletSignup: vi.fn() }));
+vi.mock("./TestnetReadinessPanel", () => ({ TestnetReadinessPanel: () => null }));
 
 vi.mock("qrcode.react", () => ({
   QRCodeSVG: ({ value }: { value: string }) => <div data-testid="qr" data-value={value} />,
@@ -97,10 +101,13 @@ async function triggerJoinAndFillModal(name = "TestPlayer", contact = "+1 555-01
   fireEvent.change(screen.getByLabelText(/email address/i), {
     target: { value: "player@gmail.com" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
+  fireEvent.click(screen.getByRole("button", { name: /continue to wallet/i }));
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Connect Varial" }));
   });
+  const verify = screen.queryByRole("button", { name: "Verify test Gmail" });
+  if (!verify) return;
+  fireEvent.click(verify);
   const continueEntry = screen.queryByRole("button", { name: "Continue to tournament entry" });
   if (continueEntry) fireEvent.click(continueEntry);
 }
@@ -115,10 +122,13 @@ describe("JoinCard", () => {
   });
 
   it.each(["0", "10000000"])(
-    "entry fee %s waits for details and Gmail verification before opening a wallet",
+    "entry fee %s connects the wallet (address only), then binds Gmail verification to it before preparing",
     async (entryFee) => {
+      const requests = mockJoinFetch();
       render(<JoinCard {...baseProps} entryFee={entryFee} />);
       fireEvent.click(screen.getByRole("button", { name: /join tournament/i }));
+      const proceed = screen.getByRole("button", { name: /continue to wallet/i });
+      expect(proceed).toBeDisabled();
       fireEvent.change(screen.getByLabelText(/participant name/i), {
         target: { value: "TestPlayer" },
       });
@@ -128,16 +138,77 @@ describe("JoinCard", () => {
       fireEvent.change(screen.getByLabelText(/email address/i), {
         target: { value: "player@gmail.com" },
       });
-      const proceed = screen.getByRole("button", { name: /continue to wallet/i });
-      expect(proceed).toBeDisabled();
-      expect(mockedEnsureWallet).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
+      expect(screen.queryByRole("button", { name: "Verify test Gmail" })).not.toBeInTheDocument();
+      fireEvent.click(proceed);
       expect(screen.getByRole("dialog", { name: "Connect Wallet" })).toBeInTheDocument();
       expect(mockedEnsureWallet).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole("button", { name: "Connect Varial" }));
-      await waitFor(() => expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P", "auto"));
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Connect Varial" }));
+      });
+      expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P", "auto");
+      expect(await screen.findByRole("dialog", { name: "Verify Email" })).toBeInTheDocument();
+      const verify = screen.getByRole("button", { name: "Verify test Gmail" });
+      expect(verify).toHaveAttribute("data-wallet", PLAYER);
+      // Connecting alone never prepares or signs a join.
+      expect(requests.mock.calls.some(([url]) => String(url).endsWith("/join"))).toBe(false);
+      expect(mockedSignAndSubmit).not.toHaveBeenCalled();
+      fireEvent.click(verify);
+      fireEvent.click(await screen.findByRole("button", { name: "Continue to tournament entry" }));
+      await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
+      const joinRequest = requests.mock.calls.find(([url]) => String(url).endsWith("/join"));
+      expect(JSON.parse(joinRequest?.[1]?.body as string)).toMatchObject({
+        playerAddress: PLAYER,
+        emailVerificationToken: "a".repeat(64),
+      });
+      expect(mockedEnsureWallet).toHaveBeenCalledOnce();
     },
   );
+
+  it("requires re-verification when the wallet changes after Gmail was verified", async () => {
+    const requests = mockJoinFetch();
+    render(<JoinCard {...baseProps} />);
+    fireEvent.click(screen.getByRole("button", { name: /join tournament/i }));
+    fireEvent.change(screen.getByLabelText(/participant name/i), {
+      target: { value: "TestPlayer" },
+    });
+    fireEvent.change(screen.getByLabelText(/contact number/i), {
+      target: { value: "+1 555-0199" },
+    });
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: "player@gmail.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue to wallet/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Connect Varial" }));
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Use a different wallet" }));
+    mockedEnsureWallet.mockResolvedValueOnce(OTHER_PLAYER);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Connect Varial" }));
+    });
+    const verify = await screen.findByRole("button", { name: "Verify test Gmail" });
+    expect(verify).toHaveAttribute("data-wallet", OTHER_PLAYER);
+    fireEvent.click(verify);
+    fireEvent.click(await screen.findByRole("button", { name: "Continue to tournament entry" }));
+    await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
+    const joinRequest = requests.mock.calls.find(([url]) => String(url).endsWith("/join"));
+    expect(JSON.parse(joinRequest?.[1]?.body as string)).toMatchObject({
+      playerAddress: OTHER_PLAYER,
+    });
+  });
+
+  it("asks for a fresh verification after a prepare attempt consumed the proof", async () => {
+    mockedSignAndSubmit.mockRejectedValueOnce(new Error("Signing cancelled"));
+    render(<JoinCard {...baseProps} />);
+    await triggerJoinAndFillModal();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Signing cancelled/);
+    fireEvent.click(screen.getByRole("button", { name: "Review details and retry" }));
+    // The consumed proof is gone: the verify step asks for a new code.
+    expect(await screen.findByRole("button", { name: "Verify test Gmail" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continue to entry approval" }),
+    ).not.toBeInTheDocument();
+  });
 
   it("still connects and signs a free entry after verification, recording the wallet address", async () => {
     const requests = mockJoinFetch();
@@ -172,9 +243,12 @@ describe("JoinCard", () => {
     fireEvent.change(screen.getByLabelText(/email address/i), {
       target: { value: "player@gmail.com" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
+    fireEvent.click(screen.getByRole("button", { name: /continue to wallet/i }));
     expect(mockedEnsureWallet).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Connect wallet on phone" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Connect wallet on phone" }));
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Verify test Gmail" }));
     fireEvent.click(await screen.findByRole("button", { name: "Continue to tournament entry" }));
     await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
     expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P", "mobile");

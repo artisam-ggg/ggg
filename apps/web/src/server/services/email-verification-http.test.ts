@@ -23,6 +23,7 @@ import {
 } from "./email-verification";
 const send = emailVerificationHandler("send");
 const confirm = emailVerificationHandler("confirm");
+const WALLET = "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI";
 function request(body: unknown, origin = "https://beta.app.ggg.quest") {
   return new Request("https://beta.app.ggg.quest/api/email-verification/request", {
     method: "POST",
@@ -67,16 +68,32 @@ describe("email verification endpoints", () => {
     expect(requestEmailVerification).not.toHaveBeenCalled();
   });
 
-  it("can verify a player's inbox before connecting their wallet", async () => {
+  it("binds a player challenge to the tournament and selected wallet", async () => {
     expect(
-      (await send(request({ purpose: "join", email: "player@gmail.com", tournamentId: "t1" })))
-        .status,
+      (
+        await send(
+          request({
+            purpose: "join",
+            email: "player@gmail.com",
+            tournamentId: "t1",
+            playerAddress: WALLET,
+          }),
+        )
+      ).status,
     ).toBe(200);
     expect(requestEmailVerification).toHaveBeenCalledWith({
       purpose: "join",
       email: "player@gmail.com",
       tournamentId: "t1",
+      playerAddress: WALLET,
     });
+  });
+  it("refuses a player challenge before a wallet is selected", async () => {
+    expect(
+      (await send(request({ purpose: "join", email: "player@gmail.com", tournamentId: "t1" })))
+        .status,
+    ).toBe(400);
+    expect(requestEmailVerification).not.toHaveBeenCalled();
   });
   it("rejects malformed code inputs", async () => {
     expect((await confirm(request({ challengeId: "not-an-id", code: "123456" }))).status).toBe(400);
