@@ -135,6 +135,6 @@ redact the recipient, code and token.
 | D2 | #430 | #451 | `develop` → `staging` via #454 |
 | D3 | #431 | #453 | `develop` → `staging` via #454 |
 | D4 | #432 | #455 | `staging` |
-| D5 | #433 | this PR | `staging` |
+| D5 | #433 | #456 | `staging` |
 
 CI runs unit, component and Postgres/Redis integration tests (`.github/workflows/ci.yml`).
