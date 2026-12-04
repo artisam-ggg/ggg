@@ -84,13 +84,17 @@ describe("email ownership verification", () => {
     expect(mocks.create.mock.calls[0]?.[0].data.context).toBe("join:t1:GPLAYER");
   });
 
-  it("scopes a details-first challenge to the tournament without requesting a wallet", async () => {
+  it("binds a player challenge to (tournament, wallet) and stores only hashes", async () => {
     await requestEmailVerification({
       purpose: "join",
       email: "player@gmail.com",
       tournamentId: "t1",
+      playerAddress: "GPLAYER",
     });
-    expect(mocks.create.mock.calls[0]?.[0].data.context).toBe("join:t1");
+    const data = mocks.create.mock.calls[0]?.[0].data;
+    expect(data.context).toBe("join:t1:GPLAYER");
+    expect(data.codeHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(JSON.stringify(data)).not.toMatch(/"code"/);
   });
 
   it("shares send limits across Gmail dot and plus aliases without storing emails in Redis keys", async () => {
@@ -112,6 +116,69 @@ describe("email ownership verification", () => {
       expect(mocks.send).not.toHaveBeenCalled();
     },
   );
+
+  it("throttles a wallet that requests codes for many inboxes (#432)", async () => {
+    mocks.limit.mockImplementation(async (key: string) => ({ ok: !key.includes(":wallet:") }));
+    await expect(
+      requestEmailVerification({
+        purpose: "join",
+        email: "other@gmail.com",
+        tournamentId: "t1",
+        playerAddress: "GPLAYER",
+      }),
+    ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS", status: 429 });
+    const walletKey = mocks.limit.mock.calls.find(([key]) => key.includes(":wallet:"))?.[0];
+    expect(walletKey).toBeDefined();
+    expect(walletKey).not.toContain("GPLAYER");
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("throttles organizer enrollment per account (#432)", async () => {
+    mocks.limit.mockImplementation(async (key: string) => ({ ok: !key.includes(":account:") }));
+    await expect(
+      requestEmailVerification({ purpose: "organizer-enrollment", email: "org@gmail.com" }, "u1"),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("returns one generic response whichever send limit is hit (#432)", async () => {
+    const messages = new Set<string>();
+    for (const limited of ["recipient", "wallet", "cooldown"]) {
+      mocks.limit.mockImplementation(async (key: string) => ({
+        ok: !key.includes(`:${limited}:`),
+      }));
+      mocks.set.mockResolvedValue(limited === "cooldown" ? null : "OK");
+      const error = await requestEmailVerification({
+        purpose: "join",
+        email: "player@gmail.com",
+        tournamentId: "t1",
+        playerAddress: "GPLAYER",
+      }).catch((e: unknown) => e);
+      expect(error).toMatchObject({ code: "TOO_MANY_REQUESTS", status: 429 });
+      messages.add((error as Error).message);
+    }
+    mocks.limit.mockResolvedValue({ ok: false });
+    const ipError = await verificationRateLimit("127.0.0.1", "confirm").catch((e: unknown) => e);
+    messages.add((ipError as Error).message);
+    expect(messages.size).toBe(1);
+    expect([...messages][0]).not.toMatch(/email|account|wallet|exist/i);
+  });
+
+  it("binds organizer enrollment to the signed-in account and requires one", async () => {
+    await requestEmailVerification(
+      { purpose: "organizer-enrollment", email: "org@gmail.com" },
+      "user-1",
+    );
+    expect(mocks.create.mock.calls[0]?.[0].data.context).toBe("organizer-enrollment:user-1");
+    expect(mocks.send).toHaveBeenCalledWith(
+      "org@gmail.com",
+      expect.any(String),
+      "organizer-enrollment",
+    );
+    await expect(
+      requestEmailVerification({ purpose: "organizer-enrollment", email: "org@gmail.com" }),
+    ).rejects.toThrow();
+  });
 
   it("fails closed when Redis is unavailable", async () => {
     mocks.limit.mockRejectedValue(new Error("private infrastructure error"));
@@ -189,25 +256,28 @@ describe("email ownership verification", () => {
     expect(mocks.find).toHaveBeenCalledWith({ where: { tokenHash: verificationTokenHash(token) } });
   });
 
-  it.each(["join:t1", "join:t1:GPLAYER"])(
-    "accepts a matching details-first or legacy player scope: %s",
-    async (context) => {
-      mocks.find.mockResolvedValue({ ...record(), context, verifiedAt: new Date() });
-      await expect(
-        requireEmailVerification("player@gmail.com", token, ["join:t1", "join:t1:GPLAYER"]),
-      ).resolves.toMatchObject({ context });
-    },
-  );
+  it("accepts a player proof only for the exact tournament and wallet", async () => {
+    mocks.find.mockResolvedValue({
+      ...record(),
+      context: "join:t1:GPLAYER",
+      verifiedAt: new Date(),
+    });
+    await expect(
+      requireEmailVerification("player@gmail.com", token, "join:t1:GPLAYER"),
+    ).resolves.toMatchObject({ context: "join:t1:GPLAYER" });
+  });
 
-  it.each(["signup", "join:other", "join:t1:OTHERWALLET"])(
-    "rejects player proof scope %s",
-    async (context) => {
-      mocks.find.mockResolvedValue({ ...record(), context, verifiedAt: new Date() });
-      await expect(
-        requireEmailVerification("player@gmail.com", token, ["join:t1", "join:t1:GPLAYER"]),
-      ).rejects.toMatchObject({ status: 403 });
-    },
-  );
+  it.each([
+    ["signup", "signup"],
+    ["another tournament", "join:other:GPLAYER"],
+    ["another wallet", "join:t1:OTHERWALLET"],
+    ["a wallet-less legacy scope", "join:t1"],
+  ])("rejects a player proof scoped to %s", async (_label, context) => {
+    mocks.find.mockResolvedValue({ ...record(), context, verifiedAt: new Date() });
+    await expect(
+      requireEmailVerification("player@gmail.com", token, "join:t1:GPLAYER"),
+    ).rejects.toMatchObject({ status: 403 });
+  });
 
   it.each(["different email", "different context", "expired", "unverified", "consumed"])(
     "rejects a proof that is %s",

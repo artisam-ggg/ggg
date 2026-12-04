@@ -11,34 +11,54 @@ import type { VerifiedEmail } from "@/lib/validation/email-verification";
 import type { WalletTransport } from "@/lib/wallet";
 import { JoinSteps } from "./JoinSteps";
 
+export type JoinConnectResult = { status: "ready"; address: string } | { status: "closed" };
+
 interface JoinParticipantModalProps {
   open: boolean;
+  /** Wallet the page currently holds; a verification is only valid for this address. */
   playerAddress?: string;
   tournamentId: string;
   onClose: () => void;
+  /** Connects the wallet to read its address only. Never prepares or signs. */
+  onConnectWallet?: (transport: WalletTransport) => Promise<JoinConnectResult>;
+  /** Bumped by the parent when a proof has been sent to the server (single use). */
+  verificationEpoch?: number;
   onSubmit: (data: {
     name: string;
     contactNumber: string;
     email: string;
     emailVerificationToken: string;
+    playerAddress: string;
     walletTransport: WalletTransport;
   }) => void;
   isSubmitting?: boolean;
 }
+
+type BoundProof = {
+  proof: VerifiedEmail;
+  address: string;
+  epoch: number;
+  transport: WalletTransport;
+};
 
 export function JoinParticipantModal({
   open,
   playerAddress,
   tournamentId,
   onClose,
+  onConnectWallet,
+  verificationEpoch = 0,
   onSubmit,
   isSubmitting = false,
 }: JoinParticipantModalProps) {
   const [name, setName] = useState("");
   const [contactNumber, setContactNumber] = useState("");
   const [email, setEmail] = useState("");
-  const [verifiedEmail, setVerifiedEmail] = useState<VerifiedEmail | null>(null);
-  const [step, setStep] = useState<"details" | "wallet">("details");
+  const [bound, setBound] = useState<BoundProof | null>(null);
+  const [step, setStep] = useState<"details" | "wallet" | "verify">("details");
+  const [transport, setTransport] = useState<WalletTransport>("auto");
+  const [connecting, setConnecting] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
   const [touchedEmail, setTouchedEmail] = useState(false);
   const emailId = useId();
   const [touchedName, setTouchedName] = useState(false);
@@ -51,28 +71,28 @@ export function JoinParticipantModal({
 
   useLayoutEffect(() => {
     if (open && panel.current) panel.current.scrollTop = 0;
-  }, [open, step, verifiedEmail]);
+  }, [open, step, bound]);
 
   useEffect(() => {
-    if (!verifiedEmail) return;
+    if (!bound) return;
     const timer = window.setTimeout(
-      () => setVerifiedEmail(null),
-      Math.min(2_147_483_647, Math.max(0, Date.parse(verifiedEmail.expiresAt) - Date.now())),
+      () => setBound(null),
+      Math.min(2_147_483_647, Math.max(0, Date.parse(bound.proof.expiresAt) - Date.now())),
     );
     return () => window.clearTimeout(timer);
-  }, [verifiedEmail]);
+  }, [bound]);
 
   // Close on Escape key press when not submitting
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isSubmitting) {
+      if (e.key === "Escape" && !isSubmitting && !connecting) {
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, isSubmitting, onClose]);
+  }, [open, isSubmitting, connecting, onClose]);
 
   if (!open) return null;
 
@@ -87,48 +107,73 @@ export function JoinParticipantModal({
   const isNameValid = nameValidation.valid;
   const isContactValid = contactValidation.valid;
   const emailValidation = participantEmailSchema.safeParse(email);
-  const canSubmit =
-    isNameValid &&
-    isContactValid &&
+  const detailsValid = isNameValid && isContactValid && emailValidation.success;
+  const canContinue = detailsValid && !isSubmitting;
+  // A proof only counts for the exact (email, wallet) it was issued for and
+  // until the parent sends it to the server, which consumes it.
+  const proofMatches =
+    bound !== null &&
     emailValidation.success &&
-    verifiedEmail?.email === emailValidation.data &&
-    !isSubmitting;
-  const showWalletStep = step === "wallet" && canSubmit;
+    bound.proof.email === emailValidation.data &&
+    bound.address === playerAddress &&
+    bound.epoch === verificationEpoch;
+  const activeProof = proofMatches ? bound.proof : null;
+  const walletReady = step !== "details" && canContinue;
+  const showVerifyStep = step === "verify" && canContinue && !!playerAddress;
+  const showWalletStep = walletReady && !showVerifyStep;
+  const proofMismatch =
+    showVerifyStep && bound !== null && !proofMatches && bound.address !== playerAddress;
+
+  function submitWithProof(proof: VerifiedEmail, address: string, via: WalletTransport) {
+    if (!canContinue || Date.parse(proof.expiresAt) <= Date.now()) return;
+    onSubmit({
+      name: name.trim(),
+      contactNumber: contactNumber.trim(),
+      email: proof.email,
+      emailVerificationToken: proof.token,
+      playerAddress: address,
+      walletTransport: via,
+    });
+  }
 
   function handleVerified(proof: VerifiedEmail | null) {
-    const currentProof = proof && Date.parse(proof.expiresAt) > Date.now() ? proof : null;
-    setVerifiedEmail(currentProof);
-    if (
-      currentProof &&
-      emailValidation.success &&
-      currentProof.email === emailValidation.data &&
-      isNameValid &&
-      isContactValid &&
-      !isSubmitting
-    ) {
-      setStep("wallet");
+    const current = proof && Date.parse(proof.expiresAt) > Date.now() ? proof : null;
+    if (!current || !playerAddress) {
+      setBound(null);
+      return;
     }
+    setBound({ proof: current, address: playerAddress, epoch: verificationEpoch, transport });
+    if (emailValidation.success && current.email === emailValidation.data)
+      submitWithProof(current, playerAddress, transport);
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!canSubmit) return;
+    if (!canContinue) return;
+    setConnectError(null);
     setStep("wallet");
   }
 
-  function connectWallet(walletTransport: WalletTransport) {
-    if (!canSubmit || !verifiedEmail) return;
-    if (Date.parse(verifiedEmail.expiresAt) <= Date.now()) {
-      setVerifiedEmail(null);
+  async function connectWallet(via: WalletTransport) {
+    if (!canContinue || connecting) return;
+    if (!onConnectWallet) {
+      setConnectError("Wallet connection is unavailable. Close this window and try again.");
       return;
     }
-    onSubmit({
-      name: name.trim(),
-      contactNumber: contactNumber.trim(),
-      email: verifiedEmail.email,
-      emailVerificationToken: verifiedEmail.token,
-      walletTransport,
-    });
+    setConnecting(true);
+    setConnectError(null);
+    try {
+      const result = await onConnectWallet(via);
+      if (result.status !== "ready") return;
+      setTransport(via);
+      setStep("verify");
+    } catch (reason) {
+      setConnectError(
+        reason instanceof Error ? reason.message : "Wallet connection was not completed.",
+      );
+    } finally {
+      setConnecting(false);
+    }
   }
 
   const modal = (
@@ -137,7 +182,7 @@ export function JoinParticipantModal({
       aria-modal="true"
       aria-labelledby={titleId}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !isSubmitting) onClose();
+        if (e.target === e.currentTarget && !isSubmitting && !connecting) onClose();
       }}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-background/80 backdrop-blur-md overflow-y-auto"
     >
@@ -158,7 +203,11 @@ export function JoinParticipantModal({
               id={titleId}
               className="text-lg sm:text-xl font-bold tracking-tight text-on-surface mt-0.5"
             >
-              {showWalletStep ? "Connect Wallet" : "Join Tournament"}
+              {showVerifyStep
+                ? "Verify Email"
+                : showWalletStep
+                  ? "Connect Wallet"
+                  : "Join Tournament"}
             </h2>
             {playerAddress ? (
               <div className="mt-1.5 flex items-center gap-1.5">
@@ -173,8 +222,8 @@ export function JoinParticipantModal({
               </div>
             ) : !showWalletStep ? (
               <p className="mt-2 text-xs text-on-surface-variant">
-                Enter your details and verify Gmail before continuing to your wallet. Each Gmail
-                address and wallet can join this tournament once.
+                Enter your details, connect your wallet, then verify Gmail for that wallet. Each
+                Gmail address and wallet can join this tournament once.
               </p>
             ) : null}
           </div>
@@ -182,7 +231,7 @@ export function JoinParticipantModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={isSubmitting}
+            disabled={isSubmitting || connecting}
             aria-label="Close"
             className="rounded-lg p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-variant/40 transition-colors disabled:opacity-40 min-h-[36px] min-w-[36px] flex items-center justify-center"
           >
@@ -190,33 +239,91 @@ export function JoinParticipantModal({
           </button>
         </div>
 
-        <JoinSteps current={showWalletStep ? 2 : 1} />
-        {showWalletStep ? (
+        <JoinSteps current={showVerifyStep ? 3 : showWalletStep ? 2 : 1} />
+        {showVerifyStep ? (
           <div className="mt-4 space-y-3">
-            <p role="status" className="text-sm text-primary">
-              Gmail verified. Connect your wallet to proceed with joining the tournament.
+            <p className="text-sm text-on-surface">
+              Verify <span className="font-semibold">{emailValidation.data}</span> for this
+              tournament and wallet <span className="data-mono">{truncatedAddress}</span>.
             </p>
+            {proofMismatch && (
+              <p role="alert" className="text-sm text-error">
+                Your wallet changed after you verified your email. Verify your Gmail again for this
+                wallet.
+              </p>
+            )}
+            <EmailVerificationControls
+              key={`${tournamentId}:${email}:${playerAddress}:${verificationEpoch}`}
+              email={email}
+              purpose="join"
+              tournamentId={tournamentId}
+              playerAddress={playerAddress}
+              disabled={isSubmitting}
+              onVerified={handleVerified}
+              verified={activeProof}
+            />
+            {activeProof && playerAddress && (
+              <button
+                type="button"
+                onClick={() => submitWithProof(activeProof, playerAddress, transport)}
+                disabled={isSubmitting}
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 font-semibold text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40"
+              >
+                Continue to entry approval
+              </button>
+            )}
             <p className="text-xs text-on-surface-variant">
-              First approve the wallet connection in Varial, then return here. You will review
-              and approve your tournament entry in the next step.
+              The code proves you can read this inbox for this tournament and wallet only. It never
+              gives GGG authority over your wallet: you still approve your entry in Varial, and
+              refunds still need your wallet&apos;s signature.
             </p>
             <button
               type="button"
+              onClick={() => setStep("wallet")}
+              className="min-h-11 w-full rounded-lg px-4 py-2 text-sm text-on-surface-variant underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              Use a different wallet
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep("details")}
+              className="min-h-11 w-full rounded-lg px-4 py-2 text-sm text-on-surface-variant underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              Back to details
+            </button>
+          </div>
+        ) : showWalletStep ? (
+          <div className="mt-4 space-y-3">
+            <p className="text-sm text-on-surface">
+              Connect the wallet you will join with. Your Gmail verification is bound to this
+              wallet.
+            </p>
+            <p className="text-xs text-on-surface-variant">
+              Approve the wallet connection in Varial, then return here. Connecting only shares your
+              address; nothing is signed yet.
+            </p>
+            {connectError && (
+              <p role="alert" className="text-sm text-error">
+                {connectError}
+              </p>
+            )}
+            <button
+              type="button"
               autoFocus
-              onClick={() => connectWallet("auto")}
-              disabled={isSubmitting}
+              onClick={() => void connectWallet("auto")}
+              disabled={isSubmitting || connecting}
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 font-semibold text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40"
             >
               <Wallet className="h-4 w-4" aria-hidden="true" />
-              Connect Varial
+              {connecting ? "Connecting…" : "Connect Varial"}
             </button>
             <p className="text-xs text-on-surface-variant">
               Use the browser extension or open the Varial app on this phone.
             </p>
             <button
               type="button"
-              onClick={() => connectWallet("mobile")}
-              disabled={isSubmitting}
+              onClick={() => void connectWallet("mobile")}
+              disabled={isSubmitting || connecting}
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-primary px-4 py-3 font-semibold text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40"
             >
               <Smartphone className="h-4 w-4" aria-hidden="true" />
@@ -228,6 +335,7 @@ export function JoinParticipantModal({
             <button
               type="button"
               onClick={() => setStep("details")}
+              disabled={connecting}
               className="min-h-11 w-full rounded-lg px-4 py-2 text-sm text-on-surface-variant underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
             >
               Back to details
@@ -350,7 +458,7 @@ export function JoinParticipantModal({
                   value={email}
                   onChange={(e) => {
                     setEmail(e.target.value);
-                    setVerifiedEmail(null);
+                    setBound(null);
                     setTouchedEmail(true);
                   }}
                   onBlur={() => setTouchedEmail(true)}
@@ -368,20 +476,11 @@ export function JoinParticipantModal({
                 >
                   {touchedEmail && !emailValidation.success
                     ? emailValidation.error.issues[0]?.message
-                    : "A verified Gmail address is required for tournament coordination."}
+                    : "You will verify this Gmail after connecting your wallet."}
                 </p>
               </div>
 
               {/* Action Buttons: Responsive mobile-stack, desktop-inline */}
-              <EmailVerificationControls
-                key={`${tournamentId}:${email}`}
-                email={email}
-                purpose="join"
-                tournamentId={tournamentId}
-                disabled={isSubmitting}
-                onVerified={handleVerified}
-                verified={verifiedEmail}
-              />
               <div className="mt-4 pt-3 border-t border-outline-variant/30 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
                 <button
                   type="button"
@@ -393,7 +492,7 @@ export function JoinParticipantModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={!canSubmit}
+                  disabled={!canContinue}
                   className="w-full sm:w-auto h-9 px-4 brutalist-border label-caps bg-electric-violet-strong text-background transition-transform active:translate-y-0.5 disabled:opacity-40 disabled:hover:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow flex items-center justify-center text-xs italic font-bold"
                 >
                   {isSubmitting ? "Preparing…" : "Continue to Wallet"}

@@ -3,11 +3,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
 import { apiResponseSchema } from "@/lib/api";
-import { gmailSchema, type VerifiedEmail } from "@/lib/validation/email-verification";
+import { EMAIL_RESEND_COOLDOWN_SEC } from "@/lib/rate-limit-policies";
+import {
+  gmailSchema,
+  type EmailVerificationPurpose,
+  type VerifiedEmail,
+} from "@/lib/validation/email-verification";
 
 type Props = {
   email: string;
-  purpose: "signup" | "join";
+  purpose: EmailVerificationPurpose;
   tournamentId?: string;
   playerAddress?: string;
   disabled?: boolean;
@@ -84,7 +89,13 @@ export function EmailVerificationControls({
       });
       const parsed = requestSchema.safeParse(await response.json());
       if (!parsed.success) throw new Error("Could not send your code. Please try again.");
-      if (!parsed.data.ok) throw new Error(parsed.data.error.message);
+      if (!parsed.data.ok) {
+        // Throttled: show the same countdown as a normal resend, without
+        // revealing which limit was hit.
+        if (response.status === 429 && !abort.signal.aborted)
+          setCooldown(EMAIL_RESEND_COOLDOWN_SEC);
+        throw new Error(parsed.data.error.message);
+      }
       if (!response.ok) throw new Error("Could not send your code. Please try again.");
       if (abort.signal.aborted) return;
       setChallenge(parsed.data.data.challengeId);

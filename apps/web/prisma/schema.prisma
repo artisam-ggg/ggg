@@ -41,6 +41,7 @@ model User {
   passwordHash String
   role         Role         @default(ORGANIZER)
   tournaments  Tournament[] @relation("organizer")
+  passwordResetTokens PasswordResetToken[]
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 }
@@ -152,6 +153,52 @@ model EmailVerification {
   createdAt   DateTime @default(now())
 
   @@index([expiresAt])
+}
+
+// Month 2 #433: Forgot Password. Only the SHA-256 of the token is stored; the
+// raw token lives only in the emailed link. usedAt makes a token single-use.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+enum EmailDeliveryKind {
+  VERIFICATION
+  PASSWORD_RESET
+  NOTICE
+}
+
+enum EmailDeliveryStatus {
+  PENDING
+  ACCEPTED
+  FAILED
+}
+
+// One row per outbound email. Provider acceptance (acceptedAt) is recorded
+// separately from observed inbox receipt (receivedAt). Never store provider
+// error text or message bodies; errorCode is a fixed internal code.
+model EmailDelivery {
+  id                String              @id @default(cuid())
+  kind              EmailDeliveryKind
+  recipient         String
+  status            EmailDeliveryStatus @default(PENDING)
+  providerMessageId String?
+  errorCode         String?
+  acceptedAt        DateTime?
+  receivedAt        DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([status, createdAt])
+  @@index([recipient, createdAt])
 }
 
 model Payout {

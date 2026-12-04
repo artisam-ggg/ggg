@@ -11,6 +11,7 @@ export function isProtectedPath(pathname: string): boolean {
   // The settlement API validates the connected referee wallet and signed XDR.
   if (/^\/tournaments\/[^/]+/.test(pathname)) return false;
   if (pathname.startsWith("/admin")) return true;
+  if (pathname === "/account" || pathname.startsWith("/account/")) return true;
   return false;
 }
 

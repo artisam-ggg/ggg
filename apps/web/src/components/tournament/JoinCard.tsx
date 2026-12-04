@@ -11,6 +11,8 @@ import { JoinSteps } from "./JoinSteps";
 import { JoinParticipantModal } from "./JoinParticipantModal";
 import { Guidelines } from "@/components/ui/Guidelines";
 import { WalletActionNotice } from "./WalletActionNotice";
+import { TestnetReadinessPanel } from "./TestnetReadinessPanel";
+import { requiredReadinessStroops } from "@/lib/testnet-readiness";
 import { SettlementDeadline } from "./SettlementDeadline";
 import { ensureWallet, signAndSubmit, SubmissionError, type WalletTransport } from "@/lib/wallet";
 import { captureWalletConnected } from "@/lib/analytics";
@@ -93,7 +95,10 @@ export function JoinCard(props: JoinCardProps) {
     getServerMobileWalletPrompt,
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [errorStep, setErrorStep] = useState<2 | 3 | 4>(2);
+  const [errorStep, setErrorStep] = useState<2 | 4 | 5>(2);
+  // Bumped whenever a join prepare is sent: the server consumes the email proof
+  // then, so the modal must drop it and ask for a fresh verification.
+  const [verificationEpoch, setVerificationEpoch] = useState(0);
   const [refreshAttempts, setRefreshAttempts] = useState(0);
   const [transaction, setTransaction] = useState<JoinTransaction | null>(null);
   const [joinStatus, setJoinStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -223,17 +228,57 @@ export function JoinCard(props: JoinCardProps) {
     }
   }
 
+  /**
+   * Step 2 of the join modal: connect the wallet to learn its address only.
+   * No transaction is prepared or signed here. The address is then used to
+   * bind the email verification to (email, tournament, wallet).
+   */
+  async function connectForJoin(
+    transport: WalletTransport,
+  ): Promise<{ status: "ready"; address: string } | { status: "closed" }> {
+    const attempt = ++joinAttempt.current;
+    const address = await ensureWallet(props.passphrase, transport);
+    if (attempt !== joinAttempt.current) return { status: "closed" };
+    setWalletTransport(transport);
+    if (address !== player) {
+      captureWalletConnected(address, "PLAYER", {
+        tournamentId: props.tournamentId,
+        network: stellarNetworkLabel(props.passphrase),
+      });
+    }
+    const prior = await handleConnected(address, true);
+    if (attempt !== joinAttempt.current) return { status: "closed" };
+    if (props.confirmedParticipants.some((participant) => participant.playerAddress === address)) {
+      setDuplicateWallet(address);
+      setShowJoinModal(false);
+      setShowProgress(true);
+      setPhase("alreadyJoined");
+      return { status: "closed" };
+    }
+    if (prior === "pending") {
+      setShowJoinModal(false);
+      setShowProgress(true);
+      setPhase("awaitingConfirmation");
+      return { status: "closed" };
+    }
+    if (prior !== "ready")
+      throw new Error("Prior join status could not be verified. Please try again.");
+    return { status: "ready", address };
+  }
+
   async function handleJoinSubmit({
     name,
     contactNumber,
     email,
     emailVerificationToken,
+    playerAddress,
     walletTransport,
   }: {
     name: string;
     contactNumber: string;
     email: string;
     emailVerificationToken: string;
+    playerAddress: string;
     walletTransport: WalletTransport;
   }) {
     if (joining.current || submitting || awaitingConfirmation || registered || full) return;
@@ -245,51 +290,30 @@ export function JoinCard(props: JoinCardProps) {
     setErrorStep(2);
     setRefreshAttempts(0);
     setTransaction(null);
-    setPhase("connecting");
     let network: "testnet" | "public" | null = null;
-    let connectedPlayer: string | null = null;
+    const address = playerAddress;
 
     try {
-      // Player details and inbox verification are complete before any wallet call.
-      const address = await ensureWallet(props.passphrase, walletTransport);
-      connectedPlayer = address;
-      if (attempt !== joinAttempt.current) return;
-      setWalletTransport(walletTransport);
-      if (address !== player) {
-        const context = {
-          tournamentId: props.tournamentId,
-          network: stellarNetworkLabel(props.passphrase),
-        };
-        captureWalletConnected(address, "PLAYER", context);
-      }
-      setPhase("checking");
-      const prior = await handleConnected(address, true);
-      if (attempt !== joinAttempt.current) return;
-      if (
-        props.confirmedParticipants.some((participant) => participant.playerAddress === address)
-      ) {
-        setDuplicateWallet(address);
-        setPhase("alreadyJoined");
-        return;
-      }
-      if (prior === "pending") {
-        setPhase("awaitingConfirmation");
-        return;
-      }
-      if (prior !== "ready")
-        throw new Error("Prior join status could not be verified. Please try again.");
-      // Connection is complete. Keep a resumable step in the browser rather
-      // than immediately sending a second, easily-confused wallet approval.
+      // The verification is bound to the wallet connected in the modal. If the
+      // wallet changed since, the player must verify again for the new wallet.
+      if (address !== player)
+        throw new Error(
+          "Your wallet changed after you verified your email. Verify your Gmail again for this wallet.",
+        );
+      // Keep a resumable step in the browser rather than immediately sending
+      // the wallet's signing request.
       await new Promise<void>((proceed, cancel) => {
         entryApproval.current = { proceed, cancel };
         setPhase("ready");
       });
       if (attempt !== joinAttempt.current) return;
       setPhase("preparing");
-      setErrorStep(3);
-      // 1. Build unsigned XDR and save the participant's registration details on the server.
+      setErrorStep(4);
+      // 1. Build unsigned XDR and save the participant's registration details.
+      //    The server consumes the email proof here (single use).
       const controller = new AbortController();
       buildRequest.current = controller;
+      setVerificationEpoch((epoch) => epoch + 1);
       const buildRes = await fetchWithTimeout(`/api/tournaments/${props.tournamentId}/join`, {
         method: "POST",
         signal: controller.signal,
@@ -321,7 +345,8 @@ export function JoinCard(props: JoinCardProps) {
       if (!built.data.data) throw new Error("Failed to build join transaction");
       network = built.data.data.network;
 
-      // 2. Sign (Varial) + submit.
+      // 2. Sign (Varial) + submit. signAndSubmit re-checks that the wallet
+      //    still matches the verified address before requesting a signature.
       setPhase("signing");
       const result = await signAndSubmit(
         built.data.data.unsignedXdr,
@@ -333,7 +358,7 @@ export function JoinCard(props: JoinCardProps) {
         (stage) => {
           if (attempt === joinAttempt.current) {
             setPhase(stage);
-            if (stage === "submitting") setErrorStep(4);
+            if (stage === "submitting") setErrorStep(5);
           }
         },
       );
@@ -356,9 +381,9 @@ export function JoinCard(props: JoinCardProps) {
         e.details.retryable === true &&
         e.details.txHash !== undefined
       ) {
-        if (network && connectedPlayer) {
+        if (network) {
           setTransaction({
-            playerAddress: connectedPlayer,
+            playerAddress: address,
             txHash: e.details.txHash,
             network,
             status: "pending",
@@ -367,14 +392,9 @@ export function JoinCard(props: JoinCardProps) {
         setPhase("awaitingConfirmation");
         return;
       }
-      if (
-        e instanceof SubmissionError &&
-        e.details.txHash !== undefined &&
-        network &&
-        connectedPlayer
-      ) {
+      if (e instanceof SubmissionError && e.details.txHash !== undefined && network) {
         setTransaction({
-          playerAddress: connectedPlayer,
+          playerAddress: address,
           txHash: e.details.txHash,
           network,
           status: "failed",
@@ -447,6 +467,15 @@ export function JoinCard(props: JoinCardProps) {
           </WalletActionNotice>
         )}
 
+        {!registered && !full && (
+          <TestnetReadinessPanel
+            context="join"
+            expectedPassphrase={props.passphrase}
+            requiredStroops={requiredReadinessStroops(props.entryFee, props.asset).toString()}
+            knownAddress={player}
+          />
+        )}
+
         <div data-testid="join-actions" className="flex flex-col items-start gap-3">
           {player && (
             <WalletButton
@@ -490,7 +519,7 @@ export function JoinCard(props: JoinCardProps) {
             {full
               ? "Full — registration closed. Results and receipts remain available."
               : !player
-                ? "Enter your player details and verify Gmail before continuing to your wallet."
+                ? "Enter your player details, connect your wallet, then verify Gmail for that wallet before approving your entry."
                 : joinStatus === "loading"
                   ? "Checking this wallet for an earlier join submission."
                   : joinStatus === "error"
@@ -524,7 +553,7 @@ export function JoinCard(props: JoinCardProps) {
           className="mt-4 rounded-xl border border-primary p-4"
           aria-labelledby="join-confirmation-heading"
         >
-          <JoinSteps current={4} complete />
+          <JoinSteps current={5} complete />
           {duplicateRegistration && !showProgress && (
             <p
               role="alert"
@@ -620,6 +649,8 @@ export function JoinCard(props: JoinCardProps) {
         tournamentId={props.tournamentId}
         key={props.tournamentId}
         onClose={() => setShowJoinModal(false)}
+        onConnectWallet={connectForJoin}
+        verificationEpoch={verificationEpoch}
         onSubmit={handleJoinSubmit}
         isSubmitting={submitting}
       />

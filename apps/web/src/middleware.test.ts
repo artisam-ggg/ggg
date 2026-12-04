@@ -72,6 +72,13 @@ describe("middleware", () => {
       expect(res.headers.get("location")).toContain("/login");
     });
 
+    it("redirects unauthenticated from /account (#432)", async () => {
+      const req = new NextRequest(new URL("http://localhost/account"));
+      const res = await middleware(req);
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toContain("/login");
+    });
+
     it("allows authenticated to /tournaments", async () => {
       const req = new NextRequest(new URL("http://localhost/tournaments"));
       req.headers.set("x-test-token", "valid-token");

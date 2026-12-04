@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/env", () => ({ env: { APP_URL: "https://beta.app.ggg.quest" } }));
+const getCurrentUser = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth-guards", () => ({ getCurrentUser }));
 vi.mock("./email-verification", () => ({
   verificationRateLimit: vi.fn(async () => {}),
   requestEmailVerification: vi.fn(async () => ({ challengeId: "id", resendAfter: 60 })),
@@ -23,6 +25,7 @@ import {
 } from "./email-verification";
 const send = emailVerificationHandler("send");
 const confirm = emailVerificationHandler("confirm");
+const WALLET = "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI";
 function request(body: unknown, origin = "https://beta.app.ggg.quest") {
   return new Request("https://beta.app.ggg.quest/api/email-verification/request", {
     method: "POST",
@@ -67,16 +70,32 @@ describe("email verification endpoints", () => {
     expect(requestEmailVerification).not.toHaveBeenCalled();
   });
 
-  it("can verify a player's inbox before connecting their wallet", async () => {
+  it("binds a player challenge to the tournament and selected wallet", async () => {
     expect(
-      (await send(request({ purpose: "join", email: "player@gmail.com", tournamentId: "t1" })))
-        .status,
+      (
+        await send(
+          request({
+            purpose: "join",
+            email: "player@gmail.com",
+            tournamentId: "t1",
+            playerAddress: WALLET,
+          }),
+        )
+      ).status,
     ).toBe(200);
     expect(requestEmailVerification).toHaveBeenCalledWith({
       purpose: "join",
       email: "player@gmail.com",
       tournamentId: "t1",
+      playerAddress: WALLET,
     });
+  });
+  it("refuses a player challenge before a wallet is selected", async () => {
+    expect(
+      (await send(request({ purpose: "join", email: "player@gmail.com", tournamentId: "t1" })))
+        .status,
+    ).toBe(400);
+    expect(requestEmailVerification).not.toHaveBeenCalled();
   });
   it("rejects malformed code inputs", async () => {
     expect((await confirm(request({ challengeId: "not-an-id", code: "123456" }))).status).toBe(400);
@@ -97,5 +116,22 @@ describe("email verification endpoints", () => {
       429,
     );
     expect(requestEmailVerification).not.toHaveBeenCalled();
+  });
+  it("refuses organizer email enrollment without a session (#432)", async () => {
+    getCurrentUser.mockResolvedValue(null);
+    const res = await send(request({ purpose: "organizer-enrollment", email: "org@gmail.com" }));
+    expect(res.status).toBe(401);
+    expect(requestEmailVerification).not.toHaveBeenCalled();
+  });
+  it("binds organizer enrollment to the session account, not the body (#432)", async () => {
+    getCurrentUser.mockResolvedValue({ id: "session-user", username: "org", role: "ORGANIZER" });
+    const res = await send(
+      request({ purpose: "organizer-enrollment", email: "org@gmail.com", userId: "someone-else" }),
+    );
+    expect(res.status).toBe(200);
+    expect(requestEmailVerification).toHaveBeenCalledWith(
+      { purpose: "organizer-enrollment", email: "org@gmail.com" },
+      "session-user",
+    );
   });
 });

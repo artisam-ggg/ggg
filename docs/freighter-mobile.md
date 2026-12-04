@@ -65,11 +65,12 @@ opening the app is never counted as an approved connection.
 
 ## User flow
 
-- Players first choose **Join Tournament** and complete their player details and
-  Gmail verification. Successful verification automatically displays **Connect
-  Wallet** when the details are valid. If the details are completed after
-  verification, **Continue to Wallet** opens the same step. No wallet connection
-  request is made before the player chooses a connection method.
+- Players first choose **Join Tournament** and complete their player details,
+  then **Continue to Wallet** and choose a connection method. Connecting only
+  reads the wallet address. The player then verifies Gmail for that wallet
+  (Month 2 #431); the proof is bound to the email, tournament and wallet. No
+  wallet connection request is made before the player chooses a connection
+  method, and nothing is signed before the entry-approval step.
 - Choose **Connect Freighter** for the extension or the app on the current phone,
   or **Connect wallet on phone** to use Freighter Mobile from any browser. On a
   desktop, open Freighter's QR scanner on the phone and scan the displayed pairing
@@ -154,17 +155,17 @@ Use an HTTPS deployment with a valid project ID and real Freighter installations
 5. Check wrong-network approval, wallet-side disconnect, account changes, page
    reload, and a device without Freighter installed.
 6. Check desktop extension connection, network mismatch, signing, and disconnect.
-7. On desktop, verify Gmail and confirm the wallet choices appear automatically.
+7. On desktop, complete details and choose **Continue to Wallet**.
    Choose **Connect wallet on phone** and scan the pairing QR using Freighter.
-   Approve connection, continue on the website, then approve signing on the phone
-   for both free and paid joins.
+   Approve connection, verify Gmail for that wallet on the website, then approve
+   signing on the phone for both free and paid joins.
    Confirm the desktop browser stays on the tournament page and the registration
    confirms. Repeat with a Freighter extension installed; ensure the phone signs
    and **Re-check Wallet** checks that same connection.
-8. Verify Gmail before filling the other required details; ensure wallet actions
-   stay unavailable until the details are valid. Let verification expire at the
-   wallet chooser, then confirm that re-verification is required. Cancel and retry
-   the connection without re-entering details while verification is still valid.
+8. Ensure wallet actions stay unavailable until the details are valid. Let
+   verification expire on the verify step, then confirm that re-verification is
+   required. Switch wallets after verifying and confirm a new code is required.
+   Cancel and retry the connection without re-entering details.
 
 References: [Freighter mobile integration](https://github.com/stellar/freighter-developer-docs/tree/main/mobile),
 [Freighter mobile-browser connection guide](https://help.freighter.app/article/y848tzczm2-how-do-i-connect-to-dapps),

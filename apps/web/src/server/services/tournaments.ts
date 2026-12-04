@@ -1,6 +1,7 @@
 import { filterPriceToStroops } from "@/lib/validation/tournament";
 import { prisma } from "@/lib/db";
 import { requireEmailVerification, EmailVerificationError } from "./email-verification";
+import { joinVerificationContext } from "@/lib/validation/email-verification";
 import { assertJoinIdentityAvailable, withJoinIdentityLock } from "./join-identity";
 import { env } from "@/lib/env";
 import { EscrowSdkError, type ConfirmedEscrowTransaction } from "@goodgameguild/escrow-sdk";
@@ -689,40 +690,54 @@ export async function buildJoin(
     });
   }
   const normalizedEmail = participantEmailSchema.parse(email);
-  const verifiedEmail = await requireEmailVerification(
-    normalizedEmail,
-    emailVerificationToken ?? "",
-    [`join:${id}`, `join:${id}:${playerAddress}`],
-  );
+  // Month 2 #431: the proof must match this exact (email, tournament, wallet).
+  // Any change to one of them requires a fresh verification.
+  const context = joinVerificationContext(id, playerAddress);
+  const token = emailVerificationToken ?? "";
+  // Cheap pre-check so an unverified, expired, reused or mismatched request
+  // never reaches the escrow SDK.
+  await requireEmailVerification(normalizedEmail, token, context);
   await assertJoinIdentityAvailable(prisma, id, playerAddress, normalizedEmail);
   const sdk = await requireCurrentEscrow(t.contractId);
   const prepared = await sdk.buildJoin(playerAddress);
   const saved = await savePrepared(id, prepared);
 
-  if (name || contactNumber || email) {
-    await withJoinIdentityLock(id, async (tx) => {
-      await assertJoinIdentityAvailable(tx, id, playerAddress, normalizedEmail);
-      await tx.joinSubmission.upsert({
-        where: { txHash: prepared.hash },
-        create: {
-          txHash: prepared.hash,
-          tournamentId: id,
-          playerAddr: playerAddress,
-          name: name?.trim() ?? null,
-          contactNumber: contactNumber?.trim() ?? null,
-          email: normalizedEmail,
-          emailVerifiedAt: verifiedEmail.verifiedAt,
-          submittedAt: new Date(),
-        },
-        update: {
-          ...(name ? { name: name.trim() } : {}),
-          ...(contactNumber ? { contactNumber: contactNumber.trim() } : {}),
-          email: normalizedEmail,
-          emailVerifiedAt: verifiedEmail.verifiedAt,
-        },
-      });
+  // Consume the proof atomically with recording the join submission. Submit
+  // only accepts a transaction whose JoinSubmission carries emailVerifiedAt,
+  // so a prepared XDR without a consumed proof cannot be submitted.
+  await withJoinIdentityLock(id, async (tx) => {
+    const proof = await requireEmailVerification(normalizedEmail, token, context, tx);
+    const consumed = await tx.emailVerification.updateMany({
+      where: { id: proof.id, consumedAt: null, expiresAt: { gt: new Date() } },
+      data: { consumedAt: new Date() },
     });
-  }
+    if (consumed.count !== 1)
+      throw new EmailVerificationError(
+        "EMAIL_VERIFICATION_REQUIRED",
+        "Your email verification expired or does not match. Verify your Gmail address again.",
+        403,
+      );
+    await assertJoinIdentityAvailable(tx, id, playerAddress, normalizedEmail);
+    await tx.joinSubmission.upsert({
+      where: { txHash: prepared.hash },
+      create: {
+        txHash: prepared.hash,
+        tournamentId: id,
+        playerAddr: playerAddress,
+        name: name?.trim() ?? null,
+        contactNumber: contactNumber?.trim() ?? null,
+        email: normalizedEmail,
+        emailVerifiedAt: proof.verifiedAt,
+        submittedAt: new Date(),
+      },
+      update: {
+        ...(name ? { name: name.trim() } : {}),
+        ...(contactNumber ? { contactNumber: contactNumber.trim() } : {}),
+        email: normalizedEmail,
+        emailVerifiedAt: proof.verifiedAt,
+      },
+    });
+  });
 
   return saved;
 }

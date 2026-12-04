@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Minus, Plus } from "lucide-react";
 import { WalletButton } from "./WalletButton";
 import { WalletActionNotice } from "./WalletActionNotice";
+import { TestnetReadinessPanel } from "./TestnetReadinessPanel";
+import { requiredReadinessStroops } from "@/lib/testnet-readiness";
 import { PrizeBreakdown } from "./PrizeBreakdown";
 import { Button } from "@/components/ui/button";
 import { SubmitStateModal } from "@/components/ui/SubmitStateModal";
@@ -1120,6 +1122,14 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
               <WalletActionNotice expectedPassphrase={expectedPassphrase}>
                 Deploying creates the tournament escrow from the reviewed settings above.
               </WalletActionNotice>
+            </div>
+            <div className="mt-4">
+              <TestnetReadinessPanel
+                context="create"
+                expectedPassphrase={expectedPassphrase}
+                requiredStroops={requiredReadinessStroops(0n).toString()}
+                knownAddress={organizerAddress || null}
+              />
             </div>
             <div className="mt-5 grid gap-3">
               <WalletButton

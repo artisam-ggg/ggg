@@ -10,6 +10,7 @@ import { prisma } from "@/lib/db";
 import { redis } from "@/lib/redis";
 import { env } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
+import { EMAIL_RESEND_COOLDOWN_SEC, RATE_LIMITS } from "@/lib/rate-limit-policies";
 import {
   emailVerificationContext,
   gmailSchema,
@@ -40,53 +41,66 @@ function invalidCode(): never {
   );
 }
 
+/** One message for every throttled request, so limits never reveal which key tripped. */
+export const THROTTLED_MESSAGE = "Too many requests. Please wait before trying again.";
+function throttled(): never {
+  throw new EmailVerificationError("TOO_MANY_REQUESTS", THROTTLED_MESSAGE, 429);
+}
+function unavailable(): never {
+  throw new EmailVerificationError(
+    "VERIFICATION_UNAVAILABLE",
+    "Email verification is temporarily unavailable. Please try again later.",
+    503,
+  );
+}
+
 export async function verificationRateLimit(ip: string, purpose: "send" | "confirm") {
   try {
-    const limit = await rateLimit(`email-verification:${purpose}:ip:${verificationTokenHash(ip)}`, {
-      limit: purpose === "send" ? 15 : 60,
-      windowSec: 3600,
-    });
-    if (!limit.ok)
-      throw new EmailVerificationError(
-        "TOO_MANY_REQUESTS",
-        "Too many attempts. Try again later.",
-        429,
-      );
+    const limit = await rateLimit(
+      `email-verification:${purpose}:ip:${verificationTokenHash(ip)}`,
+      purpose === "send"
+        ? RATE_LIMITS.emailVerificationSendIp
+        : RATE_LIMITS.emailVerificationConfirmIp,
+    );
+    if (!limit.ok) throttled();
   } catch (error) {
     if (error instanceof EmailVerificationError) throw error;
-    throw new EmailVerificationError(
-      "VERIFICATION_UNAVAILABLE",
-      "Email verification is temporarily unavailable. Please try again later.",
-      503,
-    );
+    unavailable();
   }
 }
 
-export async function requestEmailVerification(input: EmailVerificationRequest) {
+/**
+ * Sends a verification code. Send throttling is layered: per IP (HTTP handler),
+ * per inbox (Gmail aliases share a key), per wallet for player joins, per account
+ * for organizer enrollment, plus a resend cooldown per inbox. Every rejection uses
+ * the same generic response. `userId` is required for organizer enrollment.
+ */
+export async function requestEmailVerification(input: EmailVerificationRequest, userId?: string) {
+  const context = emailVerificationContext(input, userId);
   // Gmail ignores dots and +tags. Share send limits across those aliases.
   const mailbox = input.email.split("@")[0]!.split("+")[0]!.replace(/\./g, "");
   const recipientKey = verificationTokenHash(`${mailbox}@gmail.com`);
   const cooldown = `email-verification:cooldown:${recipientKey}`;
   const id = randomUUID();
+  const scoped: Array<[string, (typeof RATE_LIMITS)[keyof typeof RATE_LIMITS]]> = [
+    [`email-verification:recipient:${recipientKey}`, RATE_LIMITS.emailVerificationRecipient],
+  ];
+  if (input.purpose === "join")
+    scoped.push([
+      `email-verification:wallet:${verificationTokenHash(input.playerAddress)}`,
+      RATE_LIMITS.emailVerificationWallet,
+    ]);
+  if (input.purpose === "organizer-enrollment")
+    scoped.push([
+      `email-verification:account:${verificationTokenHash(userId!)}`,
+      RATE_LIMITS.organizerEmailEnrollment,
+    ]);
   try {
-    const limit = await rateLimit(`email-verification:recipient:${recipientKey}`, {
-      limit: 5,
-      windowSec: 3600,
-    });
-    if (!limit.ok || !(await redis.set(cooldown, id, "EX", 60, "NX"))) {
-      throw new EmailVerificationError(
-        "TOO_MANY_REQUESTS",
-        "Please wait before requesting another code.",
-        429,
-      );
-    }
+    for (const [key, policy] of scoped) if (!(await rateLimit(key, policy)).ok) throttled();
+    if (!(await redis.set(cooldown, id, "EX", EMAIL_RESEND_COOLDOWN_SEC, "NX"))) throttled();
   } catch (error) {
     if (error instanceof EmailVerificationError) throw error;
-    throw new EmailVerificationError(
-      "VERIFICATION_UNAVAILABLE",
-      "Email verification is temporarily unavailable. Please try again later.",
-      503,
-    );
+    unavailable();
   }
   const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
   try {
@@ -97,7 +111,7 @@ export async function requestEmailVerification(input: EmailVerificationRequest) 
       data: {
         id,
         email: input.email,
-        context: emailVerificationContext(input),
+        context,
         codeHash: codeHash(id, code),
         expiresAt: new Date(Date.now() + TTL_MS),
       },
@@ -112,7 +126,7 @@ export async function requestEmailVerification(input: EmailVerificationRequest) 
       503,
     );
   }
-  return { challengeId: id, expiresIn: TTL_MS / 1000, resendAfter: 60 };
+  return { challengeId: id, expiresIn: TTL_MS / 1000, resendAfter: EMAIL_RESEND_COOLDOWN_SEC };
 }
 
 export async function confirmEmailVerification(challengeId: string, code: string) {
