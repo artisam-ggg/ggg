@@ -402,30 +402,95 @@ describe("tournament list filters", () => {
     expect(
       listQuerySchema.parse({
         search: "  Tekken  ",
-        dateFrom: "",
+        game: "  SF6 ",
+        deadlineFrom: "",
         minPrice: "",
         maxPrice: "0",
+        prizeMin: "",
         asset: "",
+        tz: "",
       }),
     ).toMatchObject({
       search: "Tekken",
-      dateFrom: undefined,
+      game: "SF6",
+      deadlineFrom: undefined,
       minPrice: undefined,
       maxPrice: "0",
+      prizeMin: undefined,
       asset: undefined,
+      tz: "UTC",
     });
   });
 
+  it("accepts every combined filter at once", () => {
+    expect(
+      listQuerySchema.parse({
+        search: "cup",
+        status: "ACTIVE",
+        game: "SF6",
+        asset: "USDC",
+        deadlineFrom: "2026-12-07",
+        deadlineTo: "2026-12-07",
+        tz: "Asia/Manila",
+        prizeMin: "10",
+        prizeMax: "10",
+        minPrice: "1",
+        maxPrice: "2",
+      }),
+    ).toMatchObject({
+      status: "ACTIVE",
+      asset: "USDC",
+      tz: "Asia/Manila",
+      prizeMin: "10",
+      prizeMax: "10",
+    });
+  });
+
+  it.each([{ prizeMin: "1" }, { prizeMax: "0" }, { prizeMin: "1", prizeMax: "5" }])(
+    "rejects a prize range without a currency %j",
+    (input) => {
+      const result = listQuerySchema.safeParse(input);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toContainEqual(
+        expect.objectContaining({
+          path: ["asset"],
+          message: "Choose a currency to filter by confirmed prize",
+        }),
+      );
+    },
+  );
+
+  it.each([{ minPrice: "1" }, { minPrice: "0", maxPrice: "5" }])(
+    "rejects a paid entry-fee range without a currency %j",
+    (input) => {
+      const result = listQuerySchema.safeParse(input);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.message).toBe("Choose a currency to filter by entry fee");
+    },
+  );
+
+  it.each([{ maxPrice: "0" }, { minPrice: "0", maxPrice: "0" }])(
+    "allows the free-entry fee range without a currency %j",
+    (input) => {
+      expect(listQuerySchema.safeParse(input).success).toBe(true);
+    },
+  );
+
   it.each([
-    { dateFrom: "2026-02-30" },
-    { dateFrom: "2026-11-04", dateTo: "2026-11-03" },
-    { minPrice: "2", maxPrice: "1.9999999" },
-    { minPrice: "-1" },
-    { maxPrice: "1.00000001" },
-    { maxPrice: "1e3" },
-    { minPrice: "abc", maxPrice: "2" },
-    { maxPrice: "922337203685.4775808" },
+    { deadlineFrom: "2026-02-30" },
+    { deadlineFrom: "2026-11-04", deadlineTo: "2026-11-03" },
+    { minPrice: "2", maxPrice: "1.9999999", asset: "XLM" },
+    { prizeMin: "2", prizeMax: "1.9999999", asset: "XLM" },
+    { prizeMin: "-1", asset: "XLM" },
+    { minPrice: "-1", asset: "XLM" },
+    { maxPrice: "1.00000001", asset: "XLM" },
+    { prizeMax: "1.00000001", asset: "XLM" },
+    { maxPrice: "1e3", asset: "XLM" },
+    { minPrice: "abc", maxPrice: "2", asset: "XLM" },
+    { maxPrice: "922337203685.4775808", asset: "XLM" },
     { asset: "USD" },
+    { tz: "Mars/Olympus" },
+    { game: "x".repeat(121) },
     { search: ["foo", "bar"] },
   ])("rejects invalid filters %j", (input) => {
     expect(listQuerySchema.safeParse(input).success).toBe(false);
