@@ -10,7 +10,7 @@ const posthog = vi.hoisted(() => ({ capture: vi.fn() }));
 
 vi.mock("posthog-js", () => ({ default: posthog }));
 
-vi.mock("@stellar/freighter-api", () => ({
+vi.mock("@stellar/varial-sdk", () => ({
   default: {
     isConnected: vi.fn(async () => ({ isConnected: true })),
     requestAccess: vi.fn(async () => ({
@@ -27,7 +27,7 @@ vi.mock("@stellar/freighter-api", () => ({
   },
 }));
 
-import freighterApi from "@stellar/freighter-api";
+import freighterApi from "@stellar/varial-sdk";
 import { isMobileBrowser } from "./freighter-link";
 import { ensureMobileWallet, signMobileTransaction } from "./wallet-mobile";
 import { ANALYTICS_CONSENT_KEY } from "./analytics";

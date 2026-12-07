@@ -51,7 +51,7 @@ Web-app authentication (admin/organiser/referee dashboards) is **basic username 
 - **Smart contract:** Rust + `soroban-sdk` 26 (latest major), compiled to WASM
 - **Tooling:** `stellar-cli` (a.k.a. `soroban` CLI) 26 for build/deploy/bindings
 - **Client SDK (server + browser):** `@stellar/stellar-sdk` 15 (Horizon + Soroban RPC, Protocol 26 XDR)
-- **Wallet:** `@stellar/freighter-api` 5 (browser signing; methods `isConnected`, `requestAccess`, `getAddress`, `getNetwork`, `signTransaction`)
+- **Wallet:** `@stellar/varial-sdk` 7, formerly `@stellar/freighter-api` (browser signing; methods `isConnected`, `requestAccess`, `getAddress`, `getNetwork`, `signTransaction`)
 - **Networks:** Stellar **Testnet** for dev/demo, **Mainnet (Public)** for production. Friendbot funds test accounts.
 
 ---
@@ -449,7 +449,7 @@ A `prisma/seed.ts` that creates the seeded **admin** user from `ADMIN_USERNAME`/
 | ------------------------------------- | ------------------------------------------------------------ | ------------------------------------------- |
 | Stellar **Soroban RPC**               | Build/simulate/submit/read contract calls                    | Testnet + Mainnet endpoints via env         |
 | **Friendbot**                         | Fund test accounts                                           | Testnet only                                |
-| **Freighter** wallet                  | Client-side signing                                          | Browser extension; `@stellar/freighter-api` |
+| **Freighter** wallet                  | Client-side signing                                          | Browser extension (now Varial); `@stellar/varial-sdk` |
 | **Stellar.Expert / Stellar Explorer** | Tx + contract links in the UI                                | Network-aware URL builder                   |
 | **Railway**                           | Postgres 17, Redis, app hosting, file storage (MinIO/Volume) | Plugins + service deploys                   |
 | **MinIO** (dev)                       | Local S3-compatible storage                                  | docker-compose                              |
