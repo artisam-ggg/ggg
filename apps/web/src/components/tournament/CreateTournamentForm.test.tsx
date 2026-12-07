@@ -2,8 +2,10 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { act } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from "vitest";
 vi.mock("@/lib/wallet-signup", () => ({ trackWalletSignup: vi.fn() }));
+// The panel reads the Freighter extension; it has its own tests.
+vi.mock("./TestnetReadinessPanel", () => ({ TestnetReadinessPanel: () => null }));
 
 // Valid Stellar public keys (56 chars, real base32-encoded Ed25519)
 const MOCK_ORGANIZER = "GCFXHS4GXL6BVUCXBWXGTITROWLVYXQKQLF4YH5O5JT3YZXCYPAFBJZB";
@@ -28,6 +30,23 @@ const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 import { CreateTournamentForm } from "./CreateTournamentForm";
+
+// Real @stellar/freighter-api requests leave a 2 s timer that reads `window`;
+// if it fires after jsdom is torn down, CI reports "window is not defined".
+// No test in this file may reach the browser extension API.
+let freighterRequests = 0;
+beforeAll(() => {
+  const original = window.postMessage.bind(window);
+  vi.spyOn(window, "postMessage").mockImplementation(((message: unknown, ...rest: unknown[]) => {
+    if ((message as { source?: string } | null)?.source === "FREIGHTER_EXTERNAL_MSG_REQUEST") {
+      freighterRequests += 1;
+    }
+    return (original as (...args: unknown[]) => void)(message, ...rest);
+  }) as typeof window.postMessage);
+});
+afterAll(() => {
+  expect(freighterRequests, "real Freighter extension requests").toBe(0);
+});
 import { ensureWallet, signAndSubmit, SubmissionError } from "@/lib/wallet";
 
 function fillSettlementDeadline() {
