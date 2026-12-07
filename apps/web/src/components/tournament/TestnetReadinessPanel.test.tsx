@@ -10,7 +10,7 @@ const freighter = vi.hoisted(() => ({
   requestAccess: vi.fn(),
   signTransaction: vi.fn(),
 }));
-vi.mock("@stellar/freighter-api", () => ({ default: freighter }));
+vi.mock("@stellar/varial-sdk", () => ({ default: freighter }));
 
 import { TestnetReadinessPanel } from "./TestnetReadinessPanel";
 

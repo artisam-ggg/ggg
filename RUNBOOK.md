@@ -113,11 +113,13 @@ is non-deterministic for merge gating. Run it out-of-band (scheduled/manual).
 
 ## 7. E2E wallet fixture (why a stub)
 
-The Freighter browser extension cannot load in headless Chromium and exposes no
-programmatic signing API outside its popup. Phase 4d's client calls
-`@stellar/freighter-api`, which reads `window.freighterApi`. The fixture
-(`apps/web/e2e/fixtures/wallet.ts`) injects a `window.freighterApi`-shaped object
-via `context.addInitScript` **before app JS runs**, backed by a real Friendbot-
+The Varial (formerly Freighter) browser extension cannot load in headless
+Chromium and exposes no programmatic signing API outside its popup. The client
+calls `@stellar/varial-sdk` (formerly `@stellar/freighter-api`), which checks the
+`window.freighter` flag and talks to the extension over `window.postMessage`
+(`FREIGHTER_EXTERNAL_MSG_REQUEST` → `…_RESPONSE`). The fixture
+(`apps/web/e2e/fixtures/wallet.ts`) sets that flag and installs a postMessage
+responder via `context.addInitScript` **before app JS runs**, backed by a real Friendbot-
 funded Testnet `Keypair`. Signing is delegated to a Node `exposeFunction` (the
 `@stellar/stellar-sdk` runs server-side in the fixture) — so the page only
 forwards unsigned XDR and receives signed XDR, exactly Phase 4d's contract. The

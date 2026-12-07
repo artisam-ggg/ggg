@@ -81,7 +81,7 @@ GGG removes the custodian: **no party holds the funds — the contract does.** M
 - Tournament creation is one organiser-signed deployment transaction. Its `__constructor` sets the entry fee, referee, split, and settlement deadline atomically.
 
 **Wallet + funding**
-- Client-side signing via **Freighter** (`@stellar/freighter-api`); server never sees a key.
+- Client-side signing via **Varial** (formerly Freighter; `@stellar/varial-sdk`); server never sees a key.
 - **Tournament join QR** on every active tournament; scanning opens GGG's signed `join_tournament` flow, so only registered players fund the escrow ([`SPEC.md`](./SPEC.md) §8).
 
 **Live state**
@@ -262,7 +262,7 @@ Versions are taken from the manifests (`apps/web/package.json`, `apps/subscriber
 |---|---|
 | **Frontend** | Next.js `^16.2.9` (App Router), React `^19.2.7`, Tailwind CSS `^4.3.1` (`@tailwindcss/postcss`), shadcn/Radix UI, `lucide-react` (icon system), `qrcode.react` |
 | **Backend / API** | Next.js Route Handlers, Zod `^4`, Prisma `^7.8.0` (`@prisma/adapter-pg`), `ioredis`, NextAuth `4.24.14`, `argon2` |
-| **Blockchain client** | `@stellar/stellar-sdk` `15`, `@stellar/freighter-api` `^6.0.1` |
+| **Blockchain client** | `@stellar/stellar-sdk` `15`, `@stellar/varial-sdk` `^7.0.0` |
 | **Smart contract** | Rust, `soroban-sdk` `26`, `stellar-cli` `27.0.0` (CI), compiled to WASM |
 | **Storage** | `@aws-sdk/client-s3` + `s3-request-presigner` `^3` (MinIO local / S3-compatible prod) |
 | **Data** | PostgreSQL 17, Redis 7 |
