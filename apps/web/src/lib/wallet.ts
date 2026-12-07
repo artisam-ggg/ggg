@@ -1,7 +1,13 @@
 "use client";
-import freighter from "@stellar/freighter-api";
+import freighter from "@stellar/varial-sdk";
+import { isMobileBrowser } from "@/lib/freighter-link";
+import { ensureMobileWallet, signMobileTransaction } from "@/lib/wallet-mobile";
 import { apiResponseSchema } from "@/lib/api";
-import { captureWalletTransactionSucceeded, type WalletTransactionType } from "@/lib/analytics";
+import {
+  captureWalletTransactionSucceeded,
+  type WalletTransactionParticipant,
+  type WalletTransactionType,
+} from "@/lib/analytics";
 import { stellarPublicKey } from "@/lib/validation/tournament";
 import { stellarNetworkLabel } from "@/lib/stellar-network";
 import { z } from "zod";
@@ -11,6 +17,8 @@ export type SubmitResult = {
   contractId?: string | undefined;
   status?: string | undefined;
 };
+
+export type WalletTransport = "auto" | "mobile";
 
 const submitResponseSchema = apiResponseSchema(
   z.object({
@@ -36,44 +44,73 @@ export class SubmissionError extends Error {
   }
 }
 
-export async function ensureWallet(expectedPassphrase: string): Promise<string> {
+async function resolveWallet(expectedPassphrase: string, transport: WalletTransport) {
+  if (transport === "mobile") {
+    const address = await ensureMobileWallet(expectedPassphrase);
+    return {
+      address,
+      sign: (xdr: string) => signMobileTransaction(xdr, expectedPassphrase, address),
+    };
+  }
   const connected = await freighter.isConnected();
-  if (connected.error) throw new Error(`Freighter error: ${connected.error.message}`);
+  if (!connected.isConnected && isMobileBrowser()) {
+    const address = await ensureMobileWallet(expectedPassphrase);
+    return {
+      address,
+      sign: (xdr: string) => signMobileTransaction(xdr, expectedPassphrase, address),
+    };
+  }
+  if (connected.error) throw new Error(`Varial error: ${connected.error.message}`);
   if (!connected.isConnected)
-    throw new Error(
-      "Freighter is not installed or unavailable. Please install the Freighter extension.",
-    );
+    throw new Error("Varial is not installed or unavailable. Please install the Varial extension.");
 
   const access = await freighter.requestAccess();
   if (access.error)
     throw new Error(
-      "Wallet connection was not approved. Approve the Freighter request, then try again.",
+      "Wallet connection was not approved. Approve the Varial request, then try again.",
     );
 
   const { address, error: addrError } = await freighter.getAddress();
   if (addrError)
-    throw new Error(
-      "Freighter could not read the active account. Unlock Freighter, then try again.",
-    );
+    throw new Error("Varial could not read the active account. Unlock Varial, then try again.");
   const parsedAddress = stellarPublicKey.safeParse(address);
-  if (!parsedAddress.success) throw new Error("Freighter returned an invalid Stellar address.");
+  if (!parsedAddress.success) throw new Error("Varial returned an invalid Stellar address.");
 
   const { networkPassphrase, error: netError } = await freighter.getNetwork();
   if (netError)
-    throw new Error(
-      "Freighter could not read the active network. Unlock Freighter, then try again.",
-    );
+    throw new Error("Varial could not read the active network. Unlock Varial, then try again.");
 
   if (networkPassphrase !== expectedPassphrase)
     throw new SubmissionError(
-      `Wrong network. Switch Freighter to ${stellarNetworkLabel(expectedPassphrase)}, then try again.`,
+      `Wrong network. Switch Varial to ${stellarNetworkLabel(expectedPassphrase)}, then try again.`,
       {
         code: "NETWORK_MISMATCH",
         retryable: false,
       },
     );
 
-  return parsedAddress.data;
+  const validAddress = parsedAddress.data;
+  return {
+    address: validAddress,
+    sign: async (xdr: string) => {
+      const { signedTxXdr, error } = await freighter.signTransaction(xdr, {
+        networkPassphrase: expectedPassphrase,
+        address: validAddress,
+      });
+      if (error || !signedTxXdr)
+        throw new Error(
+          "Transaction signature was not approved. Review the request in Varial, then try again. Nothing was submitted.",
+        );
+      return signedTxXdr;
+    },
+  };
+}
+
+export async function ensureWallet(
+  expectedPassphrase: string,
+  transport: WalletTransport = "auto",
+): Promise<string> {
+  return (await resolveWallet(expectedPassphrase, transport)).address;
 }
 
 export async function signAndSubmit(
@@ -81,18 +118,20 @@ export async function signAndSubmit(
   intent: WalletTransactionType,
   submitUrl: string,
   expectedPassphrase: string,
+  participant?: WalletTransactionParticipant,
+  transport: WalletTransport = "auto",
+  onProgress?: (stage: "signing" | "submitting") => void,
 ): Promise<SubmitResult> {
-  const address = await ensureWallet(expectedPassphrase);
-
-  const { signedTxXdr, error: signError } = await freighter.signTransaction(unsignedXdr, {
-    networkPassphrase: expectedPassphrase,
-    address,
-  });
-  if (signError)
+  const { address, sign } = await resolveWallet(expectedPassphrase, transport);
+  if (participant && address !== participant.walletAddress) {
     throw new Error(
-      "Transaction signature was not approved. Review the request in Freighter, then try again. Nothing was submitted.",
+      "Your wallet account changed. Reconnect before approving your tournament entry.",
     );
+  }
+  onProgress?.("signing");
+  const signedTxXdr = await sign(unsignedXdr);
 
+  onProgress?.("submitting");
   const res = await fetch(submitUrl, {
     method: "POST",
     headers: {
@@ -118,7 +157,11 @@ export async function signAndSubmit(
   }
   if (json.data.ok) {
     const result = json.data.data;
-    captureWalletTransactionSucceeded(address, result.txHash, intent);
+    const tournamentId = /^\/api\/tournaments\/([^/?#]+)\/submit$/.exec(submitUrl)?.[1];
+    captureWalletTransactionSucceeded(address, result.txHash, intent, participant, {
+      network: stellarNetworkLabel(expectedPassphrase),
+      ...(tournamentId ? { tournamentId } : {}),
+    });
     return result;
   }
   const { code, message, txHash, retryable } = json.data.error;

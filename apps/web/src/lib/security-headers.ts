@@ -5,6 +5,7 @@
 // covering soroban-testnet/horizon-testnet and their mainnet peers), the
 // Stellar.Expert explorer (a distinct domain, so listed explicitly), and the
 // S3/MinIO image origin; everything else is locked to 'self'.
+// WalletConnect relay/verification origins enable the Varial mobile handoff.
 export function buildSecurityHeaders(): Array<[string, string]> {
   // S3/MinIO public origin for tournament banner images; falls back to the
   // local docker-compose MinIO endpoint in dev.
@@ -22,7 +23,8 @@ export function buildSecurityHeaders(): Array<[string, string]> {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
     `img-src 'self' data: blob: https://stellar.expert ${s3Origin}`,
-    "connect-src 'self' https://*.stellar.org https://stellar.expert https://*.posthog.com",
+    "connect-src 'self' https://*.stellar.org https://stellar.expert https://*.posthog.com wss://relay.walletconnect.com https://relay.walletconnect.com https://verify.walletconnect.com https://verify.walletconnect.org",
+    "frame-src 'self' https://verify.walletconnect.com https://verify.walletconnect.org",
     "worker-src 'self' blob: data:",
     "frame-ancestors 'none'",
     "base-uri 'self'",

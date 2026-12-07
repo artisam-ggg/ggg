@@ -9,6 +9,7 @@ import { EscrowSdkError } from "@goodgameguild/escrow-sdk";
 import { submitSchema } from "@/lib/validation/tournament";
 import { submitTournamentTx } from "@/server/services/tournaments";
 import { withIdempotency } from "@/server/services/idempotency";
+import { EmailVerificationError } from "@/server/services/email-verification";
 
 type Ctx = { params: Promise<{ id: string }> };
 const MAX_SUBMIT_BODY_BYTES = 16_384;
@@ -71,11 +72,14 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     return err("INVALID_REQUEST", parsed.error.issues[0]?.message ?? "Invalid input", 400);
   }
 
-  // 5. Players authorize joins and referees authorize finalization with their
+  // 5. Players authorize joins and refunds, and referees authorize finalization with their
   // wallet. The service validates the exact prepared XDR; the contract then
   // enforces the signer's authorization on-chain.
   let userId: string | null = null;
-  const walletAuthorized = parsed.data.intent === "join" || parsed.data.intent === "finalize";
+  const walletAuthorized =
+    parsed.data.intent === "join" ||
+    parsed.data.intent === "finalize" ||
+    parsed.data.intent === "claim_refund";
   if (!walletAuthorized) {
     try {
       userId = (await requireUser(undefined, false)).id;
@@ -106,6 +110,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     );
     return ok(data);
   } catch (e) {
+    if (e instanceof EmailVerificationError) return err(e.code, e.message, e.status);
     if (e instanceof EscrowSdkError) {
       const status =
         e.code === "TX_TIMEOUT"
@@ -146,7 +151,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
           : status === 403
             ? "FORBIDDEN"
             : status === 409
-              ? "CONFLICT"
+              ? ((e as Error & { code?: string }).code ?? "CONFLICT")
               : status === 502
                 ? "TX_FAILED"
                 : "INTERNAL_ERROR";

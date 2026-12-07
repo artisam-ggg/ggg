@@ -6,6 +6,8 @@ import {
   isValidEscrowDistribution,
 } from "@goodgameguild/escrow-sdk";
 import { Asset, TournamentStatus } from "@/generated/prisma/enums";
+import { gmailSchema, emailVerificationTokenSchema } from "./email-verification";
+import { isValidTimeZone } from "@/lib/time-zone";
 
 /** Conservative, uniform maximum settlement window for every supported network. */
 export const MIN_SETTLEMENT_LEAD_TIME_SECS = 60 * 60;
@@ -32,7 +34,7 @@ export type TournamentStatusValue = z.infer<typeof statusSchema>;
 
 // --- Coercing amount: JSON sends strings; BigInt end-to-end ---
 
-const i128AmountFromString = z
+export const i128AmountFromString = z
   .string()
   .min(1, "Amount required")
   .transform((s, ctx) => {
@@ -45,6 +47,19 @@ const i128AmountFromString = z
   })
   .pipe(i128Amount);
 
+const nonnegativeAmountFromString = z
+  .string()
+  .regex(/^\d{1,19}$/, "Amount must be an unsigned integer in token units")
+  .transform((s) => BigInt(s))
+  .pipe(z.bigint().min(0n).max(9_223_372_036_854_775_807n));
+export const fundPrizeSchema = z.object({
+  amount: nonnegativeAmountFromString.pipe(z.bigint().positive()),
+});
+export const sponsorshipActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("FUND"), amount: fundPrizeSchema.shape.amount }),
+  z.object({ action: z.literal("REFUND") }),
+]);
+
 // --- createTournamentSchema ---
 
 export const coverImageKeySchema = z
@@ -55,7 +70,10 @@ export const createTournamentSchema = z
   .object({
     name: z.string().min(1).max(120),
     gameTitle: z.string().min(1).max(120),
-    entryFee: i128AmountFromString,
+    entryMode: z.enum(["PAID", "FREE"]).default("PAID"),
+    entryFee: nonnegativeAmountFromString,
+    sponsoredPrize: nonnegativeAmountFromString.default(0n),
+    maxParticipants: z.number().int().min(1).max(100).default(100),
     asset: assetSchema,
     refereeAddress: stellarPublicKey,
     organizerAddress: stellarPublicKey,
@@ -71,6 +89,23 @@ export const createTournamentSchema = z
     path: ["refereeAddress"],
   })
   .superRefine((v, ctx) => {
+    if (
+      (v.entryMode === "FREE" && v.entryFee !== 0n) ||
+      (v.entryMode === "PAID" && v.entryFee <= 0n)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["entryFee"],
+        message: "Free entry requires zero; paid entry requires a positive fee",
+      });
+    }
+    if (v.maxParticipants < v.distributionBps.length) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Participant cap must accommodate every payout rank",
+        path: ["maxParticipants"],
+      });
+    }
     const now = Math.floor(Date.now() / 1000);
     if (v.settlementDeadline <= now) {
       ctx.addIssue({
@@ -99,13 +134,55 @@ export type CreateTournamentInput = z.infer<typeof createTournamentSchema>;
 
 export const submitSchema = z.object({
   signedXdr,
-  intent: z.enum(["deploy", "join", "claim_refund", "finalize", "cancel"]),
+  intent: z.enum([
+    "deploy",
+    "join",
+    "claim_refund",
+    "finalize",
+    "cancel",
+    "fund_prize",
+    "claim_sponsorship_refund",
+  ]),
 });
 export type SubmitInput = z.infer<typeof submitSchema>;
 
+import { validateParticipantName, validateContactNumber } from "./name-filter";
+
 // --- joinSchema ---
 
-export const joinSchema = z.object({ playerAddress: stellarPublicKey });
+export const participantNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Name must be at least 2 characters")
+  .max(50, "Name must be at most 50 characters")
+  .superRefine((val, ctx) => {
+    const res = validateParticipantName(val);
+    if (!res.valid) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: res.error ?? "Invalid name" });
+    }
+  });
+
+export const participantContactSchema = z
+  .string()
+  .trim()
+  .min(5, "Contact number must be at least 5 characters")
+  .max(30, "Contact number must be at most 30 characters")
+  .superRefine((val, ctx) => {
+    const res = validateContactNumber(val);
+    if (!res.valid) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: res.error ?? "Invalid contact number" });
+    }
+  });
+
+export const participantEmailSchema = gmailSchema;
+
+export const joinSchema = z.object({
+  playerAddress: stellarPublicKey,
+  name: participantNameSchema,
+  contactNumber: participantContactSchema,
+  email: participantEmailSchema,
+  emailVerificationToken: emailVerificationTokenSchema,
+});
 export type JoinInput = z.infer<typeof joinSchema>;
 
 export const participationQuerySchema = z.object({ playerAddress: stellarPublicKey });
@@ -129,11 +206,121 @@ export type FinalizeInput = z.infer<typeof finalizeSchema>;
 
 // --- listQuerySchema ---
 
-export const listQuerySchema = z.object({
-  status: statusSchema.optional(),
-  cursor: z.string().optional(),
-  take: z.coerce.number().int().min(1).max(50).default(20),
-});
+/** Convert a validated decimal token amount without floating-point rounding. */
+export function filterPriceToStroops(value: string): bigint {
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole!) * 10_000_000n + BigInt(fraction.padEnd(7, "0"));
+}
+
+const FILTER_AMOUNT = /^\d{1,12}(\.\d{1,7})?$/;
+const MAX_I64 = 9_223_372_036_854_775_807n;
+
+const filterAmount = (label: string) =>
+  z
+    .string()
+    .trim()
+    .regex(FILTER_AMOUNT, `${label} must be nonnegative with at most 7 decimal places`)
+    .refine(
+      (value) => !FILTER_AMOUNT.test(value) || filterPriceToStroops(value) <= MAX_I64,
+      `${label} is too large`,
+    )
+    .optional();
+const emptyToUndefined = (value: unknown) => (value === "" ? undefined : value);
+
+/** Adds an issue when both bounds parse and min > max. */
+function checkAmountOrder(
+  ctx: z.RefinementCtx,
+  min: string | undefined,
+  max: string | undefined,
+  path: string,
+  message: string,
+) {
+  if (
+    min !== undefined &&
+    max !== undefined &&
+    FILTER_AMOUNT.test(min) &&
+    FILTER_AMOUNT.test(max) &&
+    filterPriceToStroops(min) > filterPriceToStroops(max)
+  ) {
+    ctx.addIssue({ code: "custom", path: [path], message });
+  }
+}
+
+const isZeroAmount = (value: string | undefined) =>
+  value !== undefined && FILTER_AMOUNT.test(value) && filterPriceToStroops(value) === 0n;
+
+/**
+ * Organizer dashboard query (#434). One schema serves the page and
+ * GET /api/tournaments; the service always adds `organizerId = session user`.
+ */
+export const listQuerySchema = z
+  .object({
+    status: z.preprocess(emptyToUndefined, statusSchema.optional()),
+    cursor: z.string().optional(),
+    take: z.coerce.number().int().min(1).max(50).default(20),
+    // Matches tournament name or game (contains), or a tournament ID (exact).
+    search: z.preprocess(emptyToUndefined, z.string().trim().max(200).optional()),
+    game: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(120).optional()),
+    asset: z.preprocess(emptyToUndefined, assetSchema.optional()),
+    // Inclusive calendar dates in `tz`, converted to UTC by the service.
+    deadlineFrom: z.preprocess(emptyToUndefined, z.iso.date().optional()),
+    deadlineTo: z.preprocess(emptyToUndefined, z.iso.date().optional()),
+    tz: z.preprocess(
+      emptyToUndefined,
+      z.string().refine(isValidTimeZone, "Unknown timezone").default("UTC"),
+    ),
+    // Latest confirmed pool, including confirmed sponsorship, in asset units.
+    prizeMin: z.preprocess(emptyToUndefined, filterAmount("Confirmed prize")),
+    prizeMax: z.preprocess(emptyToUndefined, filterAmount("Confirmed prize")),
+    minPrice: z.preprocess(emptyToUndefined, filterAmount("Entry fee")),
+    maxPrice: z.preprocess(emptyToUndefined, filterAmount("Entry fee")),
+  })
+  .superRefine((value, ctx) => {
+    if (value.deadlineFrom && value.deadlineTo && value.deadlineFrom > value.deadlineTo) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["deadlineTo"],
+        message: "Deadline end date must be on or after the start date",
+      });
+    }
+    // Amounts only compare within one asset (SOW §4.2).
+    if ((value.prizeMin !== undefined || value.prizeMax !== undefined) && !value.asset) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["asset"],
+        message: "Choose a currency to filter by confirmed prize",
+      });
+    }
+    // Free entry (a zero-only fee range) means the same thing in every asset.
+    const freeEntryOnly =
+      isZeroAmount(value.maxPrice) &&
+      (value.minPrice === undefined || isZeroAmount(value.minPrice));
+    if (
+      (value.minPrice !== undefined || value.maxPrice !== undefined) &&
+      !freeEntryOnly &&
+      !value.asset
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["asset"],
+        message: "Choose a currency to filter by entry fee",
+      });
+    }
+    checkAmountOrder(
+      ctx,
+      value.prizeMin,
+      value.prizeMax,
+      "prizeMax",
+      "Maximum confirmed prize must be at least the minimum",
+    );
+    checkAmountOrder(
+      ctx,
+      value.minPrice,
+      value.maxPrice,
+      "maxPrice",
+      "Maximum entry fee must be at least the minimum",
+    );
+  });
 export type ListQueryInput = z.infer<typeof listQuerySchema>;
 
 export const uploadFileSchema = z

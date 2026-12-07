@@ -20,6 +20,8 @@ const fakes = vi.hoisted(() => ({
   finalize: vi.fn(),
   cancel: vi.fn(),
   refund: vi.fn(),
+  fund: vi.fn(),
+  sponsorRefund: vi.fn(),
   tournament: vi.fn(),
   pool: vi.fn(),
   reward: vi.fn(),
@@ -34,6 +36,8 @@ vi.mock("../src/contract/index.js", () => ({
     finalize_results = fakes.finalize;
     cancel_tournament = fakes.cancel;
     claim_refund = fakes.refund;
+    fund_prize = fakes.fund;
+    claim_sponsorship_refund = fakes.sponsorRefund;
     get_tournament = fakes.tournament;
     get_pool = fakes.pool;
     get_reward = fakes.reward;
@@ -68,14 +72,40 @@ const tournamentResult = {
   distribution_bps: [10000],
   entry_fee: 1n,
   finished: false,
-  organizer: key.publicKey(),
+  organizer: other.publicKey(),
   player_count: 0,
-  referee: other.publicKey(),
+  max_participants: 100,
+  sponsored_amount: 0n,
+  sponsorship_returned: false,
+  referee: key.publicKey(),
   settlement_deadline: 1_800_000_000n,
   token: contract,
   winners: [],
 };
 const rpcCalls = { simulate: vi.fn(), send: vi.fn(), get: vi.fn() };
+
+function refundLedger(players: string[] = []) {
+  return {
+    entries: [
+      {
+        val: {
+          type: "contractData",
+          contractData: {
+            val: {
+              type: "scvContractInstance",
+              instance: {
+                storage: players.map((player) => ({
+                  key: nativeToScVal(["RefundClaimed", player]),
+                  val: nativeToScVal(true),
+                })),
+              },
+            },
+          },
+        },
+      },
+    ],
+  };
+}
 
 function tx(method: string, args: ReturnType<Address["toScVal"]>[] = []) {
   return new TransactionBuilder(new Account(key.publicKey(), "1"), {
@@ -102,6 +132,7 @@ beforeEach(() => {
   vi.spyOn(rpc.Server.prototype, "simulateTransaction").mockImplementation(rpcCalls.simulate);
   vi.spyOn(rpc.Server.prototype, "sendTransaction").mockImplementation(rpcCalls.send);
   vi.spyOn(rpc.Server.prototype, "getTransaction").mockImplementation(rpcCalls.get);
+  vi.spyOn(rpc.Server.prototype, "getLedgerEntries").mockResolvedValue(refundLedger() as never);
   rpcCalls.simulate.mockResolvedValue({ result: { retval: {}, auth: [] }, minResourceFee: "100" });
   fakes.join.mockResolvedValue(
     assembled("join_tournament", [Address.fromString(key.publicKey()).toScVal()]),
@@ -111,16 +142,47 @@ beforeEach(() => {
   fakes.refund.mockResolvedValue(
     assembled("claim_refund", [Address.fromString(other.publicKey()).toScVal()]),
   );
+  fakes.fund.mockResolvedValue(assembled("fund_prize", [nativeToScVal(100n, { type: "i128" })]));
+  fakes.sponsorRefund.mockResolvedValue(assembled("claim_sponsorship_refund"));
   fakes.deploy.mockResolvedValue(assembled("join_tournament"));
   fakes.tournament.mockResolvedValue({ result: tournamentResult });
   fakes.pool.mockResolvedValue({ result: 123n });
   fakes.reward.mockResolvedValue({ result: 5n });
-  fakes.players.mockResolvedValue({ result: [key.publicKey()] });
+  fakes.players.mockResolvedValue({ result: [key.publicKey(), other.publicKey()] });
   fakes.finished.mockResolvedValue({ result: false });
   fakes.deadline.mockResolvedValue({ result: 1_800_000_000n });
 });
 
 describe("configuration and validation", () => {
+  it("rejects a confirmed duplicate refund before simulation even without event records", async () => {
+    vi.mocked(rpc.Server.prototype.getLedgerEntries).mockResolvedValueOnce(
+      refundLedger([other.publicKey()]) as never,
+    );
+    await expect(
+      new EscrowSdk(config).buildClaimRefund(key.publicKey(), other.publicKey()),
+    ).rejects.toMatchObject({
+      code: "REFUND_ALREADY_CLAIMED",
+    });
+    expect(fakes.refund).not.toHaveBeenCalled();
+    expect(rpcCalls.simulate).not.toHaveBeenCalled();
+  });
+
+  it("reads confirmed refund keys and fails closed when instance state is unavailable", async () => {
+    vi.mocked(rpc.Server.prototype.getLedgerEntries).mockResolvedValueOnce(
+      refundLedger([other.publicKey()]) as never,
+    );
+    await expect(new EscrowSdk(config).readRefundClaimedPlayers()).resolves.toEqual([
+      other.publicKey(),
+    ]);
+    vi.mocked(rpc.Server.prototype.getLedgerEntries).mockResolvedValueOnce({
+      entries: [],
+    } as never);
+    await expect(
+      new EscrowSdk(config).buildClaimRefund(key.publicKey(), other.publicKey()),
+    ).rejects.toMatchObject({ code: "CONFIRMATION_FAILED" });
+    expect(fakes.refund).not.toHaveBeenCalled();
+  });
+
   it("reads the instance executable hash before selecting an ABI", async () => {
     const hash = Buffer.from("ab".repeat(32), "hex");
     vi.spyOn(rpc.Server.prototype, "getLedgerEntries").mockResolvedValue({
@@ -211,7 +273,7 @@ describe("configuration and validation", () => {
       salt: new Uint8Array(32),
     };
     await expect(
-      sdk.buildDeploy(key.publicKey(), { ...terms, entryFee: 0n }),
+      sdk.buildDeploy(key.publicKey(), { ...terms, entryFee: -1n }),
     ).rejects.toMatchObject({ code: "INVALID_INPUT" });
     await expect(
       sdk.buildDeploy(key.publicKey(), { ...terms, distributionBps: [5000, 4999] }),
@@ -233,6 +295,7 @@ describe("configuration and validation", () => {
   it("accepts ten winners when the on-chain distribution has ten entries", async () => {
     const sdk = new EscrowSdk(config);
     const winners = Array.from({ length: 10 }, () => Keypair.random().publicKey());
+    fakes.players.mockResolvedValue({ result: winners });
     fakes.tournament.mockResolvedValue({
       result: { ...tournamentResult, distribution_bps: Array(10).fill(1000) },
     });
@@ -247,6 +310,52 @@ describe("configuration and validation", () => {
 });
 
 describe("public transaction and read paths", () => {
+  it("rejects a full escrow before preparing a join", async () => {
+    fakes.tournament.mockResolvedValue({
+      result: { ...tournamentResult, player_count: 32, max_participants: 32 },
+    });
+    await expect(new EscrowSdk(config).buildJoin(key.publicKey())).rejects.toThrow(
+      "Full — registration closed",
+    );
+    expect(fakes.join).not.toHaveBeenCalled();
+  });
+  it.each([0, 101, 1.5])(
+    "rejects invalid constructor cap %s before deployment",
+    async (maxParticipants) => {
+      await expect(
+        new EscrowSdk(config).buildDeploy(key.publicKey(), {
+          referee: other.publicKey(),
+          token: contract,
+          entryFee: 1n,
+          distributionBps: [10000],
+          settlementDeadline: 1_800_000_000n,
+          salt: new Uint8Array(32),
+          maxParticipants,
+        }),
+      ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+      expect(fakes.deploy).not.toHaveBeenCalled();
+    },
+  );
+  it("revalidates referee and on-chain participant eligibility before settling", async () => {
+    const sdk = new EscrowSdk(config);
+    await expect(sdk.buildFinalize(other.publicKey(), [key.publicKey()])).rejects.toThrow(
+      /configured referee/,
+    );
+    fakes.players.mockResolvedValue({ result: [] });
+    await expect(sdk.buildFinalize(key.publicKey(), [other.publicKey()])).rejects.toThrow(
+      /confirmed registered/,
+    );
+    expect(fakes.finalize).not.toHaveBeenCalled();
+  });
+  it("rejects stale settlement eligibility after the deadline", async () => {
+    fakes.tournament.mockResolvedValue({
+      result: { ...tournamentResult, settlement_deadline: 1n },
+    });
+    await expect(
+      new EscrowSdk(config).buildFinalize(key.publicKey(), [other.publicKey()]),
+    ).rejects.toThrow(/not available for settlement/);
+    expect(fakes.finalize).not.toHaveBeenCalled();
+  });
   it("builds each transaction through the finalized binding and simulates it", async () => {
     const sdk = new EscrowSdk(config);
     const terms = {
@@ -287,6 +396,8 @@ describe("public transaction and read paths", () => {
         nativeToScVal(1n, { type: "i128" }),
         xdr.ScVal.scvVec([nativeToScVal(10000, { type: "u32" })]),
         nativeToScVal(1_800_000_000n, { type: "u64" }),
+        nativeToScVal(100, { type: "u32" }),
+        nativeToScVal(0n, { type: "i128" }),
       ],
     });
     const deployment = new TransactionBuilder(new Account(key.publicKey(), "1"), {
@@ -296,6 +407,8 @@ describe("public transaction and read paths", () => {
       .addOperation(op)
       .setTimeout(300)
       .build();
+    fakes.fund.mockResolvedValue(assembled("fund_prize", [nativeToScVal(100n, { type: "i128" })]));
+    fakes.sponsorRefund.mockResolvedValue(assembled("claim_sponsorship_refund"));
     fakes.deploy.mockResolvedValue({ toXDR: () => deployment.toXDR() });
     const built = await sdk.buildDeploy(key.publicKey(), {
       referee: other.publicKey(),
@@ -320,7 +433,7 @@ describe("public transaction and read paths", () => {
     const sdk = new EscrowSdk(config);
     expect(await sdk.readPool(key.publicKey())).toBe(123n);
     expect(await sdk.readReward(key.publicKey(), other.publicKey())).toBe(5n);
-    expect(await sdk.readPlayers(key.publicKey())).toEqual([key.publicKey()]);
+    expect(await sdk.readPlayers(key.publicKey())).toEqual([key.publicKey(), other.publicKey()]);
     expect(await sdk.readFinished(key.publicKey())).toBe(false);
     expect(await sdk.readSettlementDeadline(key.publicKey())).toBe(1_800_000_000n);
     expect((await sdk.readTournament(key.publicKey())).distribution_bps).toEqual([10000]);
@@ -416,6 +529,77 @@ describe("signed transaction submission", () => {
     await expect(sdk.lookup(built.hash)).rejects.toMatchObject({
       code: "CONFIRMATION_FAILED",
       message: "Transaction confirmation could not be looked up",
+    });
+  });
+});
+
+describe("free entry and organizer sponsorship", () => {
+  const sponsoredResult = {
+    ...tournamentResult,
+    organizer: key.publicKey(),
+    referee: other.publicKey(),
+  };
+  beforeEach(() => fakes.tournament.mockResolvedValue({ result: sponsoredResult }));
+  it("deploys a zero-fee tournament and atomically supplies its optional prize", async () => {
+    const sdk = new EscrowSdk(config);
+    await sdk.buildDeploy(key.publicKey(), {
+      referee: other.publicKey(),
+      token: contract,
+      entryFee: 0n,
+      sponsoredPrize: 100n,
+      distributionBps: [10000],
+      settlementDeadline: 1_800_000_000n,
+      salt: new Uint8Array(32),
+    });
+    expect(fakes.deploy).toHaveBeenCalledWith(
+      expect.objectContaining({ entry_fee: 0n, sponsored_prize: 100n }),
+      expect.anything(),
+    );
+    fakes.tournament.mockResolvedValue({ result: { ...sponsoredResult, entry_fee: 0n } });
+    await expect(sdk.buildJoin(key.publicKey())).resolves.toMatchObject({ intent: "join" });
+  });
+  it("builds organizer-authenticated positive top-ups and validates the prepared amount", async () => {
+    const sdk = new EscrowSdk(config);
+    await expect(sdk.buildFundPrize(key.publicKey(), 0n)).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    await expect(sdk.buildFundPrize(other.publicKey(), 100n)).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    expect(fakes.fund).not.toHaveBeenCalled();
+    const built = await sdk.buildFundPrize(key.publicKey(), 100n);
+    expect(built.intent).toBe("fund_prize");
+    expect(sdk.validateSignedXdr(signed(built.xdr), built, network).source).toBe(key.publicKey());
+    const modified = tx("fund_prize", [nativeToScVal(200n, { type: "i128" })]);
+    expect(() => sdk.validateSignedXdr(signed(modified.toXDR()), built, network)).toThrow();
+  });
+  it("locks active sponsorship and permits only a once-returnable canceled prize", async () => {
+    const sdk = new EscrowSdk(config);
+    await expect(sdk.buildSponsorshipRefund(key.publicKey())).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    fakes.tournament.mockResolvedValue({
+      result: { ...sponsoredResult, sponsored_amount: 100n, cancelled: true },
+    });
+    await expect(sdk.buildSponsorshipRefund(other.publicKey())).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    await expect(sdk.buildFundPrize(key.publicKey(), 100n)).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    await expect(sdk.buildSponsorshipRefund(key.publicKey())).resolves.toMatchObject({
+      intent: "claim_sponsorship_refund",
+    });
+    fakes.tournament.mockResolvedValue({
+      result: {
+        ...sponsoredResult,
+        sponsored_amount: 100n,
+        cancelled: true,
+        sponsorship_returned: true,
+      },
+    });
+    await expect(sdk.buildSponsorshipRefund(key.publicKey())).rejects.toMatchObject({
+      code: "INVALID_INPUT",
     });
   });
 });

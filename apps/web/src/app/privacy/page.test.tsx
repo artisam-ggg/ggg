@@ -15,5 +15,8 @@ describe("PrivacyPage", () => {
     expect(
       screen.getByText(/transaction.*hash and type may also be included/i),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/participant name.*email address, and contact number you entered/i),
+    ).toBeInTheDocument();
   });
 });

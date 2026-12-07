@@ -21,10 +21,12 @@ describe("PostHog initialization", () => {
       expect.objectContaining({
         mask_all_text: true,
         mask_all_element_attributes: true,
-        session_recording: {
+        session_recording: expect.objectContaining({
           maskAllElementAttributes: true,
           maskTextSelector: "*",
-        },
+          blockSelector:
+            "[data-admin-private], [data-email-verification-private], [data-wallet-private]",
+        }),
       }),
     );
   });
@@ -35,5 +37,36 @@ describe("PostHog initialization", () => {
     await import("../instrumentation-client");
 
     expect(posthog.init).not.toHaveBeenCalled();
+  });
+
+  it("drops admin activity and strips private referrers from public events", async () => {
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", "phc_test");
+    await import("../instrumentation-client");
+    const config = posthog.init.mock.calls[0]?.[1];
+    expect(
+      config.before_send({
+        properties: { $current_url: "https://ggg.quest/admin/activity?search=private" },
+      }),
+    ).toBeNull();
+    const event = {
+      properties: {
+        $current_url: "https://ggg.quest/tournaments",
+        $referrer: "https://ggg.quest/admin/activity?search=private",
+      },
+    };
+    expect(config.before_send(event).properties).not.toHaveProperty("$referrer");
+  });
+
+  it("disables replay and capture on an initial admin page load", async () => {
+    window.history.replaceState({}, "", "/admin/activity");
+    try {
+      vi.stubEnv("NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN", "phc_test");
+      await import("../instrumentation-client");
+      const config = posthog.init.mock.calls[0]?.[1];
+      expect(config.disable_session_recording).toBe(true);
+      expect(config.before_send({ properties: {} })).toBeNull();
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
   });
 });

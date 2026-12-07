@@ -17,10 +17,19 @@ const I128_MAX = (1n << 127n) - 1n;
 const U64_MAX = (1n << 64n) - 1n;
 const HASH = /^[a-fA-F0-9]{64}$/;
 export const CURRENT_ESCROW_WASM_HASH =
-  "b704f577f1715d965f9ba24f2cebf49df52735d42c9a4cd2a93781d612a46dd9";
+  "769455b00dc273b8a9fcdcd7fedaf136738448e08eca90bd32d3371580259ae9";
 
-export type EscrowIntent = "deploy" | "join" | "finalize" | "cancel" | "claim_refund";
+export type EscrowIntent =
+  | "deploy"
+  | "join"
+  | "finalize"
+  | "cancel"
+  | "claim_refund"
+  | "fund_prize"
+  | "claim_sponsorship_refund";
 export type EscrowErrorCode =
+  | "REFUND_ALREADY_CLAIMED"
+  | "TOURNAMENT_FULL"
   | "INVALID_INPUT"
   | "NETWORK_MISMATCH"
   | "SIMULATION_FAILED"
@@ -82,10 +91,13 @@ const distributionSchema = z.array(z.number()).refine(isValidEscrowDistribution)
 const tournamentSchema: z.ZodType<TournamentInfo> = z.object({
   cancelled: z.boolean(),
   distribution_bps: distributionSchema,
-  entry_fee: amountSchema.positive(),
+  entry_fee: amountSchema,
+  sponsored_amount: amountSchema,
+  sponsorship_returned: z.boolean(),
   finished: z.boolean(),
   organizer: publicKeySchema,
   player_count: z.number().int().min(0).max(0xffffffff),
+  max_participants: z.number().int().min(1).max(100),
   referee: publicKeySchema,
   settlement_deadline: deadlineSchema,
   token: contractIdSchema,
@@ -245,15 +257,29 @@ export class EscrowSdk {
       entryFee: bigint;
       distributionBps: number[];
       settlementDeadline: bigint;
+      maxParticipants?: number;
+      sponsoredPrize?: bigint;
       salt: Uint8Array;
     },
   ): Promise<BuiltEscrowTransaction> {
     publicKey(source);
     publicKey(terms.referee);
     contractId(terms.token);
-    amount(terms.entryFee);
+    input(amountSchema.safeParse(terms.entryFee).success, "Entry fee must be a nonnegative i128");
+    const sponsoredPrize = terms.sponsoredPrize ?? 0n;
+    input(
+      amountSchema.safeParse(sponsoredPrize).success,
+      "Sponsored prize must be a nonnegative i128",
+    );
     deadline(terms.settlementDeadline);
     distribution(terms.distributionBps);
+    const maxParticipants = terms.maxParticipants ?? 100;
+    input(
+      Number.isInteger(maxParticipants) &&
+        maxParticipants >= terms.distributionBps.length &&
+        maxParticipants <= 100,
+      "Participant cap must be an integer within 1–100 and accommodate every payout rank",
+    );
     input(source !== terms.referee, "Organizer and referee must differ");
     input(
       terms.salt instanceof Uint8Array && terms.salt.length === 32,
@@ -269,6 +295,8 @@ export class EscrowSdk {
           entry_fee: terms.entryFee,
           distribution_bps: terms.distributionBps,
           settlement_deadline: terms.settlementDeadline,
+          max_participants: maxParticipants,
+          sponsored_prize: sponsoredPrize,
         },
         {
           wasmHash: this.config.wasmHash!,
@@ -287,6 +315,10 @@ export class EscrowSdk {
   async buildJoin(player: string): Promise<BuiltEscrowTransaction> {
     const client = this.client(player);
     try {
+      const tournament = await this.read(() => client.get_tournament(), tournamentSchema);
+      input(!tournament.finished && !tournament.cancelled, "Tournament is not open for joining");
+      if (tournament.player_count >= tournament.max_participants)
+        throw new EscrowSdkError("TOURNAMENT_FULL", "Full — registration closed");
       return await this.prepare(
         await client.join_tournament({ player }),
         "join",
@@ -308,6 +340,18 @@ export class EscrowSdk {
     input(new Set(winners).size === winners.length, "Winners must be distinct");
     try {
       const tournament = await this.read(() => client.get_tournament(), tournamentSchema);
+      input(tournament.referee === referee, "Only the configured referee can settle");
+      input(
+        !tournament.finished &&
+          !tournament.cancelled &&
+          tournament.settlement_deadline > BigInt(Math.floor(Date.now() / 1000)),
+        "Tournament is not available for settlement",
+      );
+      const participants = await this.read(() => client.get_players(), z.array(publicKeySchema));
+      input(
+        winners.every((winner) => participants.includes(winner)),
+        "Winners must be confirmed registered participants",
+      );
       input(
         winners.length === tournament.distribution_bps.length,
         "Winner count must match the contract distribution",
@@ -336,6 +380,11 @@ export class EscrowSdk {
     const client = this.client(source);
     publicKey(player);
     try {
+      if ((await this.readRefundClaimedPlayers()).includes(player))
+        throw new EscrowSdkError(
+          "REFUND_ALREADY_CLAIMED",
+          "This player's refund has already been paid",
+        );
       return await this.prepare(
         await client.claim_refund({ player }),
         "claim_refund",
@@ -347,9 +396,78 @@ export class EscrowSdk {
     }
   }
 
+  async buildFundPrize(organizer: string, prize: bigint): Promise<BuiltEscrowTransaction> {
+    amount(prize);
+    const client = this.client(organizer);
+    try {
+      const state = await this.read(() => client.get_tournament(), tournamentSchema);
+      input(state.organizer === organizer, "Only the organizer can fund prizes");
+      input(
+        !state.finished &&
+          !state.cancelled &&
+          state.settlement_deadline > BigInt(Math.floor(Date.now() / 1000)),
+        "Tournament is not open for funding",
+      );
+      return await this.prepare(
+        await client.fund_prize({ amount: prize }),
+        "fund_prize",
+        organizer,
+        this.id(),
+      );
+    } catch (error) {
+      this.buildError(error);
+    }
+  }
+
+  async buildSponsorshipRefund(organizer: string): Promise<BuiltEscrowTransaction> {
+    const client = this.client(organizer);
+    try {
+      const state = await this.read(() => client.get_tournament(), tournamentSchema);
+      input(state.organizer === organizer, "Only the organizer can reclaim sponsorship");
+      input(
+        !state.finished &&
+          !state.sponsorship_returned &&
+          state.sponsored_amount > 0n &&
+          (state.cancelled || state.settlement_deadline <= BigInt(Math.floor(Date.now() / 1000))),
+        "Sponsorship is not available for return",
+      );
+      return await this.prepare(
+        await client.claim_sponsorship_refund(),
+        "claim_sponsorship_refund",
+        organizer,
+        this.id(),
+      );
+    } catch (error) {
+      this.buildError(error);
+    }
+  }
+
   async readTournament(source: string): Promise<TournamentInfo> {
     const client = this.client(source);
     return this.read(() => client.get_tournament(), tournamentSchema);
+  }
+
+  /** Confirmed instance storage also covers claims missed by an event subscriber. */
+  async readRefundClaimedPlayers(): Promise<string[]> {
+    try {
+      const response = await this.server.getLedgerEntries(new Contract(this.id()).getFootprint());
+      input(response.entries.length === 1, "Expected one escrow instance");
+      const entry = response.entries[0]!.val;
+      input(entry.type === "contractData", "Expected contract data");
+      const value = entry.contractData.val;
+      input(value.type === "scvContractInstance", "Expected contract instance");
+      const claims: string[] = [];
+      for (const item of value.instance.storage ?? []) {
+        const key = scValToNative(item.key) as unknown;
+        if (!Array.isArray(key) || key[0] !== "RefundClaimed") continue;
+        const player = z.tuple([z.literal("RefundClaimed"), publicKeySchema]).parse(key)[1];
+        input(scValToNative(item.val) === true, "Invalid refund claim state");
+        claims.push(player);
+      }
+      return [...new Set(claims)];
+    } catch {
+      throw new EscrowSdkError("CONFIRMATION_FAILED", "Refund status could not be confirmed");
+    }
   }
   async readPool(source: string): Promise<bigint> {
     const client = this.client(source);
@@ -443,7 +561,7 @@ export class EscrowSdk {
             deployment.executable.type === "contractExecutableWasm" &&
             Buffer.from(deployment.executable.wasmHash.value).toString("hex") ===
               this.config.wasmHash!.toLowerCase() &&
-            deployment.constructorArgs.length === 6 &&
+            deployment.constructorArgs.length === 8 &&
             scValToNative(deployment.constructorArgs[0]!) === built.source,
           "Unexpected escrow constructor terms or WASM",
         );
@@ -453,6 +571,8 @@ export class EscrowSdk {
           finalize: "finalize_results",
           cancel: "cancel_tournament",
           claim_refund: "claim_refund",
+          fund_prize: "fund_prize",
+          claim_sponsorship_refund: "claim_sponsorship_refund",
         };
         input(func.type === "hostFunctionTypeInvokeContract", "Unexpected contract operation");
         if (func.type !== "hostFunctionTypeInvokeContract")

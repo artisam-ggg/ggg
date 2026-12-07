@@ -11,6 +11,7 @@ export function isProtectedPath(pathname: string): boolean {
   // The settlement API validates the connected referee wallet and signed XDR.
   if (/^\/tournaments\/[^/]+/.test(pathname)) return false;
   if (pathname.startsWith("/admin")) return true;
+  if (pathname === "/account" || pathname.startsWith("/account/")) return true;
   return false;
 }
 
@@ -25,6 +26,15 @@ export default withAuth(
 
     for (const [key, value] of buildSecurityHeaders()) {
       response.headers.set(key, value);
+    }
+    if (
+      request.nextUrl.pathname === "/admin" ||
+      request.nextUrl.pathname.startsWith("/admin/") ||
+      request.nextUrl.pathname.startsWith("/api/admin/")
+    ) {
+      response.headers.set("Cache-Control", "private, no-store, max-age=0");
+      response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+      response.headers.set("Referrer-Policy", "no-referrer");
     }
 
     return response;

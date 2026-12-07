@@ -7,11 +7,12 @@ const rankLabel = (rank: number) =>
 interface PodiumSlotProps {
   rank: number;
   addr: string | null;
+  name?: string | null | undefined;
   onAssign: (addr: string) => void;
   onClear: () => void;
 }
 
-export function PodiumSlot({ rank, addr, onAssign, onClear }: PodiumSlotProps) {
+export function PodiumSlot({ rank, addr, name, onAssign, onClear }: PodiumSlotProps) {
   const [active, setActive] = useState(false);
   const label = rankLabel(rank);
 
@@ -43,8 +44,11 @@ export function PodiumSlot({ rank, addr, onAssign, onClear }: PodiumSlotProps) {
     >
       <span className="label-caps italic text-acid-yellow">{label}</span>
       {addr ? (
-        <div className="flex flex-col items-center gap-1">
-          <span className="data-mono text-sm text-on-surface">
+        <div className="flex flex-col items-center gap-0.5">
+          {name && <span className="text-xs font-semibold text-on-surface">{name}</span>}
+          <span
+            className={`data-mono ${name ? "text-xs text-on-surface-variant" : "text-sm text-on-surface"}`}
+          >
             {addr.slice(0, 6)}…{addr.slice(-6)}
           </span>
           <button

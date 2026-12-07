@@ -14,6 +14,22 @@ import { env } from "@/lib/env";
 
 export { CURRENT_ESCROW_WASM_HASH };
 
+// These deployed ABIs share the same individual refund method and storage keys.
+const REFUND_COMPATIBLE_WASM_HASHES = new Set([
+  CURRENT_ESCROW_WASM_HASH,
+  "b704f577f1715d965f9ba24f2cebf49df52735d42c9a4cd2a93781d612a46dd9",
+  "0cd46bf10a89710f85997f81297626af9efc0041a40b448d14f84296d6e85d27",
+]);
+
+export async function requireRefundEscrow(contractId: string): Promise<EscrowSdk> {
+  const hash = await getEscrowWasmHash(env.SOROBAN_RPC_URL, contractId);
+  if (!REFUND_COMPATIBLE_WASM_HASHES.has(hash))
+    throw Object.assign(new Error("Refunds are unavailable for this escrow version"), {
+      status: 409,
+    });
+  return escrowSdk(contractId);
+}
+
 export function escrowSdk(contractId?: string): EscrowSdk {
   return new EscrowSdk({
     rpcUrl: env.SOROBAN_RPC_URL,

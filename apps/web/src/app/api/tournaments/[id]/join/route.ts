@@ -6,9 +6,10 @@ import { StellarError } from "@/lib/stellar";
 import { EscrowSdkError } from "@goodgameguild/escrow-sdk";
 import { joinSchema } from "@/lib/validation/tournament";
 import { buildJoin } from "@/server/services/tournaments";
+import { EmailVerificationError } from "@/server/services/email-verification";
 
 // Public endpoint — no requireUser. The player authenticates by signing the
-// returned XDR with their own wallet (Freighter). The signed XDR is later
+// returned XDR with their own wallet (Varial). The signed XDR is later
 // submitted to POST /api/tournaments/[id]/submit with intent "join".
 export async function POST(
   req: NextRequest,
@@ -42,15 +43,32 @@ export async function POST(
 
   // 4. Delegate to service — builds the unsigned XDR.
   try {
-    const data = await buildJoin(id, parsed.data.playerAddress);
+    const data = await buildJoin(
+      id,
+      parsed.data.playerAddress,
+      parsed.data.name,
+      parsed.data.contactNumber,
+      parsed.data.email,
+      parsed.data.emailVerificationToken,
+    );
     return ok(data);
   } catch (e) {
+    if (e instanceof EmailVerificationError) return err(e.code, e.message, e.status);
     if (e instanceof StellarError || e instanceof EscrowSdkError) {
       return err("STELLAR_ERROR", e.message, 422);
     }
     const status = (e as { status?: number }).status;
     if (status === 404) return err("NOT_FOUND", (e as Error).message, 404);
-    if (status === 409) return err("CONFLICT", (e as Error).message, 409);
+    if (status === 409) {
+      const code = (e as { code?: string }).code;
+      return err(
+        code && ["ALREADY_JOINED", "EMAIL_ALREADY_JOINED", "JOIN_PENDING"].includes(code)
+          ? code
+          : "CONFLICT",
+        (e as Error).message,
+        409,
+      );
+    }
     return err("INTERNAL_ERROR", "Could not build join transaction", 500);
   }
 }

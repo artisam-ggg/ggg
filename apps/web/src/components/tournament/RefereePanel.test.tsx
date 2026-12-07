@@ -78,7 +78,10 @@ describe("RefereePanel", () => {
         "/tournaments/t_1/settle",
       ),
     );
-    expect(captureWalletConnected).toHaveBeenCalledWith(REF);
+    expect(captureWalletConnected).toHaveBeenCalledWith(REF, "REFEREE", {
+      network: "the configured Stellar network",
+      tournamentId: "t_1",
+    });
     expect(screen.getByText(/configured referee wallet verified/i)).toHaveAttribute(
       "aria-live",
       "polite",
@@ -105,12 +108,12 @@ describe("RefereePanel", () => {
 
   it("shows error message when ensureWallet throws", async () => {
     (ensureWallet as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-      new Error("Freighter not installed"),
+      new Error("Varial not installed"),
     );
     render(<RefereePanel tournamentId="t_1" refereeAddr={REF} passphrase="P" />);
     fireEvent.click(screen.getByRole("button", { name: /connect wallet/i }));
     await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent(/freighter not installed/i),
+      expect(screen.getByRole("alert")).toHaveTextContent(/varial not installed/i),
     );
     expect(captureWalletConnected).not.toHaveBeenCalled();
   });

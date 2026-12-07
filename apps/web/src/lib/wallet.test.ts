@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/freighter-link", () => ({ isMobileBrowser: vi.fn(() => false) }));
+vi.mock("@/lib/wallet-mobile", () => ({
+  ensureMobileWallet: vi.fn(async () => "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI"),
+  signMobileTransaction: vi.fn(async () => "MOBILE_SIGNED"),
+}));
+
 const posthog = vi.hoisted(() => ({ capture: vi.fn() }));
 
 vi.mock("posthog-js", () => ({ default: posthog }));
 
-vi.mock("@stellar/freighter-api", () => ({
+vi.mock("@stellar/varial-sdk", () => ({
   default: {
     isConnected: vi.fn(async () => ({ isConnected: true })),
     requestAccess: vi.fn(async () => ({
@@ -21,11 +27,19 @@ vi.mock("@stellar/freighter-api", () => ({
   },
 }));
 
-import freighterApi from "@stellar/freighter-api";
+import freighterApi from "@stellar/varial-sdk";
+import { isMobileBrowser } from "./freighter-link";
+import { ensureMobileWallet, signMobileTransaction } from "./wallet-mobile";
 import { ANALYTICS_CONSENT_KEY } from "./analytics";
 import { ensureWallet, signAndSubmit } from "./wallet";
 
 const PASS = "Test SDF Network ; September 2015";
+const participant = {
+  walletAddress: "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI",
+  email: "player@example.com",
+  username: "TestPlayer",
+  contactNumber: "+1 555-0199",
+};
 
 // Cast to mocked versions for .mockResolvedValueOnce usage
 const mocked = freighterApi as unknown as {
@@ -35,6 +49,91 @@ const mocked = freighterApi as unknown as {
   getNetwork: ReturnType<typeof vi.fn>;
   signTransaction: ReturnType<typeof vi.fn>;
 };
+
+afterEach(() => vi.mocked(isMobileBrowser).mockReturnValue(false));
+
+describe("mobile wallet routing", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("connects to a phone from desktop even when a browser extension is available", async () => {
+    expect(await ensureWallet(PASS, "mobile")).toBe(participant.walletAddress);
+    expect(ensureMobileWallet).toHaveBeenCalledExactlyOnceWith(PASS);
+    expect(mocked.isConnected).not.toHaveBeenCalled();
+    expect(mocked.requestAccess).not.toHaveBeenCalled();
+  });
+
+  it("signs with the selected phone instead of switching to the desktop extension", async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
+      Response.json({ ok: true, data: { txHash: "PHONE_TX" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      signAndSubmit("U", "join", "/submit", PASS, participant, "mobile"),
+    ).resolves.toEqual({
+      txHash: "PHONE_TX",
+    });
+    expect(signMobileTransaction).toHaveBeenCalledWith("U", PASS, participant.walletAddress);
+    expect(mocked.isConnected).not.toHaveBeenCalled();
+    expect(mocked.signTransaction).not.toHaveBeenCalled();
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
+      signedXdr: "MOBILE_SIGNED",
+      intent: "join",
+    });
+  });
+
+  it("connects mobile browsers without an injected API through WalletConnect", async () => {
+    vi.mocked(isMobileBrowser).mockReturnValue(true);
+    mocked.isConnected.mockResolvedValueOnce({ isConnected: false });
+    expect(await ensureWallet(PASS)).toBe(
+      "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI",
+    );
+    expect(ensureMobileWallet).toHaveBeenCalledWith(PASS);
+    expect(mocked.requestAccess).not.toHaveBeenCalled();
+  });
+
+  it("keeps Varial's in-app browser on the injected API", async () => {
+    vi.mocked(isMobileBrowser).mockReturnValue(true);
+    await ensureWallet(PASS);
+    expect(mocked.requestAccess).toHaveBeenCalled();
+    expect(ensureMobileWallet).not.toHaveBeenCalled();
+  });
+
+  it("submits mobile signed XDR through the existing endpoint", async () => {
+    vi.mocked(isMobileBrowser).mockReturnValue(true);
+    mocked.isConnected.mockResolvedValueOnce({ isConnected: false });
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () =>
+      Response.json({ ok: true, data: { txHash: "MOBILE_TX" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(signAndSubmit("UNSIGNED", "join", "/submit", PASS)).resolves.toEqual({
+      txHash: "MOBILE_TX",
+    });
+    expect(signMobileTransaction).toHaveBeenCalledWith(
+      "UNSIGNED",
+      PASS,
+      "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI",
+    );
+    expect(mocked.signTransaction).not.toHaveBeenCalled();
+    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
+      signedXdr: "MOBILE_SIGNED",
+      intent: "join",
+    });
+  });
+
+  it("never submits a rejected or cancelled mobile signature", async () => {
+    vi.mocked(isMobileBrowser).mockReturnValue(true);
+    mocked.isConnected.mockResolvedValueOnce({ isConnected: false });
+    vi.mocked(signMobileTransaction).mockRejectedValueOnce(
+      new Error("Signing cancelled. Nothing was submitted."),
+    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(signAndSubmit("U", "join", "/submit", PASS)).rejects.toThrow(
+      /Nothing was submitted/,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
 
 describe("ensureWallet", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -51,14 +150,14 @@ describe("ensureWallet", () => {
     });
     await expect(ensureWallet(PASS)).rejects.toMatchObject({
       name: "SubmissionError",
-      message: "Wrong network. Switch Freighter to Stellar Testnet, then try again.",
+      message: "Wrong network. Switch Varial to Stellar Testnet, then try again.",
       details: { code: "NETWORK_MISMATCH", retryable: false },
     });
   });
 
-  it("throws when Freighter is not installed (isConnected returns false)", async () => {
+  it("throws when Varial is not installed (isConnected returns false)", async () => {
     mocked.isConnected.mockResolvedValueOnce({ isConnected: false });
-    await expect(ensureWallet(PASS)).rejects.toThrow(/Freighter/);
+    await expect(ensureWallet(PASS)).rejects.toThrow(/Varial/);
   });
 
   it("throws when isConnected returns an error field", async () => {
@@ -75,7 +174,7 @@ describe("ensureWallet", () => {
       error: { code: 3, message: "User rejected" },
     });
     await expect(ensureWallet(PASS)).rejects.toThrow(
-      "Wallet connection was not approved. Approve the Freighter request, then try again.",
+      "Wallet connection was not approved. Approve the Varial request, then try again.",
     );
   });
 
@@ -85,11 +184,11 @@ describe("ensureWallet", () => {
       error: { code: 2, message: "Could not get address" },
     });
     await expect(ensureWallet(PASS)).rejects.toThrow(
-      "Freighter could not read the active account. Unlock Freighter, then try again.",
+      "Varial could not read the active account. Unlock Varial, then try again.",
     );
   });
 
-  it("rejects an invalid address returned by Freighter", async () => {
+  it("rejects an invalid address returned by Varial", async () => {
     mocked.getAddress.mockResolvedValueOnce({ address: "G_INVALID" });
 
     await expect(ensureWallet(PASS)).rejects.toThrow(/invalid Stellar address/);
@@ -105,6 +204,19 @@ describe("signAndSubmit", () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
+  it("does not sign if the account changes between wallet connection and entry approval", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      signAndSubmit("UNSIGNED", "join", "/submit", PASS, {
+        ...participant,
+        walletAddress: "previously-connected-wallet",
+      }),
+    ).rejects.toThrow(/wallet account changed/i);
+    expect(mocked.signTransaction).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("signs then POSTs signed XDR with an Idempotency-Key header and correct body", async () => {
     localStorage.setItem(ANALYTICS_CONSENT_KEY, "accepted");
     const fetchMock = vi.fn(
@@ -116,7 +228,17 @@ describe("signAndSubmit", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const r = await signAndSubmit("UNSIGNED", "deploy", "/api/tournaments/t_1/submit", PASS);
+    const progress = vi.fn();
+    const r = await signAndSubmit(
+      "UNSIGNED",
+      "deploy",
+      "/api/tournaments/t_1/submit",
+      PASS,
+      undefined,
+      "auto",
+      progress,
+    );
+    expect(progress.mock.calls).toEqual([["signing"], ["submitting"]]);
 
     expect(r.txHash).toBe("TX");
     const [callUrl, callInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
@@ -132,6 +254,9 @@ describe("signAndSubmit", () => {
       wallet_address: "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI",
       tx_hash: "TX",
       transaction_type: "deploy",
+      role: "ORGANIZER",
+      tournament_id: "t_1",
+      network: "Stellar Testnet",
     });
   });
 
@@ -150,6 +275,54 @@ describe("signAndSubmit", () => {
 
     await expect(signAndSubmit("UNSIGNED", "join", "/x", PASS)).resolves.toEqual({ txHash: "TX" });
     expect(posthog.capture).toHaveBeenCalledOnce();
+  });
+
+  it("sends participant details to analytics only after a successful join response", async () => {
+    localStorage.setItem(ANALYTICS_CONSENT_KEY, "accepted");
+    const fetchMock = vi.fn(async () => {
+      expect(posthog.capture).not.toHaveBeenCalled();
+      return Response.json({ ok: true, data: { txHash: "JOIN_TX" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(signAndSubmit("U", "join", "/x", PASS, participant)).resolves.toEqual({
+      txHash: "JOIN_TX",
+    });
+
+    expect(posthog.capture).toHaveBeenCalledOnce();
+    expect(posthog.capture).toHaveBeenCalledWith("wallet_transaction_succeeded", {
+      wallet_address: participant.walletAddress,
+      tx_hash: "JOIN_TX",
+      transaction_type: "join",
+      role: "PLAYER",
+      network: "Stellar Testnet",
+      email: "player@example.com",
+      username: "TestPlayer",
+      contact_number: "+1 555-0199",
+    });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({ signedXdr: "SIGNED", intent: "join" });
+  });
+
+  it("does not send participant details while a submitted join is pending", async () => {
+    localStorage.setItem(ANALYTICS_CONSENT_KEY, "accepted");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          {
+            ok: false,
+            error: { code: "TX_PENDING", message: "Pending", txHash: "TX", retryable: true },
+          },
+          { status: 503 },
+        ),
+      ),
+    );
+
+    await expect(signAndSubmit("U", "join", "/x", PASS, participant)).rejects.toMatchObject({
+      details: { txHash: "TX", retryable: true },
+    });
+    expect(posthog.capture).not.toHaveBeenCalled();
   });
 
   it("preserves structured submission failure details", async () => {
@@ -176,7 +349,7 @@ describe("signAndSubmit", () => {
           ),
       ),
     );
-    await expect(signAndSubmit("U", "deploy", "/x", PASS)).rejects.toMatchObject({
+    await expect(signAndSubmit("U", "join", "/x", PASS, participant)).rejects.toMatchObject({
       name: "SubmissionError",
       message: "Transaction failed on-chain",
       details: { code: "TX_FAILED", txHash: "TX_FAIL", retryable: false },
@@ -285,8 +458,8 @@ describe("signAndSubmit", () => {
       error: { code: 4, message: "Signing rejected" },
     });
     vi.stubGlobal("fetch", vi.fn());
-    await expect(signAndSubmit("U", "finalize", "/x", PASS)).rejects.toThrow(
-      "Transaction signature was not approved. Review the request in Freighter, then try again. Nothing was submitted.",
+    await expect(signAndSubmit("U", "join", "/x", PASS, participant)).rejects.toThrow(
+      "Transaction signature was not approved. Review the request in Varial, then try again. Nothing was submitted.",
     );
     expect(posthog.capture).not.toHaveBeenCalled();
   });

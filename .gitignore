@@ -51,3 +51,7 @@ engr/
 
 # SCF scoping documents — generated locally, not part of the shipped codebase
 docs/scf-30d-scope.md
+
+# Knowledge graph / graphify artifacts
+graphify-out/
+

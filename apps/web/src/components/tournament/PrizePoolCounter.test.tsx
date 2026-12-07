@@ -61,7 +61,7 @@ describe("PrizePoolCounter", () => {
   it("renders the initial pool in acid data-mono and the unit", () => {
     renderCounter();
     const num = screen.getByTestId("pool-amount");
-    expect(num).toHaveTextContent("3.0000000");
+    expect(num).toHaveTextContent("3");
     expect(num.className).toMatch(/acid-yellow/);
     expect(screen.getByText("XLM")).toBeInTheDocument();
   });
@@ -80,7 +80,7 @@ describe("PrizePoolCounter", () => {
         data: { player: "GA", poolAfter: "50000000" },
       }),
     );
-    expect(screen.getByTestId("pool-amount")).toHaveTextContent("5.0000000");
+    expect(screen.getByTestId("pool-amount")).toHaveTextContent("5");
     expect(screen.getByText("4 players")).toBeInTheDocument();
     expect(screen.getByText("3.0000000 XLM")).toBeInTheDocument();
   });
@@ -94,7 +94,7 @@ describe("PrizePoolCounter", () => {
         data: { player: "GA", poolAfter: null },
       }),
     );
-    expect(screen.getByTestId("pool-amount")).toHaveTextContent("3.0000000");
+    expect(screen.getByTestId("pool-amount")).toHaveTextContent("3");
   });
 
   it("decreases the pool once for a live refund claim", () => {
@@ -106,7 +106,7 @@ describe("PrizePoolCounter", () => {
         data: { player: "GA", amount: "10000000" },
       }),
     );
-    expect(screen.getByTestId("pool-amount")).toHaveTextContent("2.0000000");
+    expect(screen.getByTestId("pool-amount")).toHaveTextContent("2");
   });
 
   it("does not replay a refund already reflected in the initial pool", () => {
@@ -118,6 +118,43 @@ describe("PrizePoolCounter", () => {
         data: { player: "GA", amount: "10000000" },
       }),
     );
-    expect(screen.getByTestId("pool-amount")).toHaveTextContent("2.0000000");
+    expect(screen.getByTestId("pool-amount")).toHaveTextContent("2");
+  });
+  it("does not double-count funding or returns replayed after an authoritative chain snapshot", () => {
+    render(
+      <TournamentEventsProvider tournamentId="t1">
+        <PrizePoolCounter
+          initialPool="1000000000"
+          asset="XLM"
+          participantCount={1}
+          entryFee="0"
+          initialParticipants={["GA"]}
+          authoritativeSnapshot
+          totalSponsored="1000000000"
+          totalEntryFees="0"
+          sponsorReturned="0"
+        />
+      </TournamentEventsProvider>,
+    );
+    act(() => {
+      FakeES.instances[0]!.emit({
+        type: "PRIZE_FUNDED",
+        txHash: "fund",
+        data: { organizer: "GORG", amount: "1000000000", poolAfter: "1000000000" },
+      });
+      FakeES.instances[0]!.emit({
+        type: "PRIZE_FUNDED",
+        txHash: "fund",
+        data: { organizer: "GORG", amount: "1000000000", poolAfter: "1000000000" },
+      });
+      FakeES.instances[0]!.emit({
+        type: "SPONSOR_REFUNDED",
+        txHash: "return",
+        data: { organizer: "GORG", amount: "1000000000" },
+      });
+    });
+    expect(screen.getByTestId("pool-amount")).toHaveTextContent("100");
+    expect(screen.getByText("Free entry")).toBeInTheDocument();
+    expect(screen.getByText("Confirmed organizer funding")).toBeInTheDocument();
   });
 });

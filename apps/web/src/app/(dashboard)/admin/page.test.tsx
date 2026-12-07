@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 
 // Hoist mocks so they're available before module imports
@@ -14,8 +14,13 @@ vi.mock("@/lib/auth-guards", () => ({
 vi.mock("@/server/services/admin", () => ({
   getAdminOverview: mockGetAdminOverview,
 }));
+vi.mock("@/server/services/wallet-signups", () => ({
+  getWalletSignupOverview: vi.fn(async () => ({ total: 0, confirmed: 0 })),
+  listWalletSignups: vi.fn(async () => ({ items: [], nextCursor: null })),
+}));
 
 import AdminPage from "./page";
+import { listWalletSignups } from "@/server/services/wallet-signups";
 
 const ADMIN_USER = { id: "u_admin", username: "superadmin", role: "ADMIN" as const };
 
@@ -30,6 +35,31 @@ const SAMPLE_OVERVIEW = {
 };
 
 describe("/admin page", () => {
+  it("paginates wallet profiles and recent users independently", async () => {
+    mockRequireUser.mockResolvedValue(ADMIN_USER);
+    mockGetAdminOverview.mockResolvedValue({
+      ...SAMPLE_OVERVIEW,
+      userCount: 30,
+      usersNextCursor: "next-user",
+    });
+    render(
+      await AdminPage({ searchParams: Promise.resolve({ walletsPage: "3", usersPage: "2" }) }),
+    );
+    expect(mockGetAdminOverview).toHaveBeenCalledWith({ page: 2, take: 10 });
+    expect(listWalletSignups).toHaveBeenCalledWith(expect.objectContaining({ page: 3, take: 10 }));
+    const users = within(screen.getByRole("navigation", { name: "Recent users pagination" }));
+    const next = new URL(
+      users.getByRole("link", { name: "Next" }).getAttribute("href")!,
+      "http://localhost",
+    );
+    expect(Object.fromEntries(next.searchParams)).toEqual({ walletsPage: "3", usersPage: "3" });
+    const wallets = within(screen.getByRole("navigation", { name: "Wallet profiles pagination" }));
+    const previous = new URL(
+      wallets.getByRole("link", { name: "Previous" }).getAttribute("href")!,
+      "http://localhost",
+    );
+    expect(Object.fromEntries(previous.searchParams)).toEqual({ walletsPage: "2", usersPage: "2" });
+  });
   it("calls requireUser with ADMIN role (gate check)", async () => {
     mockRequireUser.mockResolvedValue(ADMIN_USER);
     mockGetAdminOverview.mockResolvedValue(SAMPLE_OVERVIEW);

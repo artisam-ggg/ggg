@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import { useTournamentEventContext } from "./TournamentEventsProvider";
 import { PrizeBreakdown } from "./PrizeBreakdown";
-import { formatStroops } from "@/lib/format-stroops";
+import { formatAmount } from "@/lib/format-stroops";
 
 const EMPTY_PLAYERS: string[] = [];
 
@@ -23,8 +23,16 @@ export function PrizePoolCounter({
   initialRefundPlayers = EMPTY_PLAYERS,
   distributionBps,
   confirmedPayouts,
+  authoritativeSnapshot = false,
+  totalSponsored,
+  totalEntryFees,
+  sponsorReturned,
 }: {
   initialPool: string;
+  authoritativeSnapshot?: boolean;
+  totalSponsored?: string;
+  totalEntryFees?: string;
+  sponsorReturned?: string;
   asset: "XLM" | "USDC";
   participantCount: number;
   entryFee: string;
@@ -63,7 +71,7 @@ export function PrizePoolCounter({
         }
 
         refundedPlayers.add(playerAddr);
-        p -= BigInt(amount);
+        if (!authoritativeSnapshot) p -= BigInt(amount);
         continue;
       }
 
@@ -85,43 +93,91 @@ export function PrizePoolCounter({
       c += 1;
       const next = BigInt(after);
       if (next > p) b += 1;
-      p = next;
+      if (!authoritativeSnapshot) p = next;
     }
 
     return { pool: p, count: c, bumps: b };
-  }, [events, initialPool, participantCount, initialSet, initialRefundSet]);
+  }, [events, initialPool, participantCount, initialSet, initialRefundSet, authoritativeSnapshot]);
 
   return (
-    <div className="kinetic-glass h-full rounded-2xl p-6">
-      <h2 className="text-lg font-semibold text-on-surface">Prize pool</h2>
-      <p className="mt-2 flex items-end gap-3">
-        <span
-          key={bumps}
-          data-testid="pool-amount"
-          aria-live="polite"
-          aria-atomic="true"
-          className="data-mono text-4xl font-extrabold leading-none text-acid-yellow motion-safe:animate-pool-pop sm:text-5xl lg:text-6xl"
-        >
-          {formatStroops(pool.toString())}
-        </span>
-        <span className="label-caps mb-3 text-on-surface-variant">{asset}</span>
-      </p>
-      <div className="data-mono mt-4 flex gap-6 text-on-surface-variant">
-        <span>{count} players</span>
-        <span>
-          entry {formatStroops(entryFee)} {asset}
-        </span>
-      </div>
-      {distributionBps && (
-        <div className="mt-6">
-          <PrizeBreakdown
-            distributionBps={distributionBps}
-            pool={pool.toString()}
-            asset={asset}
-            {...(confirmedPayouts ? { confirmedPayouts } : {})}
-          />
+    <div className="kinetic-glass relative overflow-hidden h-full rounded-2xl p-6 sm:p-7 shadow-md">
+      <div className="pointer-events-none absolute -top-16 -left-16 h-48 w-48 rounded-full bg-acid-yellow/10 blur-3xl" />
+      <div className="relative z-10 flex flex-col justify-between h-full">
+        <div>
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-extrabold text-on-surface">Prize pool</h2>
+            <span className="label-caps rounded-full bg-acid-yellow/15 px-3 py-1 text-xs font-semibold text-acid-yellow border border-acid-yellow/30 shadow-xs">
+              Escrow Secured
+            </span>
+          </div>
+
+          <p className="mt-4 flex items-baseline gap-3.5">
+            <span
+              key={bumps}
+              data-testid="pool-amount"
+              aria-live="polite"
+              aria-atomic="true"
+              className="data-mono text-5xl font-black leading-none text-acid-yellow motion-safe:animate-pool-pop sm:text-6xl lg:text-7xl tracking-tight"
+            >
+              {formatAmount(pool.toString())}
+            </span>
+            <span className="label-caps text-lg sm:text-xl font-extrabold text-acid-yellow/90">
+              {asset}
+            </span>
+          </p>
+
+          <div className="data-mono mt-4 flex flex-wrap gap-3 text-xs text-on-surface-variant">
+            <span className="rounded-lg bg-surface-container-high px-3 py-1.5 font-medium border border-outline-variant/50">
+              {count} players
+            </span>
+            <span className="rounded-lg bg-surface-container-high px-3 py-1.5 font-medium border border-outline-variant/50">
+              {entryFee === "0" ? "Free entry" : `entry ${formatAmount(entryFee)} ${asset}`}
+            </span>
+          </div>
+
+          {totalSponsored !== undefined && (
+            <div className="mt-5 rounded-xl border border-outline-variant/40 bg-surface-container-lowest/50 p-4">
+              <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <dt className="label-caps text-on-surface-variant truncate">
+                    Confirmed organizer funding
+                  </dt>
+                  <dd className="data-mono mt-1 font-semibold text-on-surface">
+                    {formatAmount(totalSponsored)} {asset}
+                  </dd>
+                </div>
+                <div className="sm:border-l sm:border-outline-variant/30 sm:pl-3">
+                  <dt className="label-caps text-on-surface-variant truncate">
+                    Participant entry fees
+                  </dt>
+                  <dd className="data-mono mt-1 font-semibold text-on-surface">
+                    {formatAmount(totalEntryFees ?? "0")} {asset}
+                  </dd>
+                </div>
+                <div className="sm:border-l sm:border-outline-variant/30 sm:pl-3">
+                  <dt className="label-caps text-on-surface-variant truncate">
+                    Sponsored principal returned
+                  </dt>
+                  <dd className="data-mono mt-1 font-semibold text-on-surface">
+                    {formatAmount(sponsorReturned ?? "0")} {asset}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          )}
         </div>
-      )}
+
+        {distributionBps && (
+          <div className="mt-6 border-t border-outline-variant/40 pt-5">
+            <PrizeBreakdown
+              distributionBps={distributionBps}
+              pool={pool.toString()}
+              asset={asset}
+              {...(confirmedPayouts ? { confirmedPayouts } : {})}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

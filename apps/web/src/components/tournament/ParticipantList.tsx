@@ -2,7 +2,11 @@
 
 import { useSyncExternalStore } from "react";
 
-export type Participant = { playerAddr: string; joinedAt: string | null };
+export type Participant = {
+  playerAddr: string;
+  name?: string | null;
+  joinedAt: string | null;
+};
 
 function trunc(addr: string) {
   return `${addr.slice(0, 6)}…${addr.slice(-6)}`;
@@ -37,7 +41,10 @@ export function ParticipantList({ participants }: { participants: Participant[] 
               data-testid="participant-row"
               className="flex items-center justify-between py-3"
             >
-              <span className="data-mono text-acid-yellow">{trunc(p.playerAddr)}</span>
+              <div className="flex flex-col">
+                {p.name && <span className="font-semibold text-sm text-on-surface">{p.name}</span>}
+                <span className="data-mono text-xs text-acid-yellow">{trunc(p.playerAddr)}</span>
+              </div>
               <time
                 className="data-mono text-xs text-on-surface-variant"
                 dateTime={validTimestamp ? joinedAt.toISOString() : undefined}

@@ -3,8 +3,14 @@ import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { revokeAllForUser } from "@/lib/session-store";
 import type { AppRole } from "../../../types/next-auth";
+import { adminListQuerySchema, adminTournamentDetailQuerySchema } from "@/lib/validation/admin";
+import { adminPageOffset } from "@/lib/validation/pagination";
+import { utcDateRange } from "@/lib/validation/date-range";
 import type {
   AdminListQueryInput,
+  AdminTournamentDetailQuery,
+  AdminTournamentListQueryInput,
+  AdminUserListQueryInput,
   AdminUpdateTournamentInput,
   AdminUpdateUserInput,
 } from "@/lib/validation/admin";
@@ -13,15 +19,17 @@ function generateTempPassword(): string {
   return randomBytes(24).toString("hex");
 }
 
-export async function getAdminOverview() {
+export async function getAdminOverview(input?: AdminListQueryInput) {
+  const q = adminListQuerySchema.parse(input ?? { take: 10 });
   const [userCount, tournamentCount, grouped, users] = await Promise.all([
     prisma.user.count(),
     prisma.tournament.count(),
     prisma.tournament.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.user.findMany({
       select: { id: true, username: true, role: true, createdAt: true },
-      orderBy: { createdAt: "desc" },
-      take: 100,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: q.take + 1,
+      skip: adminPageOffset(q),
     }),
   ]);
 
@@ -37,29 +45,41 @@ export async function getAdminOverview() {
     userCount,
     tournamentCount,
     byStatus,
-    users: users.map((u) => ({ ...u, createdAt: u.createdAt.toISOString() })),
+    users: users.slice(0, q.take).map((u) => ({ ...u, createdAt: u.createdAt.toISOString() })),
+    usersNextCursor: users.length > q.take ? (users[q.take - 1]?.id ?? null) : null,
   };
 }
 
-export async function listUsers(q: AdminListQueryInput) {
-  const rows = await prisma.user.findMany({
-    select: { id: true, username: true, role: true, createdAt: true },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: q.take + 1,
-    ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
-  });
+export async function listUsers(q: AdminUserListQueryInput) {
+  const where = {
+    ...(q.startDate || q.endDate ? { createdAt: utcDateRange(q) } : {}),
+    ...(q.search ? { username: { contains: q.search, mode: "insensitive" as const } } : {}),
+    ...(q.role ? { role: q.role } : {}),
+  };
+  const [rows, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      select: { id: true, username: true, role: true, createdAt: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: q.take + 1,
+      ...(q.page && !q.cursor ? { skip: adminPageOffset(q) } : {}),
+      ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+    }),
+    prisma.user.count({ where }),
+  ]);
 
   const items = rows.slice(0, q.take).map((u) => ({
     ...u,
     createdAt: u.createdAt.toISOString(),
   }));
 
-  const nextCursor = rows.length > q.take ? (rows[q.take]?.id ?? null) : null;
+  const nextCursor = rows.length > q.take ? (items.at(-1)?.id ?? null) : null;
 
-  return { items, nextCursor };
+  return { items, nextCursor, total };
 }
 
-export async function getUserAdminDetail(id: string) {
+export async function getUserAdminDetail(id: string, input?: AdminListQueryInput) {
+  const q = input ? adminListQuerySchema.parse(input) : undefined;
   const user = await prisma.user.findUnique({
     where: { id },
     select: {
@@ -68,6 +88,7 @@ export async function getUserAdminDetail(id: string) {
       role: true,
       createdAt: true,
       updatedAt: true,
+      _count: { select: { tournaments: true } },
       tournaments: {
         select: {
           id: true,
@@ -76,18 +97,22 @@ export async function getUserAdminDetail(id: string) {
           status: true,
           createdAt: true,
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        ...(q ? { take: q.take + 1, skip: adminPageOffset(q) } : {}),
       },
     },
   });
 
   if (!user) return null;
 
+  const { _count, ...details } = user;
   return {
-    ...user,
+    ...details,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
-    tournaments: user.tournaments.map((t) => ({
+    hasMoreTournaments: !!q && user.tournaments.length > q.take,
+    totalTournaments: _count.tournaments,
+    tournaments: (q ? user.tournaments.slice(0, q.take) : user.tournaments).map((t) => ({
       ...t,
       createdAt: t.createdAt.toISOString(),
     })),
@@ -171,16 +196,35 @@ export async function deleteUser(id: string, actorId: string) {
   console.log(`[admin:audit] user deleted by ${actorId}: user ${id}`);
 }
 
-export async function listAllTournaments(q: AdminListQueryInput) {
-  const rows = await prisma.tournament.findMany({
-    include: {
-      organizer: { select: { id: true, username: true } },
-      _count: { select: { participants: true } },
-    },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: q.take + 1,
-    ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
-  });
+export async function listAllTournaments(q: AdminTournamentListQueryInput) {
+  const where = {
+    ...(q.startDate || q.endDate ? { createdAt: utcDateRange(q) } : {}),
+    ...(q.search
+      ? {
+          OR: [
+            { name: { contains: q.search, mode: "insensitive" as const } },
+            { gameTitle: { contains: q.search, mode: "insensitive" as const } },
+            { organizer: { username: { contains: q.search, mode: "insensitive" as const } } },
+          ],
+        }
+      : {}),
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.asset ? { asset: q.asset } : {}),
+  };
+  const [rows, total] = await Promise.all([
+    prisma.tournament.findMany({
+      where,
+      include: {
+        organizer: { select: { id: true, username: true } },
+        _count: { select: { participants: true } },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: q.take + 1,
+      ...(q.page && !q.cursor ? { skip: adminPageOffset(q) } : {}),
+      ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+    }),
+    prisma.tournament.count({ where }),
+  ]);
 
   const items = rows.slice(0, q.take).map((t) => ({
     id: t.id,
@@ -196,24 +240,33 @@ export async function listAllTournaments(q: AdminListQueryInput) {
     createdAt: t.createdAt.toISOString(),
   }));
 
-  const nextCursor = rows.length > q.take ? (rows[q.take]?.id ?? null) : null;
+  const nextCursor = rows.length > q.take ? (items.at(-1)?.id ?? null) : null;
 
-  return { items, nextCursor };
+  return { items, nextCursor, total };
 }
 
-export async function getTournamentAdminDetail(id: string) {
+export async function getTournamentAdminDetail(id: string, input?: AdminTournamentDetailQuery) {
+  const q = input ? adminTournamentDetailQuerySchema.parse(input) : undefined;
+  const take = 25;
   const t = await prisma.tournament.findUnique({
     where: { id },
     include: {
       organizer: { select: { id: true, username: true } },
-      participants: { orderBy: { joinedAt: "asc" } },
-      payouts: { orderBy: { rank: "asc" } },
+      _count: { select: { participants: true, payouts: true } },
+      participants: {
+        orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
+        ...(q ? { take: take + 1, skip: (q.participantsPage - 1) * take } : {}),
+      },
+      payouts: {
+        orderBy: [{ rank: "asc" }, { id: "asc" }],
+        ...(q ? { take: take + 1, skip: (q.payoutsPage - 1) * take } : {}),
+      },
     },
   });
 
   if (!t) return null;
 
-  const pool = (t.entryFee * BigInt(t.participants.length)).toString();
+  const pool = (t.entryFee * BigInt(t._count.participants)).toString();
 
   return {
     id: t.id,
@@ -231,12 +284,22 @@ export async function getTournamentAdminDetail(id: string) {
     refereeAddr: t.refereeAddr,
     coverImageKey: t.coverImageKey,
     pool,
-    participants: t.participants.map((p) => ({
+    deployTxHash: t.deployTxHash,
+    pendingDeployTxHash: t.pendingDeployTxHash,
+    initializeTxHash: t.initializeTxHash,
+    hasMoreParticipants: !!q && t.participants.length > take,
+    hasMorePayouts: !!q && t.payouts.length > take,
+    totalParticipants: t._count.participants,
+    totalPayouts: t._count.payouts,
+    participants: (q ? t.participants.slice(0, take) : t.participants).map((p) => ({
       playerAddr: p.playerAddr,
+      name: p.name,
+      email: p.email,
+      contactNumber: p.contactNumber,
       joinedAt: p.joinedAt.toISOString(),
       joinTxHash: p.joinTxHash,
     })),
-    payouts: t.payouts.map((p) => ({
+    payouts: (q ? t.payouts.slice(0, take) : t.payouts).map((p) => ({
       rank: p.rank,
       playerAddr: p.playerAddr,
       amount: p.amount.toString(),

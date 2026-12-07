@@ -76,13 +76,15 @@ Nothing sensitive is committed — only `apps/web/.env.example` is in the repo;
 
 ## 5. Rotate the seeded admin password
 
-The seed upserts an admin from `ADMIN_USERNAME`/`ADMIN_PASSWORD`. In every
-shared/deployed environment, rotate off the `.env.example` default:
+The seed synchronizes an admin from `ADMIN_USERNAME`/`ADMIN_PASSWORD`. There is
+no built-in password. The web service's Railway variables are the source of truth:
 
-1. Set a strong `ADMIN_PASSWORD` Railway variable on the web service.
-2. Re-run the release (redeploy) so the idempotent `prisma db seed` re-hashes it
-   (argon2).
-3. Verify: log in with the new password; confirm the default is rejected.
+1. Set a strong `ADMIN_PASSWORD` (10-200 characters) on the web service in the
+   correct Railway environment.
+2. Redeploy so the pre-deploy `prisma db seed` synchronizes the stored password.
+   A changed password revokes previous sessions; unchanged credentials preserve
+   the hash and sessions. If revocation fails, the credential change rolls back.
+3. Verify: log in with the configured password; confirm the previous one is rejected.
 
 ## 6. CI & branch protection
 
@@ -111,11 +113,13 @@ is non-deterministic for merge gating. Run it out-of-band (scheduled/manual).
 
 ## 7. E2E wallet fixture (why a stub)
 
-The Freighter browser extension cannot load in headless Chromium and exposes no
-programmatic signing API outside its popup. Phase 4d's client calls
-`@stellar/freighter-api`, which reads `window.freighterApi`. The fixture
-(`apps/web/e2e/fixtures/wallet.ts`) injects a `window.freighterApi`-shaped object
-via `context.addInitScript` **before app JS runs**, backed by a real Friendbot-
+The Varial (formerly Freighter) browser extension cannot load in headless
+Chromium and exposes no programmatic signing API outside its popup. The client
+calls `@stellar/varial-sdk` (formerly `@stellar/freighter-api`), which checks the
+`window.freighter` flag and talks to the extension over `window.postMessage`
+(`FREIGHTER_EXTERNAL_MSG_REQUEST` → `…_RESPONSE`). The fixture
+(`apps/web/e2e/fixtures/wallet.ts`) sets that flag and installs a postMessage
+responder via `context.addInitScript` **before app JS runs**, backed by a real Friendbot-
 funded Testnet `Keypair`. Signing is delegated to a Node `exposeFunction` (the
 `@stellar/stellar-sdk` runs server-side in the fixture) — so the page only
 forwards unsigned XDR and receives signed XDR, exactly Phase 4d's contract. The

@@ -66,5 +66,49 @@ describe("GET /api/admin/tournaments", () => {
 
     expect(res.status).toBe(403);
     expect(json.ok).toBe(false);
+    expect(listAllTournamentsMock).not.toHaveBeenCalled();
+  });
+
+  it("normalizes search and passes combined filters and pagination to the service", async () => {
+    const res = await GET(
+      makeReq(
+        "?search=%20Summer%20&status=ACTIVE&asset=USDC&take=10&cursor=t9",
+      ) as unknown as Parameters<typeof GET>[0],
+    );
+    expect(res.status).toBe(200);
+    expect(listAllTournamentsMock).toHaveBeenCalledWith({
+      search: "Summer",
+      status: "ACTIVE",
+      asset: "USDC",
+      take: 10,
+      cursor: "t9",
+    });
+  });
+
+  it("accepts empty form fields as an unrestricted list", async () => {
+    const res = await GET(
+      makeReq("?search=%20%20&status=&asset=") as unknown as Parameters<typeof GET>[0],
+    );
+    expect(res.status).toBe(200);
+    expect(listAllTournamentsMock).toHaveBeenCalledWith({
+      take: 20,
+      search: "",
+      status: undefined,
+      asset: undefined,
+    });
+  });
+
+  it.each([
+    "?status=PENDING",
+    "?asset=BTC",
+    "?take=0",
+    `?search=${"a".repeat(121)}`,
+    "?endDate=2026-13-01",
+    "?startDate=2026-10-26&endDate=2026-10-01",
+  ])("rejects invalid tournament filters: %s", async (query) => {
+    const res = await GET(makeReq(query) as unknown as Parameters<typeof GET>[0]);
+    expect(res.status).toBe(400);
+    expect((await res.json()).ok).toBe(false);
+    expect(listAllTournamentsMock).not.toHaveBeenCalled();
   });
 });

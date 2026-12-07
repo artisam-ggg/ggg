@@ -122,7 +122,9 @@ describe("GET /api/tournaments", () => {
 
     expect(json.ok).toBe(true);
     expect(json.data.items).toHaveLength(2);
-    expect(json.data.nextCursor).toBe("t_3");
+    // The query pages with `cursor` + `skip: 1`, so the cursor is the last
+    // displayed row; using the first hidden row (t_3) would skip it next page.
+    expect(json.data.nextCursor).toBe("t_2");
   });
 
   it("returns null nextCursor when no more rows", async () => {
@@ -349,5 +351,45 @@ describe("GET /api/tournaments", () => {
 
     expect(res.status).toBe(400);
     expect(json.ok).toBe(false);
+  });
+
+  it("rejects a confirmed-prize range without a currency with a clear 400", async () => {
+    const res = await GET(makeGetReq("http://localhost/api/tournaments?prizeMin=5&prizeMax=10"));
+    const json = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(json.error.message).toBe("Choose a currency to filter by confirmed prize");
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it("keeps owner scope when every search and filter is combined", async () => {
+    findMany.mockResolvedValue([]);
+    requireUserMock.mockResolvedValue({ id: "user_2", role: "ORGANIZER" });
+    const res = await GET(
+      makeGetReq(
+        "http://localhost/api/tournaments?search=t_owned_by_user_1&status=ACTIVE&game=SF6&asset=XLM" +
+          "&deadlineFrom=2026-12-07&deadlineTo=2026-12-13&tz=Asia%2FManila&prizeMin=0&prizeMax=100",
+      ),
+    );
+    const json = await res.json();
+
+    expect(json.ok).toBe(true);
+    expect(findMany.mock.calls[0]![0].where).toMatchObject({
+      organizerId: "user_2",
+      status: "ACTIVE",
+      asset: "XLM",
+      gameTitle: { equals: "SF6", mode: "insensitive" },
+      settlementDeadline: {
+        gte: new Date("2026-12-06T16:00:00.000Z"),
+        lt: new Date("2026-12-13T16:00:00.000Z"),
+      },
+    });
+    expect(json.data.items).toEqual([]);
+  });
+
+  it("returns 400 for an unknown timezone", async () => {
+    const res = await GET(makeGetReq("http://localhost/api/tournaments?tz=Mars%2FOlympus"));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toBe("Unknown timezone");
   });
 });

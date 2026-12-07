@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { env } from "@/lib/env";
 import { getCurrentUser } from "@/lib/auth-guards";
-import { getTournamentDetail } from "@/server/services/tournaments";
+import { getTournamentDetail, getOrganizerParticipants } from "@/server/services/tournaments";
 import { StatusChip } from "@/components/tournament/StatusChip";
 import { TournamentCover } from "@/components/tournament/TournamentCover";
 import { SettlementDeadline } from "@/components/tournament/SettlementDeadline";
@@ -10,12 +10,14 @@ import { CopyTournamentLink } from "@/components/tournament/CopyTournamentLink";
 import { PrizePoolCounter } from "@/components/tournament/PrizePoolCounter";
 import { JoinCard } from "@/components/tournament/JoinCard";
 import { LiveParticipantList } from "@/components/tournament/LiveParticipantList";
+import { OrganizerParticipantRoster } from "@/components/tournament/OrganizerParticipantRoster";
 import { LiveFeed } from "@/components/tournament/LiveFeed";
 import { TournamentEventsProvider } from "@/components/tournament/TournamentEventsProvider";
 import { RefereePanel } from "@/components/tournament/RefereePanel";
 import { WinnersPanel } from "@/components/tournament/WinnersPanel";
 import { SettlementSyncStatus } from "@/components/tournament/SettlementSyncStatus";
 import { RefundList } from "@/components/tournament/RefundList";
+import { SponsorshipCard } from "@/components/tournament/SponsorshipCard";
 import { CancelButton } from "@/components/tournament/CancelButton";
 import { ClaimRefundButton } from "@/components/tournament/ClaimRefundButton";
 import {
@@ -41,7 +43,10 @@ export default async function TournamentDetailPage({
   const joinUrl = new URL(`/tournaments/${t.id}`, env.APP_URL).toString();
 
   const isOrganiser = currentUser?.id === t.organizerId;
-  const canCancel = isOrganiser && t.status === "ACTIVE" && !t.refundsClaimable;
+  const organizerParticipants =
+    isOrganiser && currentUser ? await getOrganizerParticipants(t.id, currentUser.id) : null;
+  const canCancel =
+    isOrganiser && t.status === "ACTIVE" && !t.lifecycleClosed && !t.refundsClaimable;
   const claimedPlayers = new Set(t.refundClaimedPlayers);
   const allRefundsClaimed =
     t.participants.length > 0 &&
@@ -69,14 +74,16 @@ export default async function TournamentDetailPage({
         <BackButton href="/tournaments" />
       </div>
 
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-6">
         <div>
           <p className="label-caps text-on-surface-variant">{t.gameTitle}</p>
-          <h1 className="text-[48px] font-extrabold -tracking-[0.04em] text-on-surface">
+          <h1 className="text-[40px] md:text-[48px] font-extrabold -tracking-[0.04em] text-on-surface">
             {t.name}
           </h1>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <span className="data-mono text-xs text-on-surface-variant">ID {t.id}</span>
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <span className="data-mono text-xs rounded-lg bg-surface-container-high px-2.5 py-1 text-on-surface-variant border border-outline-variant/40">
+              ID {t.id}
+            </span>
             {t.contractId && <CopyTournamentLink url={joinUrl} />}
             {t.contractId && <ContractAddress value={t.contractId} />}
             {t.contractUrl && t.contractId && (
@@ -85,7 +92,7 @@ export default async function TournamentDetailPage({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="explorer-link"
-                className="label-caps text-electric-violet underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
+                className="label-caps rounded-lg bg-surface-container-high px-2.5 py-1 text-xs text-electric-violet underline hover:text-acid-yellow transition border border-outline-variant/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
                 aria-label="View contract on Stellar explorer"
               >
                 Explorer ↗
@@ -98,11 +105,14 @@ export default async function TournamentDetailPage({
 
       {t.coverImageUrl && <TournamentCover src={t.coverImageUrl} name={t.name} />}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <TournamentLifecycle {...lifecycleProps} />
         </div>
-        <section aria-label="Settlement timing" className="kinetic-glass h-full rounded-2xl p-6">
+        <section
+          aria-label="Settlement timing"
+          className="kinetic-glass h-full rounded-2xl p-6 shadow-sm"
+        >
           <p className="label-caps text-on-surface-variant">Settlement deadline</p>
           <div className="data-mono mt-4 text-sm text-on-surface">
             {t.settlementDeadline ? (
@@ -121,7 +131,7 @@ export default async function TournamentDetailPage({
       {t.refundsClaimable && (
         <section
           aria-labelledby="cancelled-heading"
-          className="mt-8 rounded-2xl border-2 border-error bg-error-container p-6"
+          className="mt-8 rounded-2xl border-2 border-error bg-error-container p-6 shadow-sm"
         >
           <p id="cancelled-heading" className="label-caps text-error" role="alert">
             {allRefundsClaimed
@@ -138,27 +148,47 @@ export default async function TournamentDetailPage({
             asset={t.asset}
             claimedPlayers={t.refundClaimedPlayers}
           />
-          {t.contractId && t.contractVersion === "CURRENT" && hasUnclaimedRefunds && (
-            <ClaimRefundButton
-              tournamentId={t.id}
-              passphrase={passphrase}
-              entryFee={t.entryFee}
-              asset={t.asset}
-              confirmedParticipantAddresses={participantAddresses}
-              confirmedClaimedPlayers={t.refundClaimedPlayers}
-            />
-          )}
+          {t.contractId &&
+            (t.contractVersion === "CURRENT" || t.refundsSupported) &&
+            hasUnclaimedRefunds && (
+              <ClaimRefundButton
+                tournamentId={t.id}
+                passphrase={passphrase}
+                entryFee={t.entryFee}
+                asset={t.asset}
+                confirmedParticipantAddresses={participantAddresses}
+                confirmedClaimedPlayers={t.refundClaimedPlayers}
+              />
+            )}
         </section>
       )}
 
+      {isOrganiser && t.contractVersion === "CURRENT" && (
+        <div className="mt-6">
+          <SponsorshipCard
+            tournamentId={t.id}
+            organizerAddr={t.organizerAddr}
+            passphrase={passphrase}
+            asset={t.asset}
+            funded={t.totalSponsored}
+            returned={t.sponsorReturned}
+            canFund={t.status === "ACTIVE" && !t.lifecycleClosed}
+            canReturn={t.sponsorshipReturnAvailable}
+          />
+        </div>
+      )}
       <TournamentEventsProvider tournamentId={t.id}>
         <div
           data-testid="tournament-bento-grid"
-          className="mt-4 grid grid-flow-row-dense gap-4 lg:grid-cols-12 [&>*]:min-w-0"
+          className="mt-6 grid grid-flow-row-dense gap-6 lg:grid-cols-12 [&>*]:min-w-0"
         >
           <div className="lg:col-span-8">
             <PrizePoolCounter
               initialPool={t.pool}
+              authoritativeSnapshot={t.contractVersion === "CURRENT" || t.refundsSupported}
+              totalSponsored={t.totalSponsored}
+              totalEntryFees={t.totalEntryFees}
+              sponsorReturned={t.sponsorReturned}
               asset={t.asset}
               participantCount={t.participants.length}
               entryFee={t.entryFee}
@@ -173,55 +203,64 @@ export default async function TournamentDetailPage({
             <LiveFeed />
           </div>
 
-          {t.status === "ACTIVE" && !t.refundsClaimable && t.contractVersion === "CURRENT" && (
-            <div
-              data-testid="tournament-operations-grid"
-              className="grid gap-4 lg:col-span-12 lg:grid-cols-12"
-            >
-              {t.contractId && t.settlementDeadline != null && (
-                <div className="lg:col-span-8">
-                  <JoinCard
-                    tournamentId={t.id}
-                    contractId={t.contractId}
-                    entryFee={t.entryFee}
-                    asset={t.asset}
-                    joinUrl={joinUrl}
-                    passphrase={passphrase}
-                    network={env.STELLAR_NETWORK}
-                    confirmedParticipants={t.participants.map((participant) => ({
-                      playerAddress: participant.playerAddr,
-                      txHash: participant.joinTxHash,
-                    }))}
-                    settlementDeadline={t.settlementDeadline}
-                  />
-                </div>
-              )}
-
-              <aside
-                aria-label="Tournament tools"
-                data-testid="tournament-tools-rail"
-                className="flex self-start flex-col gap-4 lg:col-span-4"
+          {t.status === "ACTIVE" &&
+            !t.lifecycleClosed &&
+            !t.refundsClaimable &&
+            t.contractVersion === "CURRENT" && (
+              <div
+                data-testid="tournament-operations-grid"
+                className="grid gap-4 lg:col-span-12 lg:grid-cols-12"
               >
-                <RefereePanel
-                  tournamentId={t.id}
-                  refereeAddr={t.refereeAddr}
-                  passphrase={passphrase}
-                />
-
-                {canCancel && (
-                  <section aria-label="Organiser actions" className="kinetic-glass rounded-2xl p-6">
-                    <p className="label-caps text-error">Danger zone</p>
-                    <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">
-                      Cancel this tournament and make player refunds available.
-                    </p>
-                    <div className="mt-4">
-                      <CancelButton tournamentId={t.id} passphrase={passphrase} />
-                    </div>
-                  </section>
+                {t.contractId && t.settlementDeadline != null && (
+                  <div className="lg:col-span-8">
+                    <JoinCard
+                      tournamentId={t.id}
+                      contractId={t.contractId}
+                      entryFee={t.entryFee}
+                      asset={t.asset}
+                      joinUrl={joinUrl}
+                      passphrase={passphrase}
+                      network={env.STELLAR_NETWORK}
+                      confirmedParticipants={t.participants.map((participant) => ({
+                        playerAddress: participant.playerAddr,
+                        txHash: participant.joinTxHash,
+                      }))}
+                      settlementDeadline={t.settlementDeadline}
+                      maxParticipants={t.maxParticipants}
+                      confirmedParticipantCount={t.confirmedParticipantCount}
+                    />
+                  </div>
                 )}
-              </aside>
-            </div>
-          )}
+
+                <aside
+                  aria-label="Tournament tools"
+                  data-testid="tournament-tools-rail"
+                  className="flex self-start flex-col gap-4 lg:col-span-4"
+                >
+                  <RefereePanel
+                    tournamentId={t.id}
+                    refereeAddr={t.refereeAddr}
+                    passphrase={passphrase}
+                  />
+
+                  {canCancel && (
+                    <section
+                      aria-label="Organiser actions"
+                      className="kinetic-glass rounded-2xl p-6"
+                    >
+                      <p className="label-caps text-error">Danger zone</p>
+                      <p className="mt-2 text-xs leading-relaxed text-on-surface-variant">
+                        Cancel this tournament. Paid entrants can reclaim their entry fees; only the
+                        organizer can reclaim sponsored principal.
+                      </p>
+                      <div className="mt-4">
+                        <CancelButton tournamentId={t.id} passphrase={passphrase} />
+                      </div>
+                    </section>
+                  )}
+                </aside>
+              </div>
+            )}
 
           {t.status === "FINISHED" && t.winners.length > 0 && (
             <div className="lg:col-span-12">
@@ -234,9 +273,18 @@ export default async function TournamentDetailPage({
             </div>
           )}
 
+          {isOrganiser && organizerParticipants && (
+            <div className="lg:col-span-12">
+              <OrganizerParticipantRoster participants={organizerParticipants} />
+            </div>
+          )}
+
           <div className="lg:col-span-12">
             <section aria-label="Participants" className="kinetic-glass h-full rounded-2xl p-6">
-              <LiveParticipantList participants={t.participants} />
+              <LiveParticipantList
+                maxParticipants={t.maxParticipants}
+                participants={t.participants}
+              />
             </section>
           </div>
         </div>

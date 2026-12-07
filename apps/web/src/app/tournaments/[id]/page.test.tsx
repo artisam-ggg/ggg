@@ -4,19 +4,25 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // ---------------------------------------------------------------------------
 // Hoist mock factories so vi.mock() hoisting can reference them
 // ---------------------------------------------------------------------------
-const { mockGetTournamentDetail, mockGetCurrentUser, mockNotFound, mockRefresh } = vi.hoisted(
-  () => ({
-    mockGetTournamentDetail: vi.fn(),
-    mockGetCurrentUser: vi.fn(),
-    mockRefresh: vi.fn(),
-    mockNotFound: vi.fn(() => {
-      throw new Error("NEXT_NOT_FOUND");
-    }),
+const {
+  mockGetTournamentDetail,
+  mockGetOrganizerParticipants,
+  mockGetCurrentUser,
+  mockNotFound,
+  mockRefresh,
+} = vi.hoisted(() => ({
+  mockGetTournamentDetail: vi.fn(),
+  mockGetOrganizerParticipants: vi.fn(),
+  mockGetCurrentUser: vi.fn(),
+  mockRefresh: vi.fn(),
+  mockNotFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
   }),
-);
+}));
 
 vi.mock("@/server/services/tournaments", () => ({
   getTournamentDetail: mockGetTournamentDetail,
+  getOrganizerParticipants: mockGetOrganizerParticipants,
 }));
 
 vi.mock("@/lib/auth-guards", () => ({
@@ -63,6 +69,10 @@ const ACTIVE_TOURNAMENT = {
   settlementDeadline: 1_800_000_000,
   refundsClaimable: false,
   pool: "30000000",
+  totalSponsored: "0",
+  sponsorReturned: "0",
+  totalEntryFees: "30000000",
+  lifecycleClosed: false,
   refundClaimedPlayers: [],
   participants: [
     {
@@ -79,11 +89,13 @@ const FINISHED_TOURNAMENT = {
   id: "t_2",
   name: "Winter Cup",
   status: "FINISHED" as const,
+  lifecycleClosed: true,
   displayStatus: "FINISHED" as const,
   winners: [
     {
       rank: 1,
       playerAddr: "GP1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      name: "WinterChamp",
       amount: "18000000",
       txHash: "TX1",
       explorerUrl: "https://stellar.expert/t/TX1",
@@ -111,6 +123,7 @@ describe("/tournaments/[id] — public detail page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetCurrentUser.mockResolvedValue(null);
+    mockGetOrganizerParticipants.mockResolvedValue([]);
   });
 
   it.each([
@@ -128,7 +141,7 @@ describe("/tournaments/[id] — public detail page", () => {
     expect(screen.queryByText(url)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Copy tournament link" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(url));
-    expect(screen.getByRole("status")).toHaveTextContent("Link copied");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Link copied"));
   });
 
   it("omits the copy action before a tournament has been deployed", async () => {
@@ -208,8 +221,8 @@ describe("/tournaments/[id] — public detail page", () => {
       mockGetTournamentDetail.mockResolvedValue(ACTIVE_TOURNAMENT);
       render(await Page({ params: Promise.resolve({ id: "t_1" }) }));
 
-      // pool "30000000" stroops → "3.0000000"
-      expect(screen.getByTestId("pool-amount")).toHaveTextContent("3.0000000");
+      // pool "30000000" stroops → "3"
+      expect(screen.getByTestId("pool-amount")).toHaveTextContent("3");
     });
 
     it("renders the JoinCard (scan to join) when ACTIVE", async () => {
@@ -289,6 +302,7 @@ describe("/tournaments/[id] — public detail page", () => {
       render(await Page({ params: Promise.resolve({ id: "t_2" }) }));
 
       expect(screen.getByText(/settlement complete/i)).toBeInTheDocument();
+      expect(screen.getByText("WinterChamp")).toBeInTheDocument();
       expect(screen.getByTestId("tournament-bento-grid")).toHaveClass("lg:grid-cols-12");
       expect(screen.getByText(/settlement complete/i).parentElement).toHaveClass(
         "high-contrast-card",
@@ -368,7 +382,7 @@ describe("/tournaments/[id] — public detail page", () => {
       expect(screen.getByTestId("tournament-tools-rail")).toHaveClass("self-start", "gap-4");
       expect(screen.getByTestId("tournament-tools-rail")).toContainElement(organiserActions);
       expect(organiserActions).not.toHaveClass("mt-auto");
-      expect(screen.getByText(/make player refunds available/i)).toBeInTheDocument();
+      expect(screen.getByText(/paid entrants can reclaim their entry fees/i)).toBeInTheDocument();
     });
 
     it("does NOT render CancelButton for a non-organiser viewing an ACTIVE tournament", async () => {
@@ -396,6 +410,44 @@ describe("/tournaments/[id] — public detail page", () => {
       render(await Page({ params: Promise.resolve({ id: "t_2" }) }));
 
       expect(screen.queryByRole("button", { name: /cancel/i })).not.toBeInTheDocument();
+    });
+
+    it("renders OrganizerParticipantRoster with confidential contacts when viewing as organizer", async () => {
+      mockGetTournamentDetail.mockResolvedValue(ACTIVE_TOURNAMENT);
+      mockGetCurrentUser.mockResolvedValue(ORGANIZER_USER);
+      mockGetOrganizerParticipants.mockResolvedValue([
+        {
+          id: "p_1",
+          tournamentId: "t_1",
+          playerAddr: "GP1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          name: "ShadowSniper",
+          contactNumber: "+1-555-987-6543",
+          joinedAt: new Date().toISOString(),
+          joinTxHash: "J1",
+        },
+      ]);
+
+      render(await Page({ params: Promise.resolve({ id: "t_1" }) }));
+
+      expect(mockGetOrganizerParticipants).toHaveBeenCalledWith("t_1", "user_org_1");
+      expect(
+        screen.getByRole("region", { name: "Organizer Participant Roster" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Participant Roster")).toBeInTheDocument();
+      expect(screen.getByText("ShadowSniper")).toBeInTheDocument();
+      expect(screen.getByText("+1-555-987-6543")).toBeInTheDocument();
+    });
+
+    it("does NOT fetch or render OrganizerParticipantRoster for non-organizer", async () => {
+      mockGetTournamentDetail.mockResolvedValue(ACTIVE_TOURNAMENT);
+      mockGetCurrentUser.mockResolvedValue(OTHER_USER);
+
+      render(await Page({ params: Promise.resolve({ id: "t_1" }) }));
+
+      expect(mockGetOrganizerParticipants).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("region", { name: "Organizer Participant Roster" }),
+      ).not.toBeInTheDocument();
     });
   });
 

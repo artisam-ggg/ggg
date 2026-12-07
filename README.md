@@ -31,7 +31,7 @@ For the Stellar ecosystem, GGG is a concrete use case for Soroban: it turns paid
 - **Version:** `0.0.0` (workspace manifests) · contract crate `ggg-escrow` `0.1.0`
 - **Status:** Live on Stellar Testnet at https://ggg.quest
 - **Default network:** Stellar Testnet (`STELLAR_NETWORK=testnet`)
-- **Current uploaded escrow WASM hash (#313):** `b704f577f1715d965f9ba24f2cebf49df52735d42c9a4cd2a93781d612a46dd9` (recorded in `apps/web/.env.example`). It includes the atomic constructor, 1–10 winner vectors, bounded TTL lifecycle, and the named deadline refund method. The app accepts this hash for new SDK-backed escrows; older instances are displayed read-only. See `docs/verification/issue-224-reference-consumer.md` before changing a deployed environment.
+- **Current uploaded escrow WASM hash (#389):** `769455b00dc273b8a9fcdcd7fedaf136738448e08eca90bd32d3371580259ae9` (recorded in `apps/web/.env.example`). It includes the atomic constructor, 1–10 winner vectors, bounded TTL lifecycle, configurable participant capacity, free entry, and organizer-sponsored prizes. The app accepts this hash for new SDK-backed escrows; older instances are displayed read-only. See `docs/verification/issue-224-reference-consumer.md` before changing a deployed environment.
 - **License:** Released under the MIT License. Copyright © 2026 Artisam Labs.
 
 ---
@@ -81,7 +81,7 @@ GGG removes the custodian: **no party holds the funds — the contract does.** M
 - Tournament creation is one organiser-signed deployment transaction. Its `__constructor` sets the entry fee, referee, split, and settlement deadline atomically.
 
 **Wallet + funding**
-- Client-side signing via **Freighter** (`@stellar/freighter-api`); server never sees a key.
+- Client-side signing via **Varial** (formerly Freighter; `@stellar/varial-sdk`); server never sees a key.
 - **Tournament join QR** on every active tournament; scanning opens GGG's signed `join_tournament` flow, so only registered players fund the escrow ([`SPEC.md`](./SPEC.md) §8).
 
 **Live state**
@@ -262,7 +262,7 @@ Versions are taken from the manifests (`apps/web/package.json`, `apps/subscriber
 |---|---|
 | **Frontend** | Next.js `^16.2.9` (App Router), React `^19.2.7`, Tailwind CSS `^4.3.1` (`@tailwindcss/postcss`), shadcn/Radix UI, `lucide-react` (icon system), `qrcode.react` |
 | **Backend / API** | Next.js Route Handlers, Zod `^4`, Prisma `^7.8.0` (`@prisma/adapter-pg`), `ioredis`, NextAuth `4.24.14`, `argon2` |
-| **Blockchain client** | `@stellar/stellar-sdk` `15`, `@stellar/freighter-api` `^6.0.1` |
+| **Blockchain client** | `@stellar/stellar-sdk` `15`, `@stellar/varial-sdk` `^7.0.0` |
 | **Smart contract** | Rust, `soroban-sdk` `26`, `stellar-cli` `27.0.0` (CI), compiled to WASM |
 | **Storage** | `@aws-sdk/client-s3` + `s3-request-presigner` `^3` (MinIO local / S3-compatible prod) |
 | **Data** | PostgreSQL 17, Redis 7 |
@@ -289,7 +289,7 @@ docker compose up -d
 
 # 3. Configure web env
 cp apps/web/.env.example apps/web/.env
-#   then fill: SESSION_SECRET (>=32), CSRF_SECRET (>=32), ADMIN_PASSWORD (>=8)
+#   then fill: SESSION_SECRET (>=32), CSRF_SECRET (>=32), ADMIN_PASSWORD (10-200)
 
 # 4. Database: migrate + seed the admin user
 pnpm --filter web db:migrate
@@ -324,7 +324,7 @@ cargo test
 ### Environment variables
 
 **`apps/web` — required** (fail-closed, validated by `apps/web/src/lib/env.ts`):
-`APP_URL`, `SESSION_SECRET` (≥32), `CSRF_SECRET` (≥32), `DATABASE_URL`, `REDIS_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` (≥8), `STELLAR_NETWORK` (`testnet`|`public`), `SOROBAN_RPC_URL`, `HORIZON_URL`, `NETWORK_PASSPHRASE`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`.
+`APP_URL`, `SESSION_SECRET` (≥32), `CSRF_SECRET` (≥32), `DATABASE_URL`, `REDIS_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` (10-200 characters), `STELLAR_NETWORK` (`testnet`|`public`), `SOROBAN_RPC_URL`, `HORIZON_URL`, `NETWORK_PASSPHRASE`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`.
 
 **`apps/web` — optional:** `ESCROW_WASM_HASH`, `NATIVE_SAC_ADDRESS`, `USDC_ISSUER`, `USDC_SAC_ADDRESS`, `S3_FORCE_PATH_STYLE` (default `false`), `NODE_ENV` (default `development`).
 - Without `ESCROW_WASM_HASH` / `NATIVE_SAC_ADDRESS`, contract deploy/XLM asset resolution can't be performed.

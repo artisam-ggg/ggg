@@ -59,6 +59,38 @@ describe("GET /api/admin/users", () => {
     expect(json.ok).toBe(false);
   });
 
+  it("passes normalized search, role and pagination to the service", async () => {
+    const res = await GET(
+      makeReq("?search=%20Alex%20&role=ORGANIZER&take=10&cursor=u9") as unknown as Parameters<
+        typeof GET
+      >[0],
+    );
+    expect(res.status).toBe(200);
+    expect(listUsersMock).toHaveBeenCalledWith({
+      search: "Alex",
+      role: "ORGANIZER",
+      take: 10,
+      cursor: "u9",
+    });
+  });
+
+  it("accepts empty form fields as an unrestricted list", async () => {
+    const res = await GET(makeReq("?search=%20%20&role=") as unknown as Parameters<typeof GET>[0]);
+    expect(res.status).toBe(200);
+    expect(listUsersMock).toHaveBeenCalledWith({ take: 20, search: "", role: undefined });
+  });
+
+  it.each([
+    "?role=PLAYER",
+    `?search=${"a".repeat(101)}`,
+    "?startDate=2026-02-30",
+    "?startDate=2026-10-26&endDate=2026-10-01",
+  ])("rejects invalid user filters: %s", async (query) => {
+    const res = await GET(makeReq(query) as unknown as Parameters<typeof GET>[0]);
+    expect(res.status).toBe(400);
+    expect(listUsersMock).not.toHaveBeenCalled();
+  });
+
   it("rejects non-admin with 403", async () => {
     requireUserMock.mockRejectedValue(new AuthError("Forbidden", 403));
 

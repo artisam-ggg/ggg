@@ -71,6 +71,7 @@ function mockUser(
     createdAt: new Date(0),
     updatedAt: new Date(0),
     tournaments: [],
+    _count: { tournaments: overrides.tournaments?.length ?? 0 },
     ...overrides,
   };
 }
@@ -92,6 +93,10 @@ function mockTournament(overrides: Partial<Record<string, unknown>> = {}) {
     refereeAddr: "referee-addr",
     coverImageKey: null,
     participants: [],
+    _count: {
+      participants: Array.isArray(overrides.participants) ? overrides.participants.length : 0,
+      payouts: Array.isArray(overrides.payouts) ? overrides.payouts.length : 0,
+    },
     payouts: [],
     createdAt: new Date(0),
     finalizedAt: null,
@@ -119,6 +124,18 @@ describe("getAdminOverview", () => {
     expect(o.users[0]!.username).toBe("admin");
   });
 
+  it("limits recent users to the requested page while preserving overall totals", async () => {
+    userMocks.findMany.mockResolvedValue(
+      Array.from({ length: 3 }, (_, i) => mockUser({ id: `u${i}` })),
+    );
+    const o = await getAdminOverview({ page: 2, take: 2 });
+    expect(userMocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 2, take: 3 }));
+    expect(o.users).toHaveLength(2);
+    expect(o.usersNextCursor).toBe("u1");
+    expect(o.userCount).toBe(4);
+    expect(o.tournamentCount).toBe(7);
+  });
+
   it("initialises zero counts for statuses not returned by groupBy", async () => {
     const o = await getAdminOverview();
     expect(o.byStatus.DRAFT).toBe(0);
@@ -141,8 +158,40 @@ describe("getAdminOverview", () => {
 });
 
 describe("listUsers", () => {
+  it("counts and pages the same user creation date range with other filters", async () => {
+    userMocks.findMany.mockResolvedValue([]);
+    userMocks.count.mockResolvedValue(42);
+    const result = await listUsers({
+      page: 3,
+      take: 10,
+      search: "Alex",
+      role: "ADMIN",
+      startDate: "2026-10-01",
+      endDate: "2026-10-26",
+    });
+    const where = {
+      username: { contains: "Alex", mode: "insensitive" },
+      role: "ADMIN",
+      createdAt: { gte: new Date("2026-10-01T00:00:00Z"), lt: new Date("2026-10-27T00:00:00Z") },
+    };
+    expect(userMocks.count).toHaveBeenCalledWith({ where });
+    expect(userMocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ where, skip: 20 }));
+    expect(result.total).toBe(42);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("skips earlier pages without changing user filters", async () => {
+    userMocks.findMany.mockResolvedValue([]);
+    await listUsers({ page: 3, take: 10, search: "Alex", role: "ORGANIZER" });
+    expect(userMocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skip: 20,
+        take: 11,
+        where: { username: { contains: "Alex", mode: "insensitive" }, role: "ORGANIZER" },
+      }),
+    );
   });
 
   it("paginates users and returns a nextCursor", async () => {
@@ -156,7 +205,7 @@ describe("listUsers", () => {
 
     const { items, nextCursor } = await listUsers({ take: 20 });
     expect(items).toHaveLength(20);
-    expect(nextCursor).toBe("u20");
+    expect(nextCursor).toBe("u19");
   });
 
   it("returns null nextCursor when there are no more pages", async () => {
@@ -168,9 +217,60 @@ describe("listUsers", () => {
     expect(items).toHaveLength(1);
     expect(nextCursor).toBeNull();
   });
+
+  it("combines case-insensitive username search and role filtering before pagination", async () => {
+    userMocks.findMany.mockResolvedValue([]);
+    await listUsers({ take: 10, search: "Alex", role: "ORGANIZER", cursor: "u9" });
+    expect(userMocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { username: { contains: "Alex", mode: "insensitive" }, role: "ORGANIZER" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 11,
+        cursor: { id: "u9" },
+        skip: 1,
+        select: { id: true, username: true, role: true, createdAt: true },
+      }),
+    );
+  });
+
+  it("does not skip the lookahead user on the next page", async () => {
+    const users = Array.from({ length: 5 }, (_, i) => mockUser({ id: `u${i}` }));
+    userMocks.findMany.mockImplementation(({ cursor, skip = 0, take }) => {
+      const start = cursor ? users.findIndex((user) => user.id === cursor.id) + skip : 0;
+      return Promise.resolve(users.slice(start, start + take));
+    });
+    const first = await listUsers({ take: 2, role: "ADMIN" });
+    const second = await listUsers({ take: 2, role: "ADMIN", cursor: first.nextCursor! });
+    const third = await listUsers({ take: 2, role: "ADMIN", cursor: second.nextCursor! });
+    expect([...first.items, ...second.items, ...third.items].map((user) => user.id)).toEqual(
+      users.map((user) => user.id),
+    );
+    expect(third.nextCursor).toBeNull();
+  });
+
+  it("leaves the list unrestricted when filters are empty", async () => {
+    userMocks.findMany.mockResolvedValue([]);
+    await listUsers({ take: 20, search: "" });
+    expect(userMocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {} }));
+  });
 });
 
 describe("getUserAdminDetail", () => {
+  it("limits the user's tournament history to one page plus lookahead", async () => {
+    userMocks.findUnique.mockResolvedValue(
+      mockUser({ tournaments: [mockTournament(), mockTournament(), mockTournament()] }),
+    );
+    const detail = await getUserAdminDetail("u1", { page: 3, take: 2 });
+    expect(userMocks.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({
+          tournaments: expect.objectContaining({ skip: 4, take: 3 }),
+        }),
+      }),
+    );
+    expect(detail!.tournaments).toHaveLength(2);
+    expect(detail!.hasMoreTournaments).toBe(true);
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -279,6 +379,39 @@ describe("deleteUser", () => {
 });
 
 describe("listAllTournaments", () => {
+  it("counts and pages the same tournament creation date range with other filters", async () => {
+    tournamentMocks.findMany.mockResolvedValue([]);
+    tournamentMocks.count.mockResolvedValue(42);
+    const result = await listAllTournaments({
+      page: 3,
+      take: 10,
+      status: "ACTIVE",
+      asset: "USDC",
+      startDate: "2026-10-01",
+      endDate: "2026-10-26",
+    });
+    const where = {
+      status: "ACTIVE",
+      asset: "USDC",
+      createdAt: { gte: new Date("2026-10-01T00:00:00Z"), lt: new Date("2026-10-27T00:00:00Z") },
+    };
+    expect(tournamentMocks.count).toHaveBeenCalledWith({ where });
+    expect(tournamentMocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where, skip: 20 }),
+    );
+    expect(result.total).toBe(42);
+  });
+  it("skips earlier pages without changing tournament filters", async () => {
+    tournamentMocks.findMany.mockResolvedValue([]);
+    await listAllTournaments({ page: 3, take: 10, status: "ACTIVE", asset: "USDC" });
+    expect(tournamentMocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skip: 20,
+        take: 11,
+        where: { status: "ACTIVE", asset: "USDC" },
+      }),
+    );
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -302,11 +435,105 @@ describe("listAllTournaments", () => {
 
     const { items, nextCursor } = await listAllTournaments({ take: 20 });
     expect(items).toHaveLength(20);
-    expect(nextCursor).toBe("t20");
+    expect(nextCursor).toBe("t19");
+  });
+
+  it("combines search across name, game and organizer with status and asset filters", async () => {
+    tournamentMocks.findMany.mockResolvedValue([]);
+    await listAllTournaments({
+      take: 10,
+      search: "Cup",
+      status: "ACTIVE",
+      asset: "USDC",
+      cursor: "t9",
+    });
+    expect(tournamentMocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            { name: { contains: "Cup", mode: "insensitive" } },
+            { gameTitle: { contains: "Cup", mode: "insensitive" } },
+            { organizer: { username: { contains: "Cup", mode: "insensitive" } } },
+          ],
+          status: "ACTIVE",
+          asset: "USDC",
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 11,
+        cursor: { id: "t9" },
+        skip: 1,
+      }),
+    );
+  });
+
+  it.each([
+    [{ take: 20, search: "" }, {}],
+    [{ take: 20, status: "FINISHED" as const }, { status: "FINISHED" }],
+    [{ take: 20, asset: "XLM" as const }, { asset: "XLM" }],
+  ])("supports empty filters and individual filters: %j", async (query, where) => {
+    tournamentMocks.findMany.mockResolvedValue([]);
+    await listAllTournaments(query);
+    expect(tournamentMocks.findMany).toHaveBeenCalledWith(expect.objectContaining({ where }));
+  });
+
+  it("does not skip or repeat tournaments between filtered pages", async () => {
+    const tournaments = Array.from({ length: 5 }, (_, i) =>
+      mockTournament({ id: `t${i}`, _count: { participants: 0 } }),
+    );
+    tournamentMocks.findMany.mockImplementation(({ cursor, skip = 0, take }) => {
+      const start = cursor ? tournaments.findIndex((t) => t.id === cursor.id) + skip : 0;
+      return Promise.resolve(tournaments.slice(start, start + take));
+    });
+    const first = await listAllTournaments({ take: 2, status: "ACTIVE" });
+    const second = await listAllTournaments({
+      take: 2,
+      status: "ACTIVE",
+      cursor: first.nextCursor!,
+    });
+    const third = await listAllTournaments({
+      take: 2,
+      status: "ACTIVE",
+      cursor: second.nextCursor!,
+    });
+    expect([...first.items, ...second.items, ...third.items].map((t) => t.id)).toEqual(
+      tournaments.map((t) => t.id),
+    );
+    expect(third.nextCursor).toBeNull();
   });
 });
 
 describe("getTournamentAdminDetail", () => {
+  it("pages participants and payouts independently while using all participants for the pool", async () => {
+    tournamentMocks.findUnique.mockResolvedValue(
+      mockTournament({
+        _count: { participants: 80 },
+        participants: Array.from({ length: 26 }, (_, i) => ({
+          playerAddr: `p${i}`,
+          joinedAt: new Date(0),
+        })),
+        payouts: Array.from({ length: 26 }, (_, i) => ({
+          rank: i + 1,
+          playerAddr: `p${i}`,
+          amount: 100n,
+        })),
+      }),
+    );
+    const detail = await getTournamentAdminDetail("t1", { participantsPage: 2, payoutsPage: 3 });
+    expect(tournamentMocks.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          participants: expect.objectContaining({ skip: 25, take: 26 }),
+          payouts: expect.objectContaining({ skip: 50, take: 26 }),
+          _count: { select: { participants: true, payouts: true } },
+        }),
+      }),
+    );
+    expect(detail!.participants).toHaveLength(25);
+    expect(detail!.payouts).toHaveLength(25);
+    expect(detail!.hasMoreParticipants).toBe(true);
+    expect(detail!.hasMorePayouts).toBe(true);
+    expect(detail!.pool).toBe("8000");
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -314,7 +541,19 @@ describe("getTournamentAdminDetail", () => {
   it("returns tournament detail with organizer and serialized dates", async () => {
     tournamentMocks.findUnique.mockResolvedValue(
       mockTournament({
-        participants: [{ playerAddr: "p1", joinedAt: new Date(1000), joinTxHash: "tx1" }],
+        deployTxHash: "deploy-tx",
+        pendingDeployTxHash: "pending-tx",
+        initializeTxHash: null,
+        participants: [
+          {
+            playerAddr: "p1",
+            name: "Player",
+            email: "private@example.com",
+            contactNumber: "+123456789",
+            joinedAt: new Date(1000),
+            joinTxHash: "tx1",
+          },
+        ],
         payouts: [{ rank: 1, playerAddr: "p1", amount: BigInt(100), txHash: "tx2" }],
       }),
     );
@@ -323,6 +562,11 @@ describe("getTournamentAdminDetail", () => {
     expect(detail).not.toBeNull();
     expect(detail!.organizerUsername).toBe("organizer");
     expect(detail!.participants).toHaveLength(1);
+    expect(detail!.participants[0]).toMatchObject({
+      email: "private@example.com",
+      contactNumber: "+123456789",
+    });
+    expect(detail!.deployTxHash).toBe("deploy-tx");
     expect(detail!.payouts).toHaveLength(1);
     expect(detail!.pool).toBe("100");
   });

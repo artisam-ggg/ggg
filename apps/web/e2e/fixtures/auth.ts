@@ -1,3 +1,7 @@
+import {
+  verifiedEmailFixture,
+  cleanupVerifiedEmailFixtures,
+} from "../../src/test-helpers/verified-email";
 import type { BrowserContext } from "@playwright/test";
 
 const base = (): string => process.env.APP_URL ?? "http://localhost:3000";
@@ -23,8 +27,9 @@ export async function registerAndLogin(
   //    The route enforces same-origin, so send a matching Origin header.
   const reg = await ctx.request.post(`${origin}/api/auth/register`, {
     headers: { origin, "content-type": "application/json" },
-    data: { username, password },
+    data: { username, password, ...(await verifiedEmailFixture()) },
   });
+  await cleanupVerifiedEmailFixtures();
   if (!reg.ok() && reg.status() !== 409) {
     throw new Error(`register failed: ${reg.status()} ${await reg.text()}`);
   }

@@ -13,8 +13,9 @@ const PASSPHRASE = process.env.NETWORK_PASSPHRASE ?? "Test SDF Network ; Septemb
 const signerBound = new WeakSet<BrowserContext>();
 
 /**
- * Why a stub: the Freighter browser extension can't load in headless Chromium.
- * `@stellar/freighter-api@6` does NOT read a `window.freighterApi` object — it
+ * Why a stub: the Varial (formerly Freighter) browser extension can't load in
+ * headless Chromium. `@stellar/varial-sdk@7` (formerly `@stellar/freighter-api`;
+ * same protocol) does NOT read a `window.freighterApi` object — it
  * signals presence via the `window.freighter` boolean (for `isConnected`) and
  * talks to the extension content-script over a `window.postMessage` protocol
  * (`FREIGHTER_EXTERNAL_MSG_REQUEST` → `…_RESPONSE`) for everything else. This
@@ -24,7 +25,7 @@ const signerBound = new WeakSet<BrowserContext>();
  * replaced. Signing runs in Node via `exposeFunction` (the SDK lives in the
  * fixture, not the page).
  *
- * Note the deliberate `messagedId` key in the response — freighter-api matches
+ * Note the deliberate `messagedId` key in the response — varial-sdk matches
  * responses on that (mis-spelled) field; `messageId` is also set for safety.
  */
 export const test = base.extend<{ asWallet: (role: keyof Keys) => Promise<void> }>({
@@ -76,7 +77,7 @@ export const test = base.extend<{ asWallet: (role: keyof Keys) => Promise<void> 
               w.postMessage(
                 {
                   source: "FREIGHTER_EXTERNAL_MSG_RESPONSE",
-                  messagedId: id, // freighter-api matches on this (sic)
+                  messagedId: id, // varial-sdk matches on this (sic)
                   messageId: id,
                   apiError: null,
                   error: null,
@@ -97,7 +98,7 @@ export const test = base.extend<{ asWallet: (role: keyof Keys) => Promise<void> 
                 reply({ network: "TESTNET", networkPassphrase: cur.passphrase });
                 break;
               case "REQUEST_NETWORK_DETAILS":
-                // freighter-api reads these from a nested `networkDetails` object.
+                // varial-sdk reads these from a nested `networkDetails` object.
                 reply({
                   networkDetails: {
                     network: "TESTNET",

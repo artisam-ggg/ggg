@@ -1,4 +1,10 @@
+import { filterPriceToStroops } from "@/lib/validation/tournament";
+import { zonedDateRangeToUtc } from "@/lib/time-zone";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
+import { requireEmailVerification, EmailVerificationError } from "./email-verification";
+import { joinVerificationContext } from "@/lib/validation/email-verification";
+import { assertJoinIdentityAvailable, withJoinIdentityLock } from "./join-identity";
 import { env } from "@/lib/env";
 import { EscrowSdkError, type ConfirmedEscrowTransaction } from "@goodgameguild/escrow-sdk";
 import {
@@ -6,6 +12,7 @@ import {
   escrowToken,
   escrowVersion,
   requireCurrentEscrow,
+  requireRefundEscrow,
   savePrepared,
   findPrepared,
   forgetPrepared,
@@ -13,6 +20,7 @@ import {
   CURRENT_ESCROW_WASM_HASH,
 } from "@/lib/stellar/escrow-sdk";
 import { explorerContractUrl, explorerTxUrl, StellarError } from "@/lib/stellar";
+import { participantEmailSchema } from "@/lib/validation/tournament";
 
 import type {
   CreateTournamentInput,
@@ -24,6 +32,8 @@ import type {
 export type TournamentDisplayStatus =
   | "DRAFT"
   | "ACTIVE"
+  | "FULL"
+  | "EXPIRED"
   | "REFUNDS_OPEN"
   | "REFUNDED"
   | "CANCELLED"
@@ -38,6 +48,9 @@ export function getTournamentDisplayStatus(
     deadlineConfirmedAt: Date | null;
     participantAddresses: string[];
     refundClaimedPlayers: string[];
+    maxParticipants?: number | null;
+    entryFee?: bigint;
+    confirmedParticipantCount?: number;
   },
   now = Date.now(),
 ): TournamentDisplayStatus {
@@ -46,6 +59,7 @@ export function getTournamentDisplayStatus(
     tournament.participantAddresses.length > 0 &&
     tournament.participantAddresses.every((player) => claimedPlayers.has(player));
   if (tournament.status === "CANCELLED") {
+    if (tournament.entryFee === 0n) return "CANCELLED";
     if (tournament.participantAddresses.length === 0) return "CANCELLED";
     return allRefunded ? "REFUNDED" : "REFUNDS_OPEN";
   }
@@ -55,9 +69,29 @@ export function getTournamentDisplayStatus(
     !tournament.settlementDeadline ||
     tournament.settlementDeadline.getTime() > now
   ) {
-    return "ACTIVE";
+    return tournament.maxParticipants != null &&
+      (tournament.confirmedParticipantCount ?? new Set(tournament.participantAddresses).size) >=
+        tournament.maxParticipants
+      ? "FULL"
+      : "ACTIVE";
   }
+  if (tournament.entryFee === 0n) return "EXPIRED";
   return allRefunded ? "REFUNDED" : "REFUNDS_OPEN";
+}
+
+export function sponsorshipTotals(events: { type?: string; payload: unknown }[]) {
+  let funded = 0n;
+  let returned = 0n;
+  for (const event of events) {
+    if (event.type !== "PRIZE_FUNDED" && event.type !== "SPONSOR_REFUNDED") continue;
+    const payload = event.payload;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) continue;
+    const amount = (payload as Record<string, unknown>).amount;
+    if (typeof amount !== "string" || !/^[1-9]\d*$/.test(amount)) continue;
+    if (event.type === "PRIZE_FUNDED") funded += BigInt(amount);
+    else returned += BigInt(amount);
+  }
+  return { funded, returned };
 }
 
 function parseRefundClaims(events: { payload: unknown }[]) {
@@ -96,6 +130,8 @@ export async function createTournament(
       gameTitle: input.gameTitle,
       asset: input.asset,
       entryFee: input.entryFee,
+      maxParticipants: input.maxParticipants,
+      sponsoredPrize: input.sponsoredPrize,
       distributionBps: input.distributionBps,
       organizerId: userId,
       organizerAddr: input.organizerAddress,
@@ -113,6 +149,8 @@ export async function createTournament(
     entryFee: input.entryFee,
     distributionBps: input.distributionBps,
     settlementDeadline: BigInt(input.settlementDeadline),
+    maxParticipants: input.maxParticipants,
+    sponsoredPrize: input.sponsoredPrize,
     salt: deploymentSalt(tournament.id),
   });
   const { unsignedXdr } = await savePrepared(tournament.id, built);
@@ -150,7 +188,6 @@ export async function submitTournamentTx(
   input: SubmitInput,
   userId: string | null,
 ): Promise<SubmitTxResult> {
-  const submittedAt = new Date();
   const tournament = await prisma.tournament.findUnique({ where: { id } });
   if (!tournament) {
     throw Object.assign(new Error("Tournament not found"), { status: 404 });
@@ -158,7 +195,7 @@ export async function submitTournamentTx(
 
   // Deploy and cancel are organiser-scoped (IDOR guard).
   if (
-    (input.intent === "deploy" || input.intent === "cancel") &&
+    ["deploy", "cancel", "fund_prize", "claim_sponsorship_refund"].includes(input.intent) &&
     tournament.organizerId !== userId
   ) {
     throw Object.assign(new Error("Forbidden"), { status: 403 });
@@ -168,9 +205,19 @@ export async function submitTournamentTx(
     input.intent === "deploy"
       ? escrowSdk()
       : tournament.contractId
-        ? await requireCurrentEscrow(tournament.contractId)
+        ? input.intent === "claim_refund"
+          ? await requireRefundEscrow(tournament.contractId)
+          : await requireCurrentEscrow(tournament.contractId)
         : escrowSdk();
   const built = await findPrepared(id, input.signedXdr, input.intent);
+  if (
+    ["fund_prize", "claim_sponsorship_refund"].includes(input.intent) &&
+    built.source !== tournament.organizerAddr
+  ) {
+    throw Object.assign(new Error("Only the organizer wallet can manage sponsorship"), {
+      status: 403,
+    });
+  }
   sdk.validateSignedXdr(input.signedXdr, built, env.NETWORK_PASSPHRASE);
   let recoveredDeployment: ConfirmedEscrowTransaction | null = null;
   if (input.intent === "deploy") {
@@ -223,29 +270,68 @@ export async function submitTournamentTx(
   let joinPlayer: string | null = null;
   let joinTxHash: string | null = null;
   let joinSubmittedAt: Date | null = null;
+  let joinName: string | null = null;
+  let joinContactNumber: string | null = null;
+  let joinEmail: string | null = null;
+  let joinWasStarted = false;
+  let recoveredJoin: ConfirmedEscrowTransaction | null = null;
   if (input.intent === "join") {
     if (tournament.status !== "ACTIVE" || !tournament.contractId) {
       throw Object.assign(new Error("Tournament is not open for joining"), { status: 409 });
     }
     joinPlayer = built.source;
     joinTxHash = built.hash;
-    const submission = await prisma.joinSubmission.upsert({
-      where: { txHash: joinTxHash },
-      create: {
-        txHash: joinTxHash,
-        tournamentId: id,
-        playerAddr: joinPlayer,
-        submittedAt,
-      },
-      update: {},
+    await withJoinIdentityLock(id, async (tx) => {
+      const submission = await tx.joinSubmission.findUnique({ where: { txHash: built.hash } });
+      if (
+        !submission?.emailVerifiedAt ||
+        !submission.email ||
+        submission.tournamentId !== id ||
+        submission.playerAddr !== built.source
+      ) {
+        throw new EmailVerificationError(
+          "EMAIL_VERIFICATION_REQUIRED",
+          "Verify your Gmail address and prepare a new join transaction.",
+          403,
+        );
+      }
+      await assertJoinIdentityAvailable(
+        tx,
+        id,
+        submission.playerAddr,
+        submission.email,
+        built.hash,
+      );
+      await tx.joinSubmission.update({
+        where: { txHash: built.hash },
+        data: { submissionStartedAt: submission.submissionStartedAt ?? new Date() },
+      });
+      joinEmail = submission.email;
+      joinSubmittedAt = submission.submittedAt;
+      joinName = submission.name ?? null;
+      joinContactNumber = submission.contactNumber ?? null;
+      joinWasStarted = submission.submissionStartedAt != null;
     });
-    joinSubmittedAt = submission.submittedAt;
+    if (joinWasStarted) {
+      // A retry must reconcile the original broadcast before any new send. A
+      // rejected resend must never release an identity whose first send may land.
+      const prior = await sdk.lookup(built.hash, "join");
+      if (prior.status === "PENDING") {
+        throw new StellarError("TX_TIMEOUT", "Previous registration is still unconfirmed", {
+          txHash: built.hash,
+          retryable: true,
+        });
+      }
+      recoveredJoin = prior;
+    }
   }
 
   let result: ConfirmedEscrowTransaction;
   try {
     result =
-      recoveredDeployment ?? (await sdk.submit(input.signedXdr, built, env.NETWORK_PASSPHRASE));
+      recoveredDeployment ??
+      recoveredJoin ??
+      (await sdk.submit(input.signedXdr, built, env.NETWORK_PASSPHRASE));
   } catch (error) {
     if (
       input.intent === "join" &&
@@ -288,8 +374,18 @@ export async function submitTournamentTx(
       await prisma.tournament.update({ where: { id }, data: { pendingDeployTxHash: null } });
     }
     await forgetPrepared(built.hash);
+    let failureMessage = "Transaction failed on-chain";
+    if (input.intent === "join") {
+      try {
+        const state = await sdk.readTournament(built.source);
+        if (state.player_count >= state.max_participants)
+          failureMessage = "Full — registration closed";
+      } catch {
+        /* Preserve the confirmed failure even when a follow-up read is unavailable. */
+      }
+    }
     // Do NOT mutate tournament to any success state.
-    throw new StellarError("TX_FAILED", "Transaction failed on-chain", {
+    throw new StellarError("TX_FAILED", failureMessage, {
       txHash: result.hash,
       retryable: false,
     });
@@ -353,10 +449,19 @@ export async function submitTournamentTx(
         create: {
           tournamentId: id,
           playerAddr: joinPlayer,
+          name: joinName,
+          contactNumber: joinContactNumber,
+          email: joinEmail,
           joinTxHash: result.hash,
           joinedAt: joinSubmittedAt,
         },
-        update: { joinTxHash: result.hash, joinedAt: joinSubmittedAt },
+        update: {
+          joinTxHash: result.hash,
+          joinedAt: joinSubmittedAt,
+          ...(joinName ? { name: joinName } : {}),
+          ...(joinContactNumber ? { contactNumber: joinContactNumber } : {}),
+          ...(joinEmail ? { email: joinEmail } : {}),
+        },
       });
       await prisma.joinSubmission.deleteMany({ where: { txHash: joinTxHash } });
     } catch (error) {
@@ -378,66 +483,145 @@ export async function submitTournamentTx(
   };
 }
 
+function amountRange(min: string | undefined, max: string | undefined) {
+  return {
+    ...(min !== undefined ? { gte: filterPriceToStroops(min) } : {}),
+    ...(max !== undefined ? { lte: filterPriceToStroops(max) } : {}),
+  };
+}
+
+/**
+ * Organizer dashboard list (#434). Every query is scoped to `organizerId =
+ * userId` (the session user); filters only narrow that set.
+ */
 export async function listTournaments(userId: string, q: ListQueryInput) {
+  const where = {
+    organizerId: userId,
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.asset ? { asset: q.asset } : {}),
+    ...(q.game ? { gameTitle: { equals: q.game, mode: "insensitive" as const } } : {}),
+    ...(q.search
+      ? {
+          OR: [
+            { id: q.search },
+            { name: { contains: q.search, mode: "insensitive" as const } },
+            { gameTitle: { contains: q.search, mode: "insensitive" as const } },
+          ],
+        }
+      : {}),
+    ...(q.deadlineFrom || q.deadlineTo
+      ? { settlementDeadline: zonedDateRangeToUtc(q.deadlineFrom, q.deadlineTo, q.tz ?? "UTC") }
+      : {}),
+    ...(q.minPrice !== undefined || q.maxPrice !== undefined
+      ? { entryFee: amountRange(q.minPrice, q.maxPrice) }
+      : {}),
+  };
+  // The confirmed pool is derived from ledger events, so a prize range is
+  // applied after the owner-scoped query and the filtered list is paged here.
+  const prizeRange =
+    q.prizeMin !== undefined || q.prizeMax !== undefined
+      ? amountRange(q.prizeMin, q.prizeMax)
+      : null;
+
   const rows = await prisma.tournament.findMany({
-    where: {
-      organizerId: userId,
-      ...(q.status ? { status: q.status } : {}),
-    },
+    where,
     include: {
       _count: { select: { participants: true } },
       participants: { select: { playerAddr: true } },
       payouts: { select: { amount: true } },
       events: {
-        where: { type: "REFUND_CLAIMED" },
-        select: { payload: true },
+        where: { type: { in: ["REFUND_CLAIMED", "PRIZE_FUNDED", "SPONSOR_REFUNDED"] } },
+        select: { type: true, payload: true },
       },
     },
     orderBy: { createdAt: "desc" },
-    take: q.take + 1,
-    ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+    ...(prizeRange
+      ? {}
+      : { take: q.take + 1, ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}) }),
   });
 
-  const items = rows.slice(0, q.take).map((t) => {
-    const participantAddresses = (t.participants ?? []).map(
-      (participant) => participant.playerAddr,
-    );
-    const refundClaims = parseRefundClaims(t.events ?? []);
-    const refundClaimedPlayers = [...new Set(refundClaims.map((claim) => claim.player))];
-    const participants = new Set(participantAddresses);
-    const totalCollected = t.entryFee * BigInt(t._count.participants);
-    const totalPaidOut = (t.payouts ?? []).reduce((total, payout) => total + payout.amount, 0n);
-    const totalRefunded = sumRefundClaims(refundClaims);
-    const distributed = totalPaidOut + totalRefunded;
-    const pool = totalCollected > distributed ? totalCollected - distributed : 0n;
+  if (prizeRange) {
+    const matches = rows.map(toOrganizerListItem).filter(({ pool }) => {
+      const value = BigInt(pool);
+      return (
+        (prizeRange.gte === undefined || value >= prizeRange.gte) &&
+        (prizeRange.lte === undefined || value <= prizeRange.lte)
+      );
+    });
+    const start = q.cursor ? matches.findIndex((item) => item.id === q.cursor) + 1 : 0;
+    if (q.cursor && start === 0) return { items: [], nextCursor: null };
+    const items = matches.slice(start, start + q.take);
+    const hasMore = matches.length > start + q.take;
+    return { items, nextCursor: hasMore ? (items.at(-1)?.id ?? null) : null };
+  }
 
-    return {
-      id: t.id,
-      name: t.name,
-      gameTitle: t.gameTitle,
-      status: t.status,
-      displayStatus: getTournamentDisplayStatus({
-        status: t.status,
-        settlementDeadline: t.settlementDeadline,
-        deadlineConfirmedAt: t.deadlineConfirmedAt,
-        participantAddresses,
-        refundClaimedPlayers,
-      }),
-      asset: t.asset,
-      entryFee: t.entryFee.toString(),
-      pool: pool.toString(),
-      totalCollected: totalCollected.toString(),
-      totalPaidOut: totalPaidOut.toString(),
-      totalRefunded: totalRefunded.toString(),
-      participantCount: t._count.participants,
-      refundClaimedCount: refundClaimedPlayers.filter((player) => participants.has(player)).length,
-      coverImageUrl: t.coverImageKey ? `/api/tournaments/${encodeURIComponent(t.id)}/cover` : null,
-    };
-  });
-
-  const nextCursor = rows.length > q.take ? (rows[q.take]?.id ?? null) : null;
-
+  const items = rows.slice(0, q.take).map(toOrganizerListItem);
+  const nextCursor = rows.length > q.take ? (items.at(-1)?.id ?? null) : null;
   return { items, nextCursor };
+}
+
+/** Distinct game titles across the organizer's own tournaments, for the Game filter. */
+export async function listOrganizerGames(userId: string): Promise<string[]> {
+  const rows = await prisma.tournament.findMany({
+    where: { organizerId: userId },
+    distinct: ["gameTitle"],
+    select: { gameTitle: true },
+    orderBy: { gameTitle: "asc" },
+  });
+  return rows.map((row) => row.gameTitle);
+}
+
+type OrganizerListRow = Prisma.TournamentGetPayload<{
+  include: {
+    _count: { select: { participants: true } };
+    participants: { select: { playerAddr: true } };
+    payouts: { select: { amount: true } };
+    events: { select: { type: true; payload: true } };
+  };
+}>;
+
+function toOrganizerListItem(t: OrganizerListRow) {
+  const participantAddresses = (t.participants ?? []).map((participant) => participant.playerAddr);
+  const refundClaims = parseRefundClaims(
+    (t.events ?? []).filter((e) => !e.type || e.type === "REFUND_CLAIMED"),
+  );
+  const sponsorship = sponsorshipTotals(t.events ?? []);
+  const refundClaimedPlayers = [...new Set(refundClaims.map((claim) => claim.player))];
+  const participants = new Set(participantAddresses);
+  const totalCollected = t.entryFee * BigInt(t._count.participants);
+  const totalPaidOut = (t.payouts ?? []).reduce((total, payout) => total + payout.amount, 0n);
+  const totalRefunded = sumRefundClaims(refundClaims);
+  const distributed = totalPaidOut + totalRefunded + sponsorship.returned;
+  const collected = totalCollected + sponsorship.funded;
+  const pool = collected > distributed ? collected - distributed : 0n;
+
+  return {
+    id: t.id,
+    name: t.name,
+    gameTitle: t.gameTitle,
+    status: t.status,
+    displayStatus: getTournamentDisplayStatus({
+      status: t.status,
+      settlementDeadline: t.settlementDeadline,
+      deadlineConfirmedAt: t.deadlineConfirmedAt,
+      participantAddresses,
+      refundClaimedPlayers,
+      maxParticipants: t.maxParticipants,
+      entryFee: t.entryFee,
+    }),
+    asset: t.asset,
+    entryFee: t.entryFee.toString(),
+    pool: pool.toString(),
+    totalCollected: totalCollected.toString(),
+    totalSponsored: sponsorship.funded.toString(),
+    sponsorReturned: sponsorship.returned.toString(),
+    totalPaidOut: totalPaidOut.toString(),
+    totalRefunded: totalRefunded.toString(),
+    participantCount: t._count.participants,
+    maxParticipants: t.maxParticipants,
+    refundClaimedCount: refundClaimedPlayers.filter((player) => participants.has(player)).length,
+    coverImageUrl: t.coverImageKey ? `/api/tournaments/${encodeURIComponent(t.id)}/cover` : null,
+  };
 }
 
 export async function listPlayerParticipations(playerAddress: string) {
@@ -468,12 +652,13 @@ export async function listPlayerParticipations(playerAddress: string) {
       tournament.payouts.find((candidate) => candidate.playerAddr === playerAddress) ?? null;
     const displayStatus = getTournamentDisplayStatus({
       status: tournament.status,
+      entryFee: tournament.entryFee,
       settlementDeadline: tournament.settlementDeadline,
       deadlineConfirmedAt: tournament.deadlineConfirmedAt,
       participantAddresses: tournament.participants.map((participant) => participant.playerAddr),
       refundClaimedPlayers: [...new Set(refundClaims.map((claim) => claim.player))],
     });
-    const refundAvailable = displayStatus === "REFUNDS_OPEN" && !refund;
+    const refundAvailable = tournament.entryFee > 0n && displayStatus === "REFUNDS_OPEN" && !refund;
     const state = refund
       ? "REFUNDED"
       : payout
@@ -521,7 +706,7 @@ export async function listPlayerParticipations(playerAddress: string) {
 
 export async function listPendingJoinSubmissions(playerAddress: string) {
   return prisma.joinSubmission.findMany({
-    where: { playerAddr: playerAddress },
+    where: { playerAddr: playerAddress, submissionStartedAt: { not: null } },
     select: { tournamentId: true, txHash: true },
     orderBy: { submittedAt: "desc" },
   });
@@ -530,6 +715,10 @@ export async function listPendingJoinSubmissions(playerAddress: string) {
 export async function buildJoin(
   id: string,
   playerAddress: string,
+  name?: string | null,
+  contactNumber?: string | null,
+  email?: string | null,
+  emailVerificationToken?: string,
 ): Promise<{ unsignedXdr: string; network: string }> {
   const t = await prisma.tournament.findUnique({ where: { id } });
   if (!t) {
@@ -544,10 +733,60 @@ export async function buildJoin(
   if (participant) {
     throw Object.assign(new Error("You are already a participant in this tournament."), {
       status: 409,
+      code: "ALREADY_JOINED",
     });
   }
+  const normalizedEmail = participantEmailSchema.parse(email);
+  // Month 2 #431: the proof must match this exact (email, tournament, wallet).
+  // Any change to one of them requires a fresh verification.
+  const context = joinVerificationContext(id, playerAddress);
+  const token = emailVerificationToken ?? "";
+  // Cheap pre-check so an unverified, expired, reused or mismatched request
+  // never reaches the escrow SDK.
+  await requireEmailVerification(normalizedEmail, token, context);
+  await assertJoinIdentityAvailable(prisma, id, playerAddress, normalizedEmail);
   const sdk = await requireCurrentEscrow(t.contractId);
-  return savePrepared(id, await sdk.buildJoin(playerAddress));
+  const prepared = await sdk.buildJoin(playerAddress);
+  const saved = await savePrepared(id, prepared);
+
+  // Consume the proof atomically with recording the join submission. Submit
+  // only accepts a transaction whose JoinSubmission carries emailVerifiedAt,
+  // so a prepared XDR without a consumed proof cannot be submitted.
+  await withJoinIdentityLock(id, async (tx) => {
+    const proof = await requireEmailVerification(normalizedEmail, token, context, tx);
+    const consumed = await tx.emailVerification.updateMany({
+      where: { id: proof.id, consumedAt: null, expiresAt: { gt: new Date() } },
+      data: { consumedAt: new Date() },
+    });
+    if (consumed.count !== 1)
+      throw new EmailVerificationError(
+        "EMAIL_VERIFICATION_REQUIRED",
+        "Your email verification expired or does not match. Verify your Gmail address again.",
+        403,
+      );
+    await assertJoinIdentityAvailable(tx, id, playerAddress, normalizedEmail);
+    await tx.joinSubmission.upsert({
+      where: { txHash: prepared.hash },
+      create: {
+        txHash: prepared.hash,
+        tournamentId: id,
+        playerAddr: playerAddress,
+        name: name?.trim() ?? null,
+        contactNumber: contactNumber?.trim() ?? null,
+        email: normalizedEmail,
+        emailVerifiedAt: proof.verifiedAt,
+        submittedAt: new Date(),
+      },
+      update: {
+        ...(name ? { name: name.trim() } : {}),
+        ...(contactNumber ? { contactNumber: contactNumber.trim() } : {}),
+        email: normalizedEmail,
+        emailVerifiedAt: proof.verifiedAt,
+      },
+    });
+  });
+
+  return saved;
 }
 
 export async function buildRefundClaim(
@@ -557,6 +796,8 @@ export async function buildRefundClaim(
 ): Promise<{ unsignedXdr: string; network: string }> {
   const t = await prisma.tournament.findUnique({ where: { id } });
   if (!t) throw Object.assign(new Error("Tournament not found"), { status: 404 });
+  if (t.entryFee === 0n)
+    throw Object.assign(new Error("Free entrants have no entry fee to refund"), { status: 409 });
   const deadlineReached =
     t.deadlineConfirmedAt != null &&
     t.settlementDeadline != null &&
@@ -566,7 +807,7 @@ export async function buildRefundClaim(
       status: 409,
     });
   }
-  const sdk = await requireCurrentEscrow(t.contractId);
+  const sdk = await requireRefundEscrow(t.contractId);
   return savePrepared(id, await sdk.buildClaimRefund(submitterAddress, playerAddress));
 }
 
@@ -627,6 +868,25 @@ export async function buildCancel(
   return savePrepared(id, await sdk.buildCancel(t.organizerAddr));
 }
 
+export async function buildSponsorship(
+  id: string,
+  userId: string,
+  action: { action: "FUND"; amount: bigint } | { action: "REFUND" },
+) {
+  const t = await prisma.tournament.findUnique({ where: { id } });
+  if (!t) throw Object.assign(new Error("Tournament not found"), { status: 404 });
+  if (t.organizerId !== userId)
+    throw Object.assign(new Error("Only the organizer can manage sponsorship"), { status: 403 });
+  if (!t.contractId)
+    throw Object.assign(new Error("Tournament has not been deployed"), { status: 409 });
+  const sdk = await requireCurrentEscrow(t.contractId);
+  const built =
+    action.action === "FUND"
+      ? await sdk.buildFundPrize(t.organizerAddr, action.amount)
+      : await sdk.buildSponsorshipRefund(t.organizerAddr);
+  return savePrepared(id, built);
+}
+
 export async function getTournamentDetail(id: string) {
   const t = await prisma.tournament.findUnique({
     where: { id },
@@ -634,29 +894,79 @@ export async function getTournamentDetail(id: string) {
       participants: { orderBy: { joinedAt: "asc" } },
       payouts: { orderBy: { rank: "asc" } },
       events: {
-        where: { type: "REFUND_CLAIMED" },
-        select: { payload: true },
+        where: { type: { in: ["REFUND_CLAIMED", "PRIZE_FUNDED", "SPONSOR_REFUNDED"] } },
+        select: { type: true, payload: true },
       },
     },
   });
 
   if (!t) return null;
 
-  const refundClaims = parseRefundClaims(t.events);
+  const refundClaims = parseRefundClaims(
+    t.events.filter((e) => !e.type || e.type === "REFUND_CLAIMED"),
+  );
+  const sponsorship = sponsorshipTotals(t.events);
   const refundClaimedPlayers = [...new Set(refundClaims.map((claim) => claim.player))];
   const refunded = sumRefundClaims(refundClaims);
   const paidOut = t.payouts.reduce((total, payout) => total + payout.amount, 0n);
-  const grossPool = t.entryFee * BigInt(t.participants.length);
-  const distributed = paidOut + refunded;
-  const pool = (grossPool > distributed ? grossPool - distributed : 0n).toString();
+  const grossPool = t.entryFee * BigInt(t.participants.length) + sponsorship.funded;
+  const distributed = paidOut + refunded + sponsorship.returned;
+  let pool = (grossPool > distributed ? grossPool - distributed : 0n).toString();
   const now = Date.now();
   let contractVersion: "CURRENT" | "UNSUPPORTED" | "UNAVAILABLE" | "PENDING" = "PENDING";
   let onChainDeadline: number | null = null;
+  let totalSponsored = sponsorship.funded.toString();
+  let sponsorReturned = sponsorship.returned.toString();
+  let lifecycleClosed = t.status !== "ACTIVE";
+  let sponsorshipReturnAvailable = false;
+  let confirmedCap: number | null = null;
+  let confirmedParticipantCount = t.participants.length;
+  let refundsSupported = false;
+  let refundStateFinished = t.status === "FINISHED";
   if (t.contractId) {
     try {
       contractVersion = await escrowVersion(t.contractId);
+      const refundSdk = await requireRefundEscrow(t.contractId).catch((error: unknown) => {
+        if ((error as { status?: number }).status === 409) return null;
+        throw error;
+      });
+      if (refundSdk) {
+        const [claims, balance, deadline, finished] = await Promise.all([
+          refundSdk.readRefundClaimedPlayers(),
+          refundSdk.readPool(t.organizerAddr),
+          refundSdk.readSettlementDeadline(t.organizerAddr),
+          refundSdk.readFinished(t.organizerAddr),
+        ]);
+        if (deadline === undefined || deadline <= 0n || deadline > 8_640_000_000_000n)
+          throw new Error("Escrow deadline is outside the supported Date range");
+        for (const player of claims)
+          if (!refundClaimedPlayers.includes(player)) refundClaimedPlayers.push(player);
+        pool = balance.toString();
+        onChainDeadline = Number(deadline);
+        refundStateFinished = finished;
+        lifecycleClosed =
+          finished || t.status === "CANCELLED" || deadline <= BigInt(Math.floor(now / 1000));
+        refundsSupported = true;
+      }
       if (contractVersion === "CURRENT") {
         const state = await escrowSdk(t.contractId).readTournament(t.organizerAddr);
+        const sdk = escrowSdk(t.contractId);
+        pool = (await sdk.readPool(t.organizerAddr)).toString();
+        totalSponsored = (state.sponsored_amount ?? sponsorship.funded).toString();
+        sponsorReturned = state.sponsorship_returned
+          ? totalSponsored
+          : sponsorship.returned.toString();
+        lifecycleClosed =
+          state.finished ||
+          state.cancelled ||
+          state.settlement_deadline <= BigInt(Math.floor(now / 1000));
+        sponsorshipReturnAvailable =
+          !state.finished &&
+          lifecycleClosed &&
+          state.sponsored_amount > 0n &&
+          !state.sponsorship_returned;
+        confirmedCap = state.max_participants ?? null;
+        confirmedParticipantCount = state.player_count ?? t.participants.length;
         const deadline = state.settlement_deadline;
         if (deadline <= 0n || deadline > 8_640_000_000_000n) {
           throw new Error("Escrow deadline is outside the supported Date range");
@@ -665,6 +975,8 @@ export async function getTournamentDetail(id: string) {
       }
     } catch {
       contractVersion = "UNAVAILABLE";
+      refundsSupported = false;
+      onChainDeadline = null;
     }
   }
 
@@ -681,12 +993,17 @@ export async function getTournamentDetail(id: string) {
         deadlineConfirmedAt: t.deadlineConfirmedAt,
         participantAddresses: t.participants.map((participant) => participant.playerAddr),
         refundClaimedPlayers,
+        maxParticipants: contractVersion === "CURRENT" ? confirmedCap : null,
+        confirmedParticipantCount,
+        entryFee: t.entryFee,
       },
       now,
     ),
     asset: t.asset,
     entryFee: t.entryFee.toString(),
     distributionBps: t.distributionBps,
+    maxParticipants: contractVersion === "CURRENT" ? confirmedCap : null,
+    confirmedParticipantCount,
     contractId: t.contractId,
     settlementDeadline: onChainDeadline,
     contractVersion,
@@ -696,24 +1013,63 @@ export async function getTournamentDetail(id: string) {
     organizerAddr: t.organizerAddr,
     refereeAddr: t.refereeAddr,
     pool,
+    totalSponsored,
+    sponsorReturned,
+    totalEntryFees: (t.entryFee * BigInt(confirmedParticipantCount)).toString(),
+    lifecycleClosed,
+    sponsorshipReturnAvailable,
     refundClaimedPlayers,
+    refundsSupported,
     participants: t.participants.map((p) => ({
       playerAddr: p.playerAddr,
+      name: p.name,
       joinedAt: p.joinedAt.toISOString(),
       joinTxHash: p.joinTxHash,
     })),
-    winners: t.payouts.map((p) => ({
-      rank: p.rank,
-      playerAddr: p.playerAddr,
-      amount: p.amount.toString(),
-      txHash: p.txHash,
-      explorerUrl: p.txHash ? explorerTxUrl(p.txHash) : null,
-    })),
+    winners: (() => {
+      const participantNameMap = new Map(t.participants.map((p) => [p.playerAddr, p.name]));
+      return t.payouts.map((p) => ({
+        rank: p.rank,
+        playerAddr: p.playerAddr,
+        name: participantNameMap.get(p.playerAddr) ?? null,
+        amount: p.amount.toString(),
+        txHash: p.txHash,
+        explorerUrl: p.txHash ? explorerTxUrl(p.txHash) : null,
+      }));
+    })(),
     refundsClaimable:
-      t.status === "CANCELLED" ||
-      (t.status === "ACTIVE" &&
-        t.deadlineConfirmedAt != null &&
-        t.settlementDeadline != null &&
-        t.settlementDeadline.getTime() <= now),
+      t.entryFee > 0n &&
+      !refundStateFinished &&
+      (t.status === "CANCELLED" ||
+        (t.status === "ACTIVE" &&
+          t.deadlineConfirmedAt != null &&
+          t.settlementDeadline != null &&
+          t.settlementDeadline.getTime() <= now)),
   };
+}
+
+export async function getOrganizerParticipants(id: string, userId: string) {
+  const t = await prisma.tournament.findUnique({
+    where: { id },
+    select: { organizerId: true },
+  });
+  if (!t) return null;
+  if (t.organizerId !== userId) {
+    throw Object.assign(
+      new Error("Only the tournament organizer can view participant contact numbers"),
+      { status: 403 },
+    );
+  }
+  const participants = await prisma.participant.findMany({
+    where: { tournamentId: id },
+    orderBy: { joinedAt: "asc" },
+  });
+  return participants.map((p) => ({
+    playerAddr: p.playerAddr,
+    name: p.name,
+    contactNumber: p.contactNumber,
+    email: p.email,
+    joinedAt: p.joinedAt.toISOString(),
+    joinTxHash: p.joinTxHash,
+  }));
 }

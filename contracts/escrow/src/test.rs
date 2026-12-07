@@ -1,6 +1,11 @@
 #![cfg(test)]
 extern crate std;
 
+#[path = "cap_test.rs"]
+mod cap_test;
+#[path = "sponsor_test.rs"]
+mod sponsor_test;
+
 use soroban_sdk::{
     symbol_short,
     testutils::{
@@ -50,6 +55,8 @@ fn create_escrow<'a>(
             entry_fee,
             distribution_bps,
             settlement_deadline,
+            &MAX_PLAYERS,
+            &0i128,
         ),
     );
     EscrowClient::new(env, &id)
@@ -350,7 +357,7 @@ fn constructor_rejects_bad_bps_sum() {
 
 #[test]
 #[should_panic(expected = "Error(Contract, #4)")] // NonPositiveEntryFee
-fn constructor_rejects_zero_entry_fee() {
+fn constructor_rejects_negative_entry_fee() {
     let env = Env::default();
     env.mock_all_auths();
     let admin = Address::generate(&env);
@@ -362,7 +369,7 @@ fn constructor_rejects_zero_entry_fee() {
         &organizer,
         &referee,
         &token_addr,
-        &0i128,
+        &-1i128,
         &bps(&env),
         &valid_deadline(&env),
     );
@@ -425,9 +432,11 @@ fn failed_constructor_rolls_back_deployment() {
                 &organizer,
                 &referee,
                 &token_addr,
-                &0i128,
+                &-1i128,
                 &bps(&env),
                 &valid_deadline(&env),
+                &MAX_PLAYERS,
+                &0i128,
             ),
         );
     }));
@@ -444,6 +453,8 @@ fn failed_constructor_rolls_back_deployment() {
             &1i128,
             &bps(&env),
             &valid_deadline(&env),
+            &MAX_PLAYERS,
+            &0i128,
         ),
     );
     assert_eq!(
@@ -570,6 +581,8 @@ fn constructor_records_exact_organizer_auth_tree() {
             1i128,
             bps(&env),
             valid_deadline(&env),
+            MAX_PLAYERS,
+            0i128,
         )
             .into_val(&env),
     );

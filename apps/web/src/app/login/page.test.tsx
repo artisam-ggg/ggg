@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import userEvent from "@testing-library/user-event";
 
@@ -40,6 +40,11 @@ vi.mock("next/link", () => ({
 vi.stubGlobal("fetch", mockFetch);
 
 import LoginPage from "./page";
+import { AuthFeedbackProvider } from "@/components/auth/AuthFeedbackProvider";
+
+function render(ui: React.ReactElement) {
+  return rtlRender(ui, { wrapper: AuthFeedbackProvider });
+}
 
 describe("/login page", () => {
   beforeEach(() => {
@@ -70,6 +75,14 @@ describe("/login page", () => {
     render(<LoginPage />);
     const link = screen.getByRole("link", { name: /register/i });
     expect(link).toHaveAttribute("href", "/register");
+  });
+
+  it("links to Forgot Password (#433)", () => {
+    render(<LoginPage />);
+    expect(screen.getByRole("link", { name: /forgot password/i })).toHaveAttribute(
+      "href",
+      "/forgot-password",
+    );
   });
 
   it("shows field-level validation error for short username without calling signIn", async () => {
@@ -162,6 +175,40 @@ describe("/login page", () => {
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith("/tournaments");
     });
+    expect(screen.getByRole("status")).toHaveTextContent("Signed in successfully. Welcome back!");
+    expect(screen.getByRole("button", { name: /opening your dashboard/i })).toBeDisabled();
+    fireEvent.submit(screen.getByLabelText(/username/i).closest("form")!);
+    expect(mockSignIn).toHaveBeenCalledOnce();
+  });
+
+  it("allows retry after a sign-in request fails without announcing success", async () => {
+    mockSignIn.mockRejectedValueOnce(new Error("Network error"));
+    render(<LoginPage />);
+    fireEvent.change(screen.getByLabelText(/username/i), { target: { value: "alice" } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "securepassword" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/check your connection/i);
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("keeps the success message visible after navigation and allows dismissal", async () => {
+    mockSignIn.mockResolvedValueOnce({ ok: true, error: null });
+    mockFetch.mockResolvedValueOnce({
+      json: async () => ({ ok: true, data: { id: "1", username: "alice", role: "ADMIN" } }),
+    });
+    const view = render(<LoginPage />);
+    fireEvent.change(screen.getByLabelText(/username/i), { target: { value: "alice" } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "securepassword" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/admin"));
+
+    view.rerender(<main>Dashboard</main>);
+    expect(screen.getByRole("status")).toHaveTextContent(/signed in successfully/i);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("identifies and captures a successful consented sign-in", async () => {

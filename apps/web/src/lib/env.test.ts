@@ -24,6 +24,39 @@ const valid: Record<string, string> = {
 };
 
 describe("parseEnv", () => {
+  it("normalizes the Gmail sender and a spaced Google app password", () => {
+    const env = parseEnv({
+      ...valid,
+      GMAIL_USER: " Sender@Gmail.com ",
+      GMAIL_APP_PASSWORD: "abcd efgh ijkl mnop",
+    });
+    expect(env.GMAIL_USER).toBe("sender@gmail.com");
+    expect(env.GMAIL_APP_PASSWORD).toBe("abcdefghijklmnop");
+  });
+  it("rejects an invalid Gmail sender or app password", () => {
+    expect(() => parseEnv({ ...valid, GMAIL_USER: "sender@example.com" })).toThrowError(
+      /GMAIL_USER/,
+    );
+    expect(() => parseEnv({ ...valid, GMAIL_APP_PASSWORD: "ordinary-password" })).toThrowError(
+      /GMAIL_APP_PASSWORD/,
+    );
+  });
+  it("allows blank Gmail settings so delivery can fail closed when not configured", () => {
+    const env = parseEnv({ ...valid, GMAIL_USER: "", GMAIL_APP_PASSWORD: "" });
+    expect(env.GMAIL_USER).toBeUndefined();
+    expect(env.GMAIL_APP_PASSWORD).toBeUndefined();
+  });
+  it("rejects configured passwords that the login form cannot accept", () => {
+    expect(() => parseEnv({ ...valid, ADMIN_PASSWORD: "123456789" })).toThrowError(
+      /ADMIN_PASSWORD/,
+    );
+  });
+  it("normalizes the configured username using the login rules", () => {
+    expect(parseEnv({ ...valid, ADMIN_USERNAME: "  admin  " }).ADMIN_USERNAME).toBe("admin");
+    expect(() => parseEnv({ ...valid, ADMIN_USERNAME: "invalid username" })).toThrowError(
+      /ADMIN_USERNAME/,
+    );
+  });
   it("parses a complete valid environment", () => {
     const env = parseEnv(valid);
     expect(env.STELLAR_NETWORK).toBe("testnet");

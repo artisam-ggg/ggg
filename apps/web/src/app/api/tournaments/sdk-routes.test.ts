@@ -1,6 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StrKey } from "@stellar/stellar-sdk";
 
+vi.mock("@/server/services/email-verification", () => ({
+  requireEmailVerification: vi.fn(async () => ({ verifiedAt: new Date() })),
+  EmailVerificationError: class EmailVerificationError extends Error {
+    constructor(
+      readonly code: string,
+      message: string,
+      readonly status = 400,
+    ) {
+      super(message);
+    }
+  },
+}));
+
 const tournamentId = "c123456789012345678901234";
 const address = (n: number) => StrKey.encodeEd25519PublicKey(Buffer.alloc(32, n));
 const organizer = address(1);
@@ -38,6 +51,8 @@ vi.mock("@/lib/env", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   prisma: {
+    $queryRaw: vi.fn(async () => []),
+    $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(prisma)),
     tournament: {
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         mocks.row = {
@@ -66,9 +81,22 @@ vi.mock("@/lib/db", () => ({
       }),
     },
     participant: { findUnique: vi.fn(async () => null), upsert: mocks.participantUpsert },
+    emailVerification: { updateMany: vi.fn(async () => ({ count: 1 })) },
     joinSubmission: {
-      upsert: vi.fn(async () => ({ submittedAt: new Date("2026-09-22T00:00:00Z") })),
+      findUnique: vi.fn(async () => ({
+        submittedAt: new Date("2026-09-22T00:00:00Z"),
+        email: "player@gmail.com",
+        emailVerifiedAt: new Date(),
+        tournamentId,
+        playerAddr: players[0],
+      })),
+      upsert: vi.fn(async () => ({
+        submittedAt: new Date("2026-09-22T00:00:00Z"),
+        email: "player@gmail.com",
+        emailVerifiedAt: new Date(),
+      })),
       deleteMany: mocks.joinSubmissionDelete,
+      update: vi.fn(),
     },
   },
 }));
@@ -111,6 +139,10 @@ vi.mock("@/lib/stellar/escrow-sdk", () => {
     })),
     validateSignedXdr: mocks.validate,
     readTournament: mocks.readTournament,
+    readPool: vi.fn(async () => 50n),
+    readRefundClaimedPlayers: vi.fn(async () => [] as string[]),
+    readSettlementDeadline: vi.fn(async () => 1_800_000_000n),
+    readFinished: vi.fn(async () => false),
     submit: mocks.submit,
     lookup: mocks.lookup,
   };
@@ -121,6 +153,7 @@ vi.mock("@/lib/stellar/escrow-sdk", () => {
     escrowToken: vi.fn(() => "CTOKEN"),
     escrowVersion: vi.fn(async () => "CURRENT"),
     requireCurrentEscrow: mocks.requireCurrent,
+    requireRefundEscrow: mocks.requireCurrent,
     savePrepared: mocks.saved,
     findPrepared: mocks.prepared,
     forgetPrepared: mocks.forgetPrepared,
@@ -160,6 +193,11 @@ import { withIdempotency } from "@/server/services/idempotency";
 import { assertSameOrigin, CsrfError } from "@/lib/csrf";
 import { rateLimit } from "@/lib/rate-limit";
 import { getTournamentDisplayStatus } from "@/server/services/tournaments";
+import { prisma } from "@/lib/db";
+import {
+  requireEmailVerification,
+  EmailVerificationError,
+} from "@/server/services/email-verification";
 
 const ctx = { params: Promise.resolve({ id: tournamentId }) };
 const deadline = Math.floor(Date.now() / 1000) + 2 * 60 * 60;
@@ -172,7 +210,11 @@ function request(path: string, body: unknown, extra: Record<string, string> = {}
       "idempotency-key": "key",
       ...extra,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(
+      path.endsWith("/join") && body && typeof body === "object"
+        ? { emailVerificationToken: "a".repeat(64), ...body }
+        : body,
+    ),
   }) as never;
 }
 const signed = { signedXdr: "AAAAAgAAAAA=", intent: "deploy" };
@@ -202,7 +244,7 @@ beforeEach(() => {
   mocks.submitResult = { hash: "hash", status: "SUCCESS", contractId: "CCONTRACT" };
   mocks.submit.mockImplementation(async () => mocks.submitResult);
   mocks.lookup.mockResolvedValue({ hash: "hash", status: "PENDING" });
-  mocks.requireCurrent.mockReturnValue(mocks.built());
+  mocks.requireCurrent.mockResolvedValue(mocks.built());
   mocks.saved.mockImplementation(async () => ({ unsignedXdr: "BUILT", network: "testnet" }));
   mocks.prepared.mockImplementation(async (_id, _xdr, intent) => ({
     xdr: "BUILT",
@@ -220,6 +262,236 @@ beforeEach(() => {
 });
 
 describe("SDK-backed tournament routes", () => {
+  it("identifies duplicate wallet entries separately from other join conflicts", async () => {
+    vi.mocked(prisma.participant.findUnique).mockResolvedValueOnce({
+      playerAddr: players[0],
+      tournamentId,
+    } as never);
+    const response = await join(
+      request(`/${tournamentId}/join`, {
+        playerAddress: players[0],
+        name: "Player 1",
+        contactNumber: "+1234567890",
+        email: "player@gmail.com",
+      }),
+      ctx,
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ ok: false, error: { code: "ALREADY_JOINED" } });
+    expect(prisma.participant.findUnique).toHaveBeenCalledWith({
+      where: { tournamentId_playerAddr: { tournamentId, playerAddr: players[0] } },
+    });
+    expect(mocks.built().buildJoin).not.toHaveBeenCalled();
+    expect(prisma.joinSubmission.upsert).not.toHaveBeenCalled();
+  });
+
+  it("does not prepare a join without valid email ownership proof", async () => {
+    vi.mocked(requireEmailVerification).mockRejectedValueOnce(
+      new EmailVerificationError("EMAIL_VERIFICATION_REQUIRED", "Verify your Gmail", 403),
+    );
+    const response = await join(
+      request(`/${tournamentId}/join`, {
+        playerAddress: players[0],
+        name: "Player 1",
+        contactNumber: "+1234567890",
+        email: "player@gmail.com",
+      }),
+      ctx,
+    );
+    expect(response.status).toBe(403);
+    expect(mocks.built().buildJoin).not.toHaveBeenCalled();
+  });
+
+  describe("join email verification gate (#431)", () => {
+    const joinBody = {
+      playerAddress: players[0],
+      name: "Player 1",
+      contactNumber: "+1234567890",
+      email: "player@gmail.com",
+    };
+
+    it("checks the proof against the exact (email, tournament, wallet) before and while consuming it", async () => {
+      vi.mocked(requireEmailVerification).mockResolvedValue({
+        id: "proof",
+        verifiedAt: new Date(),
+      } as never);
+      const response = await join(request(`/${tournamentId}/join`, joinBody), ctx);
+      expect(response.status).toBe(200);
+      const context = `join:${tournamentId}:${players[0]}`;
+      expect(vi.mocked(requireEmailVerification).mock.calls).toEqual([
+        ["player@gmail.com", "a".repeat(64), context],
+        ["player@gmail.com", "a".repeat(64), context, prisma],
+      ]);
+      expect(prisma.emailVerification.updateMany).toHaveBeenCalledWith({
+        where: { id: "proof", consumedAt: null, expiresAt: { gt: expect.any(Date) } },
+        data: { consumedAt: expect.any(Date) },
+      });
+      expect(mocks.built().buildJoin).toHaveBeenCalledOnce();
+      expect(prisma.joinSubmission.upsert).toHaveBeenCalledOnce();
+      vi.mocked(requireEmailVerification).mockReset();
+      vi.mocked(requireEmailVerification).mockImplementation(
+        async () => ({ verifiedAt: new Date() }) as never,
+      );
+    });
+
+    it.each([
+      "expired",
+      "reused",
+      "mismatched email",
+      "mismatched wallet",
+      "mismatched tournament",
+    ])("a %s proof never reaches transaction preparation or signing", async () => {
+      vi.mocked(requireEmailVerification).mockRejectedValueOnce(
+        new EmailVerificationError(
+          "EMAIL_VERIFICATION_REQUIRED",
+          "Your email verification expired or does not match.",
+          403,
+        ),
+      );
+      const response = await join(request(`/${tournamentId}/join`, joinBody), ctx);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({
+        error: { code: "EMAIL_VERIFICATION_REQUIRED" },
+      });
+      expect(mocks.built().buildJoin).not.toHaveBeenCalled();
+      expect(prisma.emailVerification.updateMany).not.toHaveBeenCalled();
+      expect(prisma.joinSubmission.upsert).not.toHaveBeenCalled();
+    });
+
+    it("a proof consumed by a concurrent prepare cannot be recorded for submission", async () => {
+      vi.mocked(prisma.emailVerification.updateMany).mockResolvedValueOnce({ count: 0 });
+      const response = await join(request(`/${tournamentId}/join`, joinBody), ctx);
+      expect(response.status).toBe(403);
+      expect(prisma.joinSubmission.upsert).not.toHaveBeenCalled();
+    });
+
+    it("a prepared join without a verified submission record cannot be submitted", async () => {
+      vi.mocked(prisma.joinSubmission.findUnique).mockResolvedValueOnce(null);
+      const response = await deployOrSubmit(
+        request(`/${tournamentId}/submit`, { ...signed, intent: "join" }),
+        ctx,
+      );
+      expect(response.status).toBe(403);
+      expect(mocks.participantUpsert).not.toHaveBeenCalled();
+    });
+
+    it("a join submitted from a different wallet than the verified one is rejected", async () => {
+      vi.mocked(prisma.joinSubmission.findUnique).mockResolvedValueOnce({
+        submittedAt: new Date(),
+        email: "player@gmail.com",
+        emailVerifiedAt: new Date(),
+        tournamentId,
+        playerAddr: players[1],
+      } as never);
+      const response = await deployOrSubmit(
+        request(`/${tournamentId}/submit`, { ...signed, intent: "join" }),
+        ctx,
+      );
+      expect(response.status).toBe(403);
+      expect(mocks.participantUpsert).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    ["email", "EMAIL_ALREADY_JOINED"],
+    ["pending_wallet", "JOIN_PENDING"],
+  ])("blocks a reused %s before asking for a transaction signature", async (kind, code) => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ kind }]);
+    const response = await join(
+      request(`/${tournamentId}/join`, {
+        playerAddress: players[0],
+        name: "Player 1",
+        contactNumber: "+1234567890",
+        email: "player@gmail.com",
+      }),
+      ctx,
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code } });
+    expect(mocks.built().buildJoin).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the Gmail reservation before broadcasting a previously prepared join", async () => {
+    // First query acquires the lock; the second checks the identity under that lock.
+    vi.mocked(prisma.$queryRaw)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ kind: "email" }]);
+    const response = await deployOrSubmit(
+      request(`/${tournamentId}/submit`, { ...signed, intent: "join" }),
+      ctx,
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: { code: "EMAIL_ALREADY_JOINED" } });
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(prisma.joinSubmission.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects a signed join with unverified preparation metadata before submission", async () => {
+    vi.mocked(prisma.joinSubmission.findUnique).mockResolvedValueOnce({
+      email: "player@gmail.com",
+      emailVerifiedAt: null,
+      tournamentId,
+      playerAddr: players[0],
+    } as never);
+    const response = await deployOrSubmit(
+      request(`/${tournamentId}/submit`, { ...signed, intent: "join" }),
+      ctx,
+    );
+    expect(response.status).toBe(403);
+    expect(mocks.submit).not.toHaveBeenCalled();
+  });
+  it.each([undefined, "", "invalid"])(
+    "rejects a missing or invalid join email %s",
+    async (email) => {
+      const response = await join(
+        request(`/${tournamentId}/join`, {
+          playerAddress: players[0],
+          name: "Player 1",
+          contactNumber: "+1234567890",
+          email,
+        }),
+        ctx,
+      );
+      expect(response.status).toBe(400);
+      expect(mocks.built().buildJoin).not.toHaveBeenCalled();
+    },
+  );
+
+  it("persists private email through transaction preparation and confirmation", async () => {
+    const response = await join(
+      request(`/${tournamentId}/join`, {
+        playerAddress: players[0],
+        name: "Player 1",
+        contactNumber: "+1234567890",
+        email: " player@gmail.com ",
+      }),
+      ctx,
+    );
+    expect(response.status).toBe(200);
+    expect(prisma.joinSubmission.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ email: "player@gmail.com" }),
+        update: expect.objectContaining({ email: "player@gmail.com" }),
+      }),
+    );
+    vi.mocked(prisma.joinSubmission.findUnique).mockResolvedValueOnce({
+      submittedAt: new Date("2026-09-22T00:00:00Z"),
+      email: "player@gmail.com",
+      emailVerifiedAt: new Date(),
+      tournamentId,
+      playerAddr: players[0],
+    } as never);
+    expect(
+      (await deployOrSubmit(request(`/${tournamentId}/submit`, { ...signed, intent: "join" }), ctx))
+        .status,
+    ).toBe(200);
+    expect(mocks.participantUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ email: "player@gmail.com" }),
+        update: expect.objectContaining({ email: "player@gmail.com" }),
+      }),
+    );
+  });
   it("creates one prepared constructor and activates only after confirmed deployment", async () => {
     const created = await create(
       request("", {
@@ -245,7 +517,17 @@ describe("SDK-backed tournament routes", () => {
 
   it("builds a join and records a participant only after confirmation", async () => {
     expect(
-      (await join(request(`/${tournamentId}/join`, { playerAddress: players[0] }), ctx)).status,
+      (
+        await join(
+          request(`/${tournamentId}/join`, {
+            playerAddress: players[0],
+            name: "Player 1",
+            contactNumber: "+1234567890",
+            email: "player@gmail.com",
+          }),
+          ctx,
+        )
+      ).status,
     ).toBe(200);
     mocks.submitResult = { hash: "hash", status: "FAILED" };
     expect(
@@ -298,7 +580,36 @@ describe("SDK-backed tournament routes", () => {
 
     expect(response.status).toBe(504);
     expect(mocks.joinSubmissionDelete).not.toHaveBeenCalled();
+    expect(prisma.joinSubmission.update).toHaveBeenCalledWith({
+      where: { txHash: "hash" },
+      data: { submissionStartedAt: expect.any(Date) },
+    });
   });
+
+  it.each(["PENDING", "SUCCESS", "FAILED"])(
+    "reconciles an already-started join with status %s without rebroadcasting",
+    async (status) => {
+      vi.mocked(prisma.joinSubmission.findUnique).mockResolvedValueOnce({
+        tournamentId,
+        playerAddr: players[0],
+        email: "player@gmail.com",
+        emailVerifiedAt: new Date(),
+        submittedAt: new Date(),
+        submissionStartedAt: new Date(),
+      } as never);
+      mocks.lookup.mockResolvedValueOnce({ hash: "hash", status });
+      const response = await deployOrSubmit(
+        request(`/${tournamentId}/submit`, { ...signed, intent: "join" }),
+        ctx,
+      );
+      expect(response.status).toBe(status === "PENDING" ? 504 : status === "FAILED" ? 422 : 200);
+      expect(mocks.lookup).toHaveBeenCalledWith("hash", "join");
+      expect(mocks.submit).not.toHaveBeenCalled();
+      if (status === "PENDING") expect(mocks.joinSubmissionDelete).not.toHaveBeenCalled();
+      if (status === "SUCCESS") expect(mocks.participantUpsert).toHaveBeenCalledOnce();
+      if (status === "FAILED") expect(mocks.joinSubmissionDelete).toHaveBeenCalledOnce();
+    },
+  );
 
   it("keeps a deployment draft pending when confirmation is uncertain", async () => {
     Object.assign(mocks.row!, {
@@ -526,7 +837,7 @@ describe("SDK-backed tournament routes", () => {
     expect(mocks.built().buildClaimRefund).toHaveBeenCalledWith(players[1], players[0]);
   });
 
-  it("maps a refund asset simulation failure without exposing it to the user", async () => {
+  it("does not misreport a generic refund simulation failure as an asset mismatch", async () => {
     const diagnostic = vi.spyOn(console, "error").mockImplementation(() => undefined);
     mocks
       .built()
@@ -546,15 +857,49 @@ describe("SDK-backed tournament routes", () => {
     expect(await response.json()).toEqual({
       ok: false,
       error: {
-        code: "ASSET_MISMATCH",
-        message: "The refund transaction does not use the asset required by this tournament.",
+        code: "SIMULATION_FAILED",
+        message: "The refund could not be simulated. Refresh the tournament status and try again.",
       },
     });
-    expect(diagnostic).toHaveBeenCalledWith(
-      "Refund asset simulation failed",
-      expect.objectContaining({ code: "SIMULATION_FAILED", tournamentId }),
-    );
+    expect(diagnostic).not.toHaveBeenCalled();
     diagnostic.mockRestore();
+  });
+
+  it("reports an already paid refund as a conflict rather than a wrong asset", async () => {
+    mocks
+      .built()
+      .buildClaimRefund.mockRejectedValueOnce(
+        new EscrowSdkError("REFUND_ALREADY_CLAIMED", "This player's refund has already been paid"),
+      );
+    const response = await refund(
+      request(`/${tournamentId}/refund`, {
+        playerAddress: players[0],
+        submitterAddress: players[0],
+      }),
+      ctx,
+    );
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("REFUND_ALREADY_CLAIMED");
+  });
+
+  it("reconciles missed refund events from a known older escrow without blocking remaining claims", async () => {
+    const { escrowVersion } = await import("@/lib/stellar/escrow-sdk");
+    vi.mocked(escrowVersion).mockResolvedValueOnce("UNSUPPORTED");
+    mocks.built().readRefundClaimedPlayers.mockResolvedValueOnce([players[0], players[2]]);
+    mocks
+      .built()
+      .readSettlementDeadline.mockResolvedValueOnce(BigInt(Math.floor(Date.now() / 1000) - 60));
+    mocks.built().readPool.mockResolvedValueOnce(30n);
+    const response = await detail(
+      new Request(`http://localhost:3000/api/tournaments/${tournamentId}`) as never,
+      ctx,
+    );
+    const { data } = await response.json();
+    expect(data.refundClaimedPlayers).toEqual([players[0], players[2]]);
+    expect(data.refundsSupported).toBe(true);
+    expect(data.refundsClaimable).toBe(true);
+    expect(data.pool).toBe("30");
+    expect(data.contractVersion).toBe("UNSUPPORTED");
   });
 
   it("marks finalize and cancel only after confirmed SDK submissions", async () => {
@@ -617,7 +962,17 @@ describe("SDK-backed tournament routes", () => {
       Object.assign(new Error("Unsupported legacy ABI"), { status: 409 }),
     );
     expect(
-      (await join(request(`/${tournamentId}/join`, { playerAddress: players[0] }), ctx)).status,
+      (
+        await join(
+          request(`/${tournamentId}/join`, {
+            playerAddress: players[0],
+            name: "Player 1",
+            contactNumber: "+1234567890",
+            email: "player@gmail.com",
+          }),
+          ctx,
+        )
+      ).status,
     ).toBe(409);
   });
 
@@ -668,7 +1023,7 @@ describe("SDK-backed tournament routes", () => {
     expect(mocks.participantUpsert).toHaveBeenCalledOnce();
   });
 
-  it.each(["deploy", "cancel", "claim_refund"] as const)(
+  it.each(["deploy", "cancel"] as const)(
     "requires an app session for %s submission",
     async (intent) => {
       vi.mocked(requireUser).mockRejectedValueOnce(new AuthError("Authentication required", 401));
@@ -681,15 +1036,18 @@ describe("SDK-backed tournament routes", () => {
     },
   );
 
-  it("submits a wallet-signed referee finalization without an app session", async () => {
-    const response = await deployOrSubmit(
-      request(`/${tournamentId}/submit`, { ...signed, intent: "finalize" }),
-      ctx,
-    );
-    expect(response.status).toBe(200);
-    expect(requireUser).not.toHaveBeenCalled();
-    expect(mocks.validate).toHaveBeenCalledOnce();
-  });
+  it.each(["finalize", "claim_refund"] as const)(
+    "submits a wallet-signed %s without an app session",
+    async (intent) => {
+      const response = await deployOrSubmit(
+        request(`/${tournamentId}/submit`, { ...signed, intent }),
+        ctx,
+      );
+      expect(response.status).toBe(200);
+      expect(requireUser).not.toHaveBeenCalled();
+      expect(mocks.validate).toHaveBeenCalledOnce();
+    },
+  );
 
   it("rejects oversized submit bodies before authentication or submission", async () => {
     const response = await deployOrSubmit(
@@ -728,14 +1086,28 @@ describe("SDK-backed tournament routes", () => {
     expect(keys[0]).toContain(`${tournamentId}:finalize:`);
   });
 
-  it("scopes non-deployment idempotency results to the user and intent", async () => {
+  it("scopes public refund claim idempotency to the signed transaction", async () => {
     const body = { ...signed, intent: "claim_refund" };
+    await deployOrSubmit(request(`/${tournamentId}/submit`, body), ctx);
+    await deployOrSubmit(request(`/${tournamentId}/submit`, body), ctx);
+    await deployOrSubmit(
+      request(`/${tournamentId}/submit`, { ...body, signedXdr: "AAAAAgAAAAB=" }),
+      ctx,
+    );
+    const keys = vi.mocked(withIdempotency).mock.calls.map(([key]) => key);
+    expect(keys[0]).toBe(keys[1]);
+    expect(keys[2]).not.toBe(keys[0]);
+    expect(keys[0]).toContain(`${tournamentId}:claim_refund:`);
+  });
+
+  it("scopes non-deployment idempotency results to the user and intent", async () => {
+    const body = { ...signed, intent: "cancel" };
     await deployOrSubmit(request(`/${tournamentId}/submit`, body), ctx);
     mocks.userId = "other";
     await deployOrSubmit(request(`/${tournamentId}/submit`, body), ctx);
     expect(vi.mocked(withIdempotency).mock.calls.map(([key]) => key)).toEqual([
-      `${tournamentId}:owner:claim_refund:key`,
-      `${tournamentId}:other:claim_refund:key`,
+      `${tournamentId}:owner:cancel:key`,
+      `${tournamentId}:other:cancel:key`,
     ]);
   });
 
@@ -756,7 +1128,19 @@ describe("SDK-backed tournament routes", () => {
       "submit",
       () => deployOrSubmit(request(`/${tournamentId}/submit`, { ...signed, intent: "join" }), ctx),
     ],
-    ["join", () => join(request(`/${tournamentId}/join`, { playerAddress: players[0] }), ctx)],
+    [
+      "join",
+      () =>
+        join(
+          request(`/${tournamentId}/join`, {
+            playerAddress: players[0],
+            name: "Player 1",
+            contactNumber: "+1234567890",
+            email: "player@gmail.com",
+          }),
+          ctx,
+        ),
+    ],
     [
       "finalize",
       () =>

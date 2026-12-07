@@ -1,0 +1,265 @@
+# Month 2 Sprint Progress Log
+
+Daily standup and progress-report record for the Month 2 Instawards sprint
+(Testnet only; nothing here is production traction). One entry per working day,
+newest last. Each entry lists what was done, what is next, and blockers, with
+the issue, branch and commit references a reviewer can follow.
+
+Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
+[evidence-checklist.md](./evidence-checklist.md)
+
+## Status board
+
+| Week · Day | Date (2026) | Issue | Title                                                         | Status    | Branch                              |
+| ---------- | ----------- | ----- | ------------------------------------------------------------- | --------- | ----------------------------------- |
+| W1 · D1    | Wed Dec 2   | #429  | Release baseline, email provider/sender, validation script    | ☑ Closed  | `429-m2-baseline-email-delivery`    |
+| W1 · D2    | Thu Dec 3   | #430  | Read-only Testnet readiness check in Join/Create guidance     | ☑ Closed  | `430-testnet-readiness-check`       |
+| W1 · D3    | Fri Dec 4   | #431  | Player email verification bound to email, tournament, wallet  | ☑ Closed  | `431-join-email-wallet-binding`     |
+| W1 · D4    | Sat Dec 5   | #432  | Verification resend/abuse controls, organizer-email enrollment | ☑ Closed  | `432-verification-abuse-organizer-email` |
+| W1 · D5    | Sun Dec 6   | #433  | Forgot Password + reset with session revocation; D1 evidence  | ☑ Closed  | `433-password-reset-d1-evidence`    |
+| W2 · D1    | Mon Dec 7   | #434  | Owner-only dashboard search and combined filters              | ☑ Closed  | `434-organizer-dashboard-search-filters` |
+
+## Week 1 — Deliverable 1: Onboarding and account access
+
+### W1 · D1 — #429 Release baseline, email delivery log, rate limits
+
+**Done**
+
+- `EmailDelivery` model + migration `20261202000000_email_delivery`: provider
+  acceptance (`acceptedAt`) stored separately from observed receipt (`receivedAt`).
+- Verification email routed through `deliverEmail()`.
+- Email/recovery rate limits centralised in `rate-limit-policies.ts`.
+- Baseline, Testnet config, provider decision, sprint calendar, organizer
+  email migration path, validation task script and evidence checklist committed
+  under `docs/month-2/`.
+- Commit `83e551d` on `429-m2-baseline-email-delivery`; merged to `develop` via PR #449.
+
+**Carry-over (needs people, not code)**
+
+- Chapter Lead decision rows in [baseline.md §1](./baseline.md) still pending.
+- Push the `m2-baseline` tag; send a test email to a controlled inbox and record
+  the `ACCEPTED` → `receivedAt` delivery row.
+
+### W1 · D2 — #430 Read-only Testnet readiness check
+
+**Done**
+
+- `TestnetReadinessPanel` in Join (`JoinCard`) and Create
+  (`CreateTournamentForm`) guidance: wallet address, network, Testnet XLM
+  balance and RPC availability, each ok / failure with recovery guidance.
+- Strictly read-only: wallet reads use only `isConnected`, `isAllowed`,
+  `getAddress`, `getNetwork` (`lib/wallet-readiness.ts`); never
+  `requestAccess`, signing, funding or transaction preparation.
+- `GET /api/readiness` probes RPC `getHealth` and the Horizon native balance
+  with a 4s timeout; rate-limited per IP (`readinessIp`, 60/min).
+- Recovery guidance for disconnected wallet, wrong network, low/unfunded
+  Testnet XLM (Friendbot link; GGG never funds) and RPC failure/timeout.
+- Mobile: single-column list, 44px Re-check target. Keyboard: Re-check is a
+  native button with visible focus; summary is announced via `aria-live`;
+  states are text, not colour only. Re-checks when the tab regains focus
+  (returning from Varial).
+- Copy review: role, lifecycle, fee and refund guidance (`Guidelines`,
+  `WalletActionNotice`) unchanged from baseline; refund paths untouched.
+- Tests: 54 new tests (`testnet-readiness`, `wallet-readiness`, readiness
+  probes, `/api/readiness` route, panel component incl. keyboard re-check and
+  "never signs" assertions). Tournament component suite: 261/261.
+- PR #451 (into `develop`).
+
+**Evidence still to capture**
+
+- Readiness-matrix screenshots (mobile + desktop) and a keyboard walkthrough on
+  the Testnet URL.
+
+**Blockers:** none.
+
+### W1 · D3 — #431 Player email verification bound to email, tournament and wallet
+
+**Done**
+
+- Join verification is bound to **(email, tournament, wallet)**: a join
+  challenge now requires `playerAddress`; context is
+  `join:{tournamentId}:{walletAddress}`. Codes and tokens stay hashed only.
+- Single use with atomic consumption: `buildJoin` pre-checks the proof (so a bad
+  proof never reaches the escrow SDK), then re-checks and consumes it
+  (`consumedAt`) in the same transaction that records the verified
+  `JoinSubmission`. Submit still rejects any join without that record or signed
+  by a different wallet.
+- Join modal re-ordered: Details → Connect wallet (address only, no signing) →
+  Verify email for that wallet → Approve entry → Confirmation. States covered:
+  request code, enter code, verified, expired, wallet-changed mismatch →
+  re-verify, consumed-after-failed-sign → re-verify.
+- Players stay account-free; verification grants no wallet authority. Refund
+  flow untouched (refund route tests unchanged and passing).
+- Copy updated: player guide, join hint, progress modal, `docs/email-verification.md`,
+  `docs/freighter-mobile.md` QA steps.
+- Tests: new gate tests (valid / expired / reused / mismatched email, wallet,
+  tournament / concurrent consume / unverified or wrong-wallet submit), wallet
+  binding in the modal and card, re-verify after wallet change and after a
+  consumed proof. Full web suite: 1259 passed; 1 pre-existing failure
+  (`prisma/seed.test.ts` needs a live database).
+
+- PR #452 (stacked on #451; retarget to `develop` after #451 merges).
+
+**Deploy note**
+
+- Proofs issued before this release without a wallet (`join:{tournamentId}`) are
+  no longer accepted. Anyone mid-join at deploy time must verify again.
+
+**Evidence still to capture**
+
+- A real inbox receiving the verification email (redacted sample) and a short
+  verify → sign demo on the Testnet URL.
+
+**Blockers:** none.
+
+### W1 · D4 — #432 Verification resend/abuse controls and organizer-email enrollment
+
+Worked Thu Dec 3, ahead of the scheduled Sat Dec 5.
+
+**Done**
+
+- Layered send throttling, all failing closed: per IP, per Gmail inbox
+  (dot/+ aliases share a key), new **per wallet** for player joins
+  (`emailVerificationWallet`, 5/h, across inboxes), **per account** for
+  organizer enrollment (`organizerEmailEnrollment`), plus the 60s resend
+  cooldown. Redis keys hold hashes only, never emails or wallets.
+- Every throttled request returns one generic `429` message that doesn't say
+  which limit was hit or whether an account, email or wallet exists. The
+  existing 5-attempt cap per code is unchanged.
+- The resend button counts down after each send, and now also after a throttled
+  `429`.
+- New organizers: signup already required a verified Gmail (no change).
+- Existing organizers: a dismissible dashboard prompt and an `/account` page to
+  add or change a verified Gmail. Codes are bound to
+  `organizer-enrollment:{userId}` from the session. `PUT /api/auth/me/email`
+  consumes the proof and sets `email` + `emailVerifiedAt` in one transaction.
+  No backfill. Enrollment never blocks sign-in or wallet actions.
+- Email change needs a fresh proof for the new address. An address on another
+  account gets a generic `409 EMAIL_UNAVAILABLE`, and nothing changes.
+- Docs: [organizer-email-migration.md](./organizer-email-migration.md)
+  implementation section; [baseline.md §6](./baseline.md) limits table.
+- Tests: throttle tests (wallet, account, generic message across all limits),
+  enrollment binding, `/api/auth/me/email` route, service, Postgres integration
+  test for legacy rows, settings/prompt/nav components, `/account` protection,
+  countdown on 429. Full web suite: 1289 passed; 1 pre-existing failure
+  (`prisma/seed.test.ts` needs a live database).
+- Branched from `staging`; PR into `staging`.
+
+**Evidence still to capture**
+
+- Enrollment screenshots (prompt, `/account` before/after, change email) and the
+  unenrolled-organizer count before and after, on the Testnet URL.
+
+**Known limit**
+
+- Email uniqueness is exact-address. Gmail aliases of one inbox could be put on
+  two accounts. Raise it if needed before #433 sends resets.
+
+**Blockers:** none.
+
+### W1 · D5 — #433 Forgot Password, password reset with session revocation; D1 evidence
+
+Worked Fri Dec 4, ahead of the scheduled Sun Dec 6.
+
+**Done**
+
+- `/forgot-password` (linked from `/login`) takes a username or email.
+  `POST /api/auth/password-reset/request` always returns one message; the
+  lookup, token write and email run after the response (`after()`), so neither
+  body nor timing shows whether an account matched.
+- Links go only to a verified organizer email (`emailVerifiedAt` set). New
+  `PasswordResetToken` table (migration `20261204000000_password_reset_tokens`):
+  SHA-256 hash only, 30-minute expiry, single use (`usedAt`), and a new request
+  replaces earlier links. The raw token is only in the link's `#fragment`, and
+  `/reset-password` strips it from the address bar.
+- Reset enforces the existing `passwordSchema`, consumes the token and writes
+  the new hash in one transaction, and revokes every session before the write
+  (a Redis failure aborts with the password unchanged) and again after it.
+- Limits from baseline §6: `passwordResetRequestIp` (generic `429`),
+  `passwordResetRequestAccount` (silent, so it can't probe accounts),
+  `passwordResetConfirmIp`. All fail closed.
+- D1 evidence package: [d1-evidence.md](./d1-evidence.md) maps every SOW §4.3
+  D1 criterion to tests/docs, with the reset matrix and the "verification is not
+  wallet authority" statement. Checklist and migration doc updated.
+- Tests: validation, service, both routes, both pages, login link, plus a
+  Postgres/Redis integration test (two live sessions invalid after reset, token
+  reuse/expiry, link replacement, unverified email, 3/h account limit), and the
+  reset email template. Full web suite: 1337 passed; 1 pre-existing failure
+  (`prisma/seed.test.ts` needs a live database). `JoinCard.mobile.test.tsx`
+  timed out twice in one full run under load; it passes 7/7 alone, with and
+  without this change. The integration test runs in CI; not run locally
+  (Docker down).
+- Branched from `staging`; PR #456 into `staging`.
+
+**Evidence still to capture**
+
+- Redacted reset email from a controlled inbox, and a two-browser recording
+  (reset in one, the other signed out) on the Testnet URL.
+- All D1 manual captures listed in [d1-evidence.md](./d1-evidence.md).
+
+**Deploy note**
+
+- Run `prisma migrate deploy` for `PasswordResetToken` before the new routes go live.
+
+**Known limit**
+
+- Email uniqueness is still exact-address (see D4). A reset by email looks up
+  the exact address; a Gmail alias of a stored address gets the generic
+  response and no email. Username lookup is unaffected.
+
+**Blockers:** none.
+
+## Week 2 — Deliverable 2: Organizer dashboard and payout review
+
+### W2 · D1 — #434 Owner-only dashboard search and combined filters
+
+Worked Mon Dec 7, as scheduled.
+
+**Done**
+
+- Search on `/tournaments` matches tournament name or game (contains,
+  case-insensitive) or an exact tournament ID.
+- Combined filters: status, game (a list of the organizer's own games, from
+  `listOrganizerGames`), asset, settlement-deadline date range, confirmed-prize
+  range, and the existing entry-fee range. Every filter is kept on "Load more".
+- Deadline dates are inclusive calendar days in the displayed timezone. The form
+  sends `tz` (browser zone, or the zone in the URL) and the server converts each
+  day to UTC (`src/lib/time-zone.ts`): `gte` local midnight, `lt` next local
+  midnight. Handles +8, −5, +5:30 and DST days.
+- Confirmed prize = the latest confirmed pool shown on the card: confirmed
+  entries + confirmed sponsorship − confirmed payouts/refunds/sponsor returns. It
+  is computed from ledger events, so a prize range is applied after the
+  owner-scoped query and that filtered list is paged in the service.
+- Prize range without a currency → `400` "Choose a currency to filter by
+  confirmed prize". Entry-fee range also needs a currency (SOW §4.2), except the
+  free-entry range (max 0), which is the same in every asset.
+- One shared Zod schema (`listQuerySchema`) validates the page and
+  `GET /api/tournaments`; unknown timezones are rejected. Both services always
+  add `organizerId = session user`.
+- Scope change, stated: the old "Created date (UTC)" range (`dateFrom`/`dateTo`)
+  is replaced by the settlement-deadline range the SOW specifies.
+
+**Tests / evidence**
+
+- Unit: timezone conversion (14), schema boundaries incl. prize-without-asset,
+  service where-clause and exact prize bounds (min/max included, ±1 stroop
+  excluded, sponsorship counted), filtered pagination, route 400s, page fields
+  and pagination links. Full web suite: 1379 passed, 1 pre-existing failure
+  (`prisma/seed.test.ts` needs a live database).
+- Integration (real Postgres, `organizer-dashboard.integration.test.ts`): two
+  organizers with the same names/games/pools; every combined filter returns
+  only the caller's rows; another organizer's ID finds nothing; Manila vs UTC
+  day boundaries; exact prize bounds. 5/5 passed locally. With the
+  `organizerId` scope removed, 4/5 fail.
+
+- Branched from `staging`; PR #457 into `staging`.
+
+**Evidence still to capture**
+
+- Owner fixture screenshots of the filtered dashboard on the Testnet URL.
+
+**Blockers:** none.
+
+**Local note:** another project's Postgres container (`conduit-db`) holds port
+5432, so the GGG compose Postgres cannot bind it. The integration run used a
+throwaway container on 55432.

@@ -251,13 +251,88 @@ describe("submitSchema", () => {
 // --- joinSchema ---
 
 describe("joinSchema", () => {
-  it("accepts a valid player address", () => {
-    const r = joinSchema.safeParse({ playerAddress: G });
+  it.each([undefined, "", "invalid", "player@", "a".repeat(255) + "@example.com"])(
+    "rejects missing or invalid email %s",
+    (email) => {
+      expect(
+        joinSchema.safeParse({
+          emailVerificationToken: "a".repeat(64),
+          playerAddress: G,
+          name: "Player One",
+          contactNumber: "+1234567890",
+          email,
+        }).success,
+      ).toBe(false);
+    },
+  );
+  it("trims email addresses", () => {
+    expect(
+      joinSchema.parse({
+        emailVerificationToken: "a".repeat(64),
+        playerAddress: G,
+        name: "Player One",
+        contactNumber: "+1234567890",
+        email: "  player@gmail.com  ",
+      }).email,
+    ).toBe("player@gmail.com");
+  });
+  it("accepts a valid player address, name, and contact number", () => {
+    const r = joinSchema.safeParse({
+      emailVerificationToken: "a".repeat(64),
+      playerAddress: G,
+      name: "Player One",
+      contactNumber: "+1-555-123-4567",
+      email: "player@gmail.com",
+    });
     expect(r.success).toBe(true);
   });
 
-  it("rejects invalid player address", () => {
-    expect(joinSchema.safeParse({ playerAddress: "bad" }).success).toBe(false);
+  it("rejects missing or invalid player address", () => {
+    expect(
+      joinSchema.safeParse({
+        emailVerificationToken: "a".repeat(64),
+        playerAddress: "bad",
+        name: "Player One",
+        contactNumber: "+1-555-123-4567",
+        email: "player@gmail.com",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects missing or empty name", () => {
+    expect(
+      joinSchema.safeParse({
+        emailVerificationToken: "a".repeat(64),
+        playerAddress: G,
+        name: "",
+        contactNumber: "+1-555-123-4567",
+        email: "player@gmail.com",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects names containing offensive language", () => {
+    expect(
+      joinSchema.safeParse({
+        emailVerificationToken: "a".repeat(64),
+        playerAddress: G,
+        name: "bad_f_u_c_k",
+        contactNumber: "+1-555-123-4567",
+        email: "player@gmail.com",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects missing or invalid contact number", () => {
+    expect(
+      joinSchema.safeParse({
+        emailVerificationToken: "a".repeat(64),
+        playerAddress: G,
+        name: "Player One",
+        contactNumber: "12",
+        email: "player@gmail.com",
+      }).success,
+    ).toBe(false);
   });
 });
 
@@ -319,5 +394,105 @@ describe("listQuerySchema", () => {
   it("accepts cursor as string", () => {
     const r = listQuerySchema.parse({ cursor: "abc123" });
     expect(r.cursor).toBe("abc123");
+  });
+});
+
+describe("tournament list filters", () => {
+  it("accepts blank bounds, trimmed searches and free-entry prices", () => {
+    expect(
+      listQuerySchema.parse({
+        search: "  Tekken  ",
+        game: "  SF6 ",
+        deadlineFrom: "",
+        minPrice: "",
+        maxPrice: "0",
+        prizeMin: "",
+        asset: "",
+        tz: "",
+      }),
+    ).toMatchObject({
+      search: "Tekken",
+      game: "SF6",
+      deadlineFrom: undefined,
+      minPrice: undefined,
+      maxPrice: "0",
+      prizeMin: undefined,
+      asset: undefined,
+      tz: "UTC",
+    });
+  });
+
+  it("accepts every combined filter at once", () => {
+    expect(
+      listQuerySchema.parse({
+        search: "cup",
+        status: "ACTIVE",
+        game: "SF6",
+        asset: "USDC",
+        deadlineFrom: "2026-12-07",
+        deadlineTo: "2026-12-07",
+        tz: "Asia/Manila",
+        prizeMin: "10",
+        prizeMax: "10",
+        minPrice: "1",
+        maxPrice: "2",
+      }),
+    ).toMatchObject({
+      status: "ACTIVE",
+      asset: "USDC",
+      tz: "Asia/Manila",
+      prizeMin: "10",
+      prizeMax: "10",
+    });
+  });
+
+  it.each([{ prizeMin: "1" }, { prizeMax: "0" }, { prizeMin: "1", prizeMax: "5" }])(
+    "rejects a prize range without a currency %j",
+    (input) => {
+      const result = listQuerySchema.safeParse(input);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toContainEqual(
+        expect.objectContaining({
+          path: ["asset"],
+          message: "Choose a currency to filter by confirmed prize",
+        }),
+      );
+    },
+  );
+
+  it.each([{ minPrice: "1" }, { minPrice: "0", maxPrice: "5" }])(
+    "rejects a paid entry-fee range without a currency %j",
+    (input) => {
+      const result = listQuerySchema.safeParse(input);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.message).toBe("Choose a currency to filter by entry fee");
+    },
+  );
+
+  it.each([{ maxPrice: "0" }, { minPrice: "0", maxPrice: "0" }])(
+    "allows the free-entry fee range without a currency %j",
+    (input) => {
+      expect(listQuerySchema.safeParse(input).success).toBe(true);
+    },
+  );
+
+  it.each([
+    { deadlineFrom: "2026-02-30" },
+    { deadlineFrom: "2026-11-04", deadlineTo: "2026-11-03" },
+    { minPrice: "2", maxPrice: "1.9999999", asset: "XLM" },
+    { prizeMin: "2", prizeMax: "1.9999999", asset: "XLM" },
+    { prizeMin: "-1", asset: "XLM" },
+    { minPrice: "-1", asset: "XLM" },
+    { maxPrice: "1.00000001", asset: "XLM" },
+    { prizeMax: "1.00000001", asset: "XLM" },
+    { maxPrice: "1e3", asset: "XLM" },
+    { minPrice: "abc", maxPrice: "2", asset: "XLM" },
+    { maxPrice: "922337203685.4775808", asset: "XLM" },
+    { asset: "USD" },
+    { tz: "Mars/Olympus" },
+    { game: "x".repeat(121) },
+    { search: ["foo", "bar"] },
+  ])("rejects invalid filters %j", (input) => {
+    expect(listQuerySchema.safeParse(input).success).toBe(false);
   });
 });

@@ -10,8 +10,8 @@ export function WalletActionNotice({
 }) {
   return (
     <p className="w-full text-xs leading-relaxed text-on-surface-variant">
-      {children} Approve in Freighter on {stellarNetworkLabel(expectedPassphrase)}. GGG cannot
-      access your private key or sign for you.
+      {children} Approve in Varial on {stellarNetworkLabel(expectedPassphrase)}. GGG cannot access
+      your private key or sign for you.
     </p>
   );
 }

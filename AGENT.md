@@ -8,7 +8,7 @@ This is a system that moves real money on-chain. Default to caution: validate ev
 
 ## 1. Golden rules
 
-1. **Pin the latest stable versions.** At setup, resolve exact versions with `pnpm add <pkg>@latest` and commit `pnpm-lock.yaml`. Don't copy version numbers from memory or from the spec prose — they drift. Verify against the registry. Targets (current as of build): Next.js 16, React 19.2, TypeScript 5.x, Tailwind 4, Prisma 7, `@stellar/stellar-sdk` 15, `soroban-sdk` 26 (Rust), `@stellar/freighter-api` 5, Node 22 LTS, pnpm 10.
+1. **Pin the latest stable versions.** At setup, resolve exact versions with `pnpm add <pkg>@latest` and commit `pnpm-lock.yaml`. Don't copy version numbers from memory or from the spec prose — they drift. Verify against the registry. Targets (current as of build): Next.js 16, React 19.2, TypeScript 5.x, Tailwind 4, Prisma 7, `@stellar/stellar-sdk` 15, `soroban-sdk` 26 (Rust), `@stellar/varial-sdk` 7 (formerly `@stellar/freighter-api`), Node 22 LTS, pnpm 10.
 2. **The server never holds private keys.** It builds, simulates, submits, and reads. All signing is client-side via Freighter. There is no code path that imports, stores, logs, or transmits a secret key.
 3. **Validate every input with Zod** — request bodies, query params, route params, env vars, and any external data (RPC responses) before use.
 4. **Money is `BigInt`, never `float`.** Token amounts are in the smallest unit (XLM = stroops, 10⁷ per XLM). No floating-point arithmetic on balances or splits.
@@ -72,7 +72,7 @@ ggg/
 ### Freighter integration pattern
 ```ts
 // client only
-import freighter from "@stellar/freighter-api";
+import freighter from "@stellar/varial-sdk"; // Varial, formerly Freighter
 
 async function ensureWallet(expectedPassphrase: string) {
   if (!(await freighter.isConnected())) throw new Error("Freighter not installed");

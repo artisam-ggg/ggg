@@ -64,4 +64,15 @@ describe("buildSecurityHeaders", () => {
     );
     expect(csp).toContain("worker-src 'self' blob: data:");
   });
+
+  it("allows the WalletConnect relay and verification endpoints for mobile wallets", () => {
+    const csp = new Map(buildSecurityHeaders()).get("Content-Security-Policy") ?? "";
+    const connect = csp.split("; ").find((directive) => directive.startsWith("connect-src"));
+    expect(connect).toContain("wss://relay.walletconnect.com");
+    expect(connect).toContain("https://verify.walletconnect.org");
+    expect(csp).toContain(
+      "frame-src 'self' https://verify.walletconnect.com https://verify.walletconnect.org",
+    );
+    expect(connect?.split(" ")).not.toContain("https://*");
+  });
 });

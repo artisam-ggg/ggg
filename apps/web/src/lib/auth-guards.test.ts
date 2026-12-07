@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/session-store", () => ({ isSessionValid: vi.fn() }));
+vi.mock("@/lib/db", () => ({ prisma: { user: { findUnique: vi.fn() } } }));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
     throw new Error(`REDIRECT:${url}`);
@@ -11,6 +12,7 @@ vi.mock("next/navigation", () => ({
 import { auth } from "@/lib/auth";
 import { isSessionValid } from "@/lib/session-store";
 import { redirect } from "next/navigation";
+import { prisma } from "@/lib/db";
 import { getCurrentUser, requireUser, AuthError, hasRole, ROLE_RANK } from "./auth-guards";
 
 const authMock = auth as unknown as ReturnType<typeof vi.fn>;
@@ -21,6 +23,9 @@ beforeEach(() => {
   authMock.mockReset();
   isSessionValidMock.mockReset();
   redirectMock.mockClear();
+  vi.mocked(prisma.user.findUnique)
+    .mockReset()
+    .mockResolvedValue({ role: "ADMIN" } as never);
 });
 
 function session(role = "ORGANIZER") {
@@ -69,6 +74,15 @@ describe("hasRole", () => {
 });
 
 describe("requireUser", () => {
+  it.each([null, { role: "ORGANIZER" }])(
+    "denies a stale admin claim when the database returns %s",
+    async (current) => {
+      authMock.mockResolvedValue(session("ADMIN"));
+      isSessionValidMock.mockResolvedValue(true);
+      vi.mocked(prisma.user.findUnique).mockResolvedValue(current as never);
+      await expect(requireUser("ADMIN", false)).rejects.toMatchObject({ status: 403 });
+    },
+  );
   it("redirects to /login when unauthenticated", async () => {
     authMock.mockResolvedValue(null);
     await expect(requireUser()).rejects.toThrow("REDIRECT:/login");
