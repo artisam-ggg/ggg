@@ -31,9 +31,9 @@ Full index against SOW §4.3: [d1-evidence.md](./d1-evidence.md) (#433).
 
 ## Deliverable 2: Organizer dashboard and payout review (#434–#438)
 
-- ☐ Owner / non-owner / anonymous authorization tests
-- ☐ Search, filter, sort, pagination, reset, empty and error fixtures
-- ☐ Boundary tests: status, game, asset, deadline range (inclusive, UTC), confirmed-prize range
+- ◐ Owner / non-owner / anonymous authorization tests — owner vs non-owner fixtures for search/filters (#434, `organizer-dashboard.integration.test.ts`); full set due #435
+- ◐ Search, filter, sort, pagination, reset, empty and error fixtures — search and combined filters done (#434); sort, reset, empty/error due #435
+- ☑ Boundary tests: status, game, asset, deadline range (inclusive, displayed timezone → UTC), confirmed-prize range (#434)
 - ☐ Payout examples (winner-takes-all, Standard 60/30/10, Custom) vs SDK vector
 - ☐ Testnet contract / registration / settlement / refund / payout tx references
 - ☐ Screenshots or recording; PR links and CI output

@@ -17,6 +17,7 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W1 · D3    | Fri Dec 4   | #431  | Player email verification bound to email, tournament, wallet  | ☑ Closed  | `431-join-email-wallet-binding`     |
 | W1 · D4    | Sat Dec 5   | #432  | Verification resend/abuse controls, organizer-email enrollment | ☑ Closed  | `432-verification-abuse-organizer-email` |
 | W1 · D5    | Sun Dec 6   | #433  | Forgot Password + reset with session revocation; D1 evidence  | ☑ Closed  | `433-password-reset-d1-evidence`    |
+| W2 · D1    | Mon Dec 7   | #434  | Owner-only dashboard search and combined filters              | ☑ Closed  | `434-organizer-dashboard-search-filters` |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
 
@@ -207,3 +208,56 @@ Worked Fri Dec 4, ahead of the scheduled Sun Dec 6.
   response and no email. Username lookup is unaffected.
 
 **Blockers:** none.
+
+## Week 2 — Deliverable 2: Organizer dashboard and payout review
+
+### W2 · D1 — #434 Owner-only dashboard search and combined filters
+
+Worked Mon Dec 7, as scheduled.
+
+**Done**
+
+- Search on `/tournaments` matches tournament name or game (contains,
+  case-insensitive) or an exact tournament ID.
+- Combined filters: status, game (a list of the organizer's own games, from
+  `listOrganizerGames`), asset, settlement-deadline date range, confirmed-prize
+  range, and the existing entry-fee range. Every filter is kept on "Load more".
+- Deadline dates are inclusive calendar days in the displayed timezone. The form
+  sends `tz` (browser zone, or the zone in the URL) and the server converts each
+  day to UTC (`src/lib/time-zone.ts`): `gte` local midnight, `lt` next local
+  midnight. Handles +8, −5, +5:30 and DST days.
+- Confirmed prize = the latest confirmed pool shown on the card: confirmed
+  entries + confirmed sponsorship − confirmed payouts/refunds/sponsor returns. It
+  is computed from ledger events, so a prize range is applied after the
+  owner-scoped query and that filtered list is paged in the service.
+- Prize range without a currency → `400` "Choose a currency to filter by
+  confirmed prize". Entry-fee range also needs a currency (SOW §4.2), except the
+  free-entry range (max 0), which is the same in every asset.
+- One shared Zod schema (`listQuerySchema`) validates the page and
+  `GET /api/tournaments`; unknown timezones are rejected. Both services always
+  add `organizerId = session user`.
+- Scope change, stated: the old "Created date (UTC)" range (`dateFrom`/`dateTo`)
+  is replaced by the settlement-deadline range the SOW specifies.
+
+**Tests / evidence**
+
+- Unit: timezone conversion (14), schema boundaries incl. prize-without-asset,
+  service where-clause and exact prize bounds (min/max included, ±1 stroop
+  excluded, sponsorship counted), filtered pagination, route 400s, page fields
+  and pagination links. Full web suite: 1379 passed, 1 pre-existing failure
+  (`prisma/seed.test.ts` needs a live database).
+- Integration (real Postgres, `organizer-dashboard.integration.test.ts`): two
+  organizers with the same names/games/pools; every combined filter returns
+  only the caller's rows; another organizer's ID finds nothing; Manila vs UTC
+  day boundaries; exact prize bounds. 5/5 passed locally. With the
+  `organizerId` scope removed, 4/5 fail.
+
+**Evidence still to capture**
+
+- Owner fixture screenshots of the filtered dashboard on the Testnet URL.
+
+**Blockers:** none.
+
+**Local note:** another project's Postgres container (`conduit-db`) holds port
+5432, so the GGG compose Postgres cannot bind it. The integration run used a
+throwaway container on 55432.
