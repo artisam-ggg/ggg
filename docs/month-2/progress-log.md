@@ -252,6 +252,8 @@ Worked Mon Dec 7, as scheduled.
   day boundaries; exact prize bounds. 5/5 passed locally. With the
   `organizerId` scope removed, 4/5 fail.
 
+- Branched from `staging`; PR #457 into `staging`.
+
 **Evidence still to capture**
 
 - Owner fixture screenshots of the filtered dashboard on the Testnet URL.
