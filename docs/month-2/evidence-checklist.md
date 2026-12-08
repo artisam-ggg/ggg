@@ -31,8 +31,8 @@ Full index against SOW §4.3: [d1-evidence.md](./d1-evidence.md) (#433).
 
 ## Deliverable 2: Organizer dashboard and payout review (#434–#438)
 
-- ◐ Owner / non-owner / anonymous authorization tests — owner vs non-owner fixtures for search/filters (#434, `organizer-dashboard.integration.test.ts`); full set due #435
-- ◐ Search, filter, sort, pagination, reset, empty and error fixtures — search and combined filters done (#434); sort, reset, empty/error due #435
+- ☑ Owner / non-owner / anonymous authorization tests — owner vs non-owner fixtures for search/filters (#434); anonymous, revoked-session and non-owner tests for the dashboard pages and APIs through the real auth guard (#435, `dashboard-authorization.test.ts`, `(dashboard)/tournaments/authorization.test.tsx`); another organizer's tournament ID as a cursor is refused for every sort against real Postgres (#435)
+- ☑ Search, filter, sort, pagination, reset, empty and error fixtures — search and combined filters (#434); 8 sort orders with an ID tiebreaker, one-row page walks with no repeats or gaps, full-tie fixtures, filters kept across pages, Clear filters / Reset to defaults, and empty / invalid / out-of-date / load-failure states (#435)
 - ☑ Boundary tests: status, game, asset, deadline range (inclusive, displayed timezone → UTC), confirmed-prize range (#434)
 - ☐ Payout examples (winner-takes-all, Standard 60/30/10, Custom) vs SDK vector
 - ☐ Testnet contract / registration / settlement / refund / payout tx references
