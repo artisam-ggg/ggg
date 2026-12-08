@@ -35,7 +35,23 @@ export async function GET(req: NextRequest): Promise<Response> {
     return err("INVALID_REQUEST", q.error.issues[0]?.message ?? "Invalid query", 400);
   }
 
-  return ok(await listTournaments(user.id, q.data));
+  let page;
+  try {
+    page = await listTournaments(user.id, q.data);
+  } catch (e) {
+    console.error("Organizer dashboard list failed", e);
+    return err("INTERNAL_ERROR", "Could not load tournaments", 500);
+  }
+  // A cursor outside the caller's current result: stale, or another
+  // organizer's ID. Both get the same answer, so it reveals nothing.
+  if (page.staleCursor) {
+    return err(
+      "INVALID_REQUEST",
+      "This page is out of date. Start again from the first page.",
+      400,
+    );
+  }
+  return ok({ items: page.items, nextCursor: page.nextCursor });
 }
 
 export async function POST(req: NextRequest): Promise<Response> {

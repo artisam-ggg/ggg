@@ -18,6 +18,7 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W1 · D4    | Sat Dec 5   | #432  | Verification resend/abuse controls, organizer-email enrollment | ☑ Closed  | `432-verification-abuse-organizer-email` |
 | W1 · D5    | Sun Dec 6   | #433  | Forgot Password + reset with session revocation; D1 evidence  | ☑ Closed  | `433-password-reset-d1-evidence`    |
 | W2 · D1    | Mon Dec 7   | #434  | Owner-only dashboard search and combined filters              | ☑ Closed  | `434-organizer-dashboard-search-filters` |
+| W2 · D2    | Tue Dec 8   | #435  | Dashboard sorting, pagination, reset, empty/error states, authz tests | ◐ PR open | `435-dashboard-sort-pagination-auth` |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
 
@@ -263,3 +264,74 @@ Worked Mon Dec 7, as scheduled.
 **Local note:** another project's Postgres container (`conduit-db`) holds port
 5432, so the GGG compose Postgres cannot bind it. The integration run used a
 throwaway container on 55432.
+
+### W2 · D2 — #435 Dashboard sorting, pagination, reset, empty/error states and authorization tests
+
+Worked Tue Dec 8, as scheduled.
+
+**Done**
+
+- Sort orders on `/tournaments` and `GET /api/tournaments` (`sort`): newest /
+  oldest created, settlement deadline soonest / latest, confirmed prize highest
+  / lowest, status in lifecycle order (Draft → Active → Finished → Cancelled)
+  and reverse. Default: newest first.
+- Stable tiebreaker: ties fall back to newest first, then tournament ID, so each
+  row has one fixed position and cursor pages never repeat or skip a row.
+  Created and status sorts page in Postgres (`orderBy` ends in `id`). Deadline
+  (nullable) and prize (derived from ledger events) sort and page in the
+  service over the owner-scoped rows, like the #434 prize filter.
+- A tournament without a settlement deadline (draft) sorts last in both
+  deadline directions. Prize sorting groups by currency (USDC, then XLM) and
+  never compares amounts across currencies (SOW §4.2).
+- Page size (10 / 20 / 50) is a form control. Sort, page size, timezone and
+  every filter are in the URL and kept on "Next page" and "First page".
+  Applying new filters or a new sort starts again from page 1.
+- Cursor check: the cursor must be a row of the caller's current filtered
+  result. Otherwise the page reports "This page is out of date" with a link
+  back to page 1, and the API answers `400`. Another organizer's tournament ID
+  gets exactly the same answer as an unknown ID, so it reveals nothing.
+- Reset controls: "Clear filters" drops filters but keeps sort, page size and
+  timezone. "Reset to defaults" (`/tournaments`) restores everything.
+- States, each with recovery links: no tournaments yet (create), no matches
+  (clear filters, sort kept), invalid query (message + clear / reset; the bad
+  value is dropped from the recovery link), out-of-date page (first page), and
+  load failure (Try again with the same URL, Reset to defaults; the filter form
+  stays usable). The API returns a JSON `500 INTERNAL_ERROR` on a load failure.
+- Label change, stated: "Load more" is now "Next page", since the link
+  replaces the list with the next page rather than appending to it.
+
+**Tests / evidence**
+
+- Unit: schema (8 sorts, defaults for empty form values, unknown sort and
+  oversized cursor rejected), service (DB `orderBy` per sort, in-memory deadline
+  / prize / status order, nulls last, currency grouping, page walks across ties,
+  stale cursor without listing), API (cursor checked against the caller's rows,
+  foreign cursor 400, unknown sort 400, JSON 500).
+- Component (`page.test.tsx`, 22): sort and page-size controls, URL state on
+  Next / First page, featured card only on page 1, Clear filters vs Reset to
+  defaults, and the empty, invalid, out-of-date and load-failure states.
+- Authorization through the real `requireUser` guard (only the session lookup
+  stubbed): anonymous and revoked sessions get `401` from `GET /api/tournaments`
+  and `/organizer-participants` and are redirected to `/login` from
+  `/tournaments` and `/tournaments/new` before any data loads. Another organizer
+  gets `403` on `/organizer-participants` (contacts never read), `404` for a
+  missing tournament, only their own rows for every sort, and an `organizerId`
+  in the query string is ignored. 15 tests.
+- Integration (real Postgres, `organizer-dashboard.integration.test.ts`, 40):
+  each sort's order on owner fixtures; every sort walked one row per page,
+  equal to the full list, owner rows only; filters kept on every page; a
+  three-way full tie ordered by ID on every sort; another organizer's ID refused
+  as a cursor on every sort. Full integration suite 88/88.
+- Mutation check: removing the owner scope fails 38/40, removing the cursor
+  check fails 5, removing the DB or the in-memory ID tiebreaker fails 4 each.
+- Full web suite: 1430 passed, 1 pre-existing failure (`prisma/seed.test.ts`
+  needs a live database).
+- Branched from `staging`; PR into `staging`. Public mirror: PR into
+  `artisam-ggg/ggg` `develop`.
+
+**Evidence still to capture**
+
+- Dashboard screenshots or a recording on the Testnet URL: each sort, Next /
+  First page, Clear filters, Reset to defaults, and the empty and error states.
+
+**Blockers:** none.
