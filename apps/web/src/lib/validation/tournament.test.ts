@@ -364,6 +364,35 @@ describe("finalizeSchema", () => {
 // --- listQuerySchema ---
 
 describe("listQuerySchema", () => {
+  it("defaults to newest first and 20 per page, also for empty form values", () => {
+    expect(listQuerySchema.parse({})).toMatchObject({ sort: "created_desc", take: 20 });
+    expect(listQuerySchema.parse({ sort: "", take: "", cursor: "" })).toMatchObject({
+      sort: "created_desc",
+      take: 20,
+      cursor: undefined,
+    });
+  });
+
+  it.each([
+    "created_desc",
+    "created_asc",
+    "deadline_asc",
+    "deadline_desc",
+    "prize_desc",
+    "prize_asc",
+    "status_asc",
+    "status_desc",
+  ])("accepts the %s sort", (sort) => {
+    expect(listQuerySchema.parse({ sort }).sort).toBe(sort);
+  });
+
+  it("rejects an unknown sort and an oversized cursor", () => {
+    expect(listQuerySchema.safeParse({ sort: "pool" }).error?.issues[0]?.message).toBe(
+      "Unknown sort order",
+    );
+    expect(listQuerySchema.safeParse({ cursor: "x".repeat(65) }).success).toBe(false);
+  });
+
   it("defaults take to 20 and coerces", () => {
     const r = listQuerySchema.parse({});
     expect(r.take).toBe(20);

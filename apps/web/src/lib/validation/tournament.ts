@@ -246,6 +246,25 @@ function checkAmountOrder(
   }
 }
 
+/**
+ * Dashboard sort orders (#435). Each has a fixed tiebreaker in the service, so
+ * pages never repeat or skip a row when the sort values tie.
+ */
+export const DASHBOARD_SORTS = [
+  "created_desc",
+  "created_asc",
+  "deadline_asc",
+  "deadline_desc",
+  "prize_desc",
+  "prize_asc",
+  "status_asc",
+  "status_desc",
+] as const;
+export type DashboardSort = (typeof DASHBOARD_SORTS)[number];
+export const DEFAULT_DASHBOARD_SORT: DashboardSort = "created_desc";
+export const DASHBOARD_PAGE_SIZES = [10, 20, 50] as const;
+export const DEFAULT_DASHBOARD_PAGE_SIZE = 20;
+
 const isZeroAmount = (value: string | undefined) =>
   value !== undefined && FILTER_AMOUNT.test(value) && filterPriceToStroops(value) === 0n;
 
@@ -256,8 +275,15 @@ const isZeroAmount = (value: string | undefined) =>
 export const listQuerySchema = z
   .object({
     status: z.preprocess(emptyToUndefined, statusSchema.optional()),
-    cursor: z.string().optional(),
-    take: z.coerce.number().int().min(1).max(50).default(20),
+    cursor: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(64).optional()),
+    take: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(1).max(50).default(DEFAULT_DASHBOARD_PAGE_SIZE),
+    ),
+    sort: z.preprocess(
+      emptyToUndefined,
+      z.enum(DASHBOARD_SORTS, "Unknown sort order").default(DEFAULT_DASHBOARD_SORT),
+    ),
     // Matches tournament name or game (contains), or a tournament ID (exact).
     search: z.preprocess(emptyToUndefined, z.string().trim().max(200).optional()),
     game: z.preprocess(emptyToUndefined, z.string().trim().min(1).max(120).optional()),
