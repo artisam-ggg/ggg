@@ -16,9 +16,12 @@ export {
   CURRENT_ESCROW_WASM_HASH,
 } from "./sdk.js";
 export {
+  buildPayoutReview,
   calculateDescendingPayoutDistribution,
   calculateEqualPayoutDistribution,
+  calculatePayoutAmounts,
   isValidEscrowDistribution,
+  type PayoutReviewRow,
 } from "./distribution.js";
 export type {
   EscrowSdkConfig,
