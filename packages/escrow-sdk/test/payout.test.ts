@@ -60,6 +60,21 @@ describe("calculatePayoutAmounts", () => {
   });
 });
 
+describe("confirmed Testnet settlement evidence (#437)", () => {
+  // docs/instawards-evidence.md "Ranked settlement": contract
+  // CBY7HPZHB3LNCZOB6LP6HAL5YF6DI3VZCACLI6H5K72ETI6ZFKDKOK3B, finalize tx
+  // 90993d06843ab13368384105a51caba3fef4d48d3ebc1f134e5a19f4b72ef2df.
+  // Three 1 XLM joins → 30,000,000-stroop pool; the decoded `finalized` event
+  // paid [18000000, 9000000, 3000000] for distribution [6000, 3000, 1000].
+  it("reproduces the on-chain Standard 60/30/10 payout exactly", () => {
+    expect(buildPayoutReview(30_000_000n, [6_000, 3_000, 1_000])).toEqual([
+      { rank: 1, bps: 6_000, amount: 18_000_000n },
+      { rank: 2, bps: 3_000, amount: 9_000_000n },
+      { rank: 3, bps: 1_000, amount: 3_000_000n },
+    ]);
+  });
+});
+
 describe("buildPayoutReview", () => {
   it("returns rank-ordered rows matching the payout vector", () => {
     expect(buildPayoutReview(100_000_000n, [6_000, 3_000, 1_000])).toEqual([

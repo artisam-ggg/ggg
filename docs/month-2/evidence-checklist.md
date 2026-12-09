@@ -34,9 +34,13 @@ Full index against SOW §4.3: [d1-evidence.md](./d1-evidence.md) (#433).
 - ☑ Owner / non-owner / anonymous authorization tests — owner vs non-owner fixtures for search/filters (#434); anonymous, revoked-session and non-owner tests for the dashboard pages and APIs through the real auth guard (#435, `dashboard-authorization.test.ts`, `(dashboard)/tournaments/authorization.test.tsx`); another organizer's tournament ID as a cursor is refused for every sort against real Postgres (#435)
 - ☑ Search, filter, sort, pagination, reset, empty and error fixtures — search and combined filters (#434); 8 sort orders with an ID tiebreaker, one-row page walks with no repeats or gaps, full-tie fixtures, filters kept across pages, Clear filters / Reset to defaults, and empty / invalid / out-of-date / load-failure states (#435)
 - ☑ Boundary tests: status, game, asset, deadline range (inclusive, displayed timezone → UTC), confirmed-prize range (#434)
-- ☐ Payout examples (winner-takes-all, Standard 60/30/10, Custom) vs SDK vector
-- ☐ Testnet contract / registration / settlement / refund / payout tx references
-- ☐ Screenshots or recording; PR links and CI output
+Full index against SOW §4.3: [d2-evidence.md](./d2-evidence.md) (#438).
+
+- ☑ Presets, Custom inputs, draft restore/clear, 1–10 ranks and 10,000 BPS validation — Standard 60/30/10 alongside Winner takes all and Custom; existing payout tests unchanged (#436). See [d2-evidence.md §3](./d2-evidence.md#3-payout-presets-436)
+- ☑ Payout examples (winner-takes-all, Standard 60/30/10, Custom) vs SDK vector — shared contract/SDK/web parity fixture, 66 cases; review shown before signing (#437). See [d2-evidence.md §4](./d2-evidence.md#4-pre-signing-payout-review-437)
+- ◐ Testnet contract / registration / settlement / refund / payout tx references — recorded from the existing flow; Standard 60/30/10 review reproduces the confirmed settlement `[18000000, 9000000, 3000000]` (#438). **To capture:** a fresh deployment from the new review screen. See [d2-evidence.md §5](./d2-evidence.md#5-testnet-references-438)
+- ☑ Lifecycle notices for confirmed events only — `LifecycleNotice` queue keyed by (event, recipient); unit + Postgres integration tests (#438). See [d2-evidence.md §6](./d2-evidence.md#6-lifecycle-notice-queue-438)
+- ◐ Screenshots or recording; PR links and CI output — PRs in [d2-evidence.md §8](./d2-evidence.md#8-prs); local screenshots in the [user testing guide](./user-testing-guide-w1-w2.md); Testnet-URL capture still owed
 
 ## Deliverable 3: Public tournament discovery (#439–#443)
 
