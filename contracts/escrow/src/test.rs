@@ -1926,6 +1926,41 @@ fn payout_arithmetic_conserves_extreme_and_small_pools_for_every_winner_count() 
     }
 }
 
+/// The web pre-signing payout review (#437) is computed by the escrow SDK.
+/// This fixture is also asserted by `packages/escrow-sdk/test/payout.test.ts`,
+/// so the SDK and `payout_amounts` cannot drift apart unnoticed.
+#[test]
+fn payout_amounts_match_shared_sdk_parity_fixture() {
+    let env = Env::default();
+    let fixture = include_str!("../test-fixtures/payout-parity.txt");
+    let mut cases = 0;
+    for line in fixture.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.split(';');
+        let pool: i128 = parts.next().unwrap().parse().unwrap();
+        let mut bps = Vec::new(&env);
+        for value in parts.next().unwrap().split(',') {
+            bps.push_back(value.parse::<u32>().unwrap());
+        }
+        let expected: std::vec::Vec<i128> = parts
+            .next()
+            .unwrap()
+            .split(',')
+            .map(|value| value.parse().unwrap())
+            .collect();
+        let amounts = payout_amounts(&env, pool, &bps);
+        assert_eq!(amounts.len() as usize, expected.len(), "{line}");
+        for (rank, want) in expected.iter().enumerate() {
+            assert_eq!(amounts.get(rank as u32).unwrap(), *want, "{line}");
+        }
+        cases += 1;
+    }
+    assert!(cases >= 60, "parity fixture unexpectedly small: {cases}");
+}
+
 #[test]
 #[should_panic(expected = "Error(Contract, #22)")]
 fn payout_rejects_negative_pool() {

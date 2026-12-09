@@ -1621,3 +1621,64 @@ describe("CreateTournamentForm · Standard 60/30/10 preset (#436)", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("CreateTournamentForm · pre-signing payout review (#437)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    (ensureWallet as ReturnType<typeof vi.fn>).mockResolvedValue(MOCK_ORGANIZER);
+  });
+
+  it("shows the ordered review above the deploy button for every payout mode", () => {
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    fireEvent.change(screen.getByLabelText(/optional organizer prize/i), {
+      target: { value: "10" },
+    });
+    const review = () => screen.getByTestId("payout-review");
+    const deploy = screen.getByRole("button", { name: /deploy soroban contract/i });
+    expect(
+      review().compareDocumentPosition(deploy) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Winner takes all" }));
+    expect(within(review()).getByTestId("payout-vector")).toHaveTextContent("[10000]");
+    expect(within(review()).getByTestId("payout-review-rank-1")).toHaveTextContent(
+      "10.0000000 XLM",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Standard 60/30/10" }));
+    expect(within(review()).getByTestId("payout-vector")).toHaveTextContent("[6000, 3000, 1000]");
+    expect(within(review()).getByTestId("payout-review-rank-2")).toHaveTextContent("3.0000000 XLM");
+
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    fireEvent.change(screen.getByLabelText("2nd %"), { target: { value: "25" } });
+    fireEvent.change(screen.getByLabelText("3rd %"), { target: { value: "15" } });
+    expect(within(review()).getByTestId("payout-vector")).toHaveTextContent("[6000, 2500, 1500]");
+    expect(within(review()).getByTestId("payout-review-rank-3")).toHaveTextContent("1.5000000 XLM");
+  });
+
+  it("signs exactly the vector shown in the review", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          data: { tournamentId: "t_review", unsignedXdr: "XDR", network: "testnet" },
+        }),
+        { status: 201, headers: { "content-type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    fireEvent.click(screen.getByRole("button", { name: "Standard 60/30/10" }));
+    await fillValidTournament();
+    const shown = screen.getByTestId("payout-vector").textContent!;
+    expect(signAndSubmit).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /deploy soroban contract/i }));
+    await waitFor(() => expect(signAndSubmit).toHaveBeenCalled());
+    const call = mockFetch.mock.calls.find(([url]) => url === "/api/tournaments");
+    const sent = JSON.parse((call![1] as RequestInit).body as string).distributionBps;
+    expect(shown).toBe(`distribution_bps: [${sent.join(", ")}]`);
+    vi.unstubAllGlobals();
+  });
+});

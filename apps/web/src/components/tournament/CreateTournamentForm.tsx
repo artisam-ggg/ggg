@@ -8,6 +8,7 @@ import { WalletActionNotice } from "./WalletActionNotice";
 import { TestnetReadinessPanel } from "./TestnetReadinessPanel";
 import { requiredReadinessStroops } from "@/lib/testnet-readiness";
 import { PrizeBreakdown } from "./PrizeBreakdown";
+import { PayoutReview } from "./PayoutReview";
 import { Button } from "@/components/ui/button";
 import { SubmitStateModal } from "@/components/ui/SubmitStateModal";
 import { Guidelines } from "@/components/ui/Guidelines";
@@ -1169,6 +1170,16 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
           <section className="rounded-xl border border-primary/40 bg-surface-container-low p-5 shadow-[0_0_24px_rgba(255,190,46,0.06)]">
             <p className="label-caps text-primary">Final step</p>
             <h2 className="mt-1 text-xl font-bold text-on-surface">Review and deploy</h2>
+            <div className="mt-4">
+              <PayoutReview
+                distributionBps={bps}
+                asset={asset}
+                entryMode={entryMode}
+                entryFee={entryFee}
+                sponsoredPrize={sponsoredPrize}
+                maxParticipants={maxParticipants}
+              />
+            </div>
             <div className="mt-4">
               <WalletActionNotice expectedPassphrase={expectedPassphrase}>
                 Deploying creates the tournament escrow from the reviewed settings above.

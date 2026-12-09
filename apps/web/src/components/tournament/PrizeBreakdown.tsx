@@ -1,3 +1,4 @@
+import { calculatePayoutAmounts } from "@goodgameguild/escrow-sdk";
 import { formatStroops } from "@/lib/format-stroops";
 
 type ConfirmedPayout = {
@@ -15,12 +16,13 @@ function formatInteger(value: number): string {
   return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-function estimatedPayouts(pool: string, distributionBps: readonly number[]): bigint[] {
-  const total = BigInt(pool);
-  const amounts = distributionBps.map((bps) => (total * BigInt(bps)) / 10_000n);
-  const distributed = amounts.reduce((sum, amount) => sum + amount, 0n);
-  if (amounts[0] !== undefined) amounts[0] += total - distributed;
-  return amounts;
+/** Same integer steps as the contract's `payout_amounts`, via the escrow SDK. */
+function estimatedPayouts(pool: string, distributionBps: readonly number[]): bigint[] | null {
+  try {
+    return calculatePayoutAmounts(BigInt(pool), distributionBps);
+  } catch {
+    return null;
+  }
 }
 
 export function PrizeBreakdown({
