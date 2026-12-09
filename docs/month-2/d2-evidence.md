@@ -149,6 +149,6 @@ event amounts here.
 
 ## 9. Screenshots
 
-See the user testing manual: [user-testing-guide-w1-w2.md](./user-testing-guide-w1-w2.md).
+See the user testing manual: [user-testing-guide-w1-w2.docx](./user-testing-guide-w1-w2.docx).
 **To capture** on the Testnet URL: each preset, the payout review, and a
 dashboard walk through sorts and pages.

@@ -387,7 +387,7 @@ issue. PR into `staging`; public mirror PR into `artisam-ggg/ggg` `develop`.
 
 - On the Testnet URL: screenshots of each preset and the payout review; one
   deployment per payout mode from the new review screen; dashboard walk-through.
-- Run the [user testing guide](./user-testing-guide-w1-w2.md) with testers and
+- Run the [user testing guide](./user-testing-guide-w1-w2.docx) with testers and
   collect the feedback answers.
 
 **Blockers:** none.

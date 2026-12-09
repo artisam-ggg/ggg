@@ -40,7 +40,7 @@ Full index against SOW §4.3: [d2-evidence.md](./d2-evidence.md) (#438).
 - ☑ Payout examples (winner-takes-all, Standard 60/30/10, Custom) vs SDK vector — shared contract/SDK/web parity fixture, 66 cases; review shown before signing (#437). See [d2-evidence.md §4](./d2-evidence.md#4-pre-signing-payout-review-437)
 - ◐ Testnet contract / registration / settlement / refund / payout tx references — recorded from the existing flow; Standard 60/30/10 review reproduces the confirmed settlement `[18000000, 9000000, 3000000]` (#438). **To capture:** a fresh deployment from the new review screen. See [d2-evidence.md §5](./d2-evidence.md#5-testnet-references-438)
 - ☑ Lifecycle notices for confirmed events only — `LifecycleNotice` queue keyed by (event, recipient); unit + Postgres integration tests (#438). See [d2-evidence.md §6](./d2-evidence.md#6-lifecycle-notice-queue-438)
-- ◐ Screenshots or recording; PR links and CI output — PRs in [d2-evidence.md §8](./d2-evidence.md#8-prs); local screenshots in the [user testing guide](./user-testing-guide-w1-w2.md); Testnet-URL capture still owed
+- ◐ Screenshots or recording; PR links and CI output — PRs in [d2-evidence.md §8](./d2-evidence.md#8-prs); local screenshots in the [user testing guide](./user-testing-guide-w1-w2.docx); Testnet-URL capture still owed
 
 ## Deliverable 3: Public tournament discovery (#439–#443)
 
