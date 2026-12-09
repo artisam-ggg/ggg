@@ -18,7 +18,10 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W1 · D4    | Sat Dec 5   | #432  | Verification resend/abuse controls, organizer-email enrollment | ☑ Closed  | `432-verification-abuse-organizer-email` |
 | W1 · D5    | Sun Dec 6   | #433  | Forgot Password + reset with session revocation; D1 evidence  | ☑ Closed  | `433-password-reset-d1-evidence`    |
 | W2 · D1    | Mon Dec 7   | #434  | Owner-only dashboard search and combined filters              | ☑ Closed  | `434-organizer-dashboard-search-filters` |
-| W2 · D2    | Tue Dec 8   | #435  | Dashboard sorting, pagination, reset, empty/error states, authz tests | ◐ PR open | `435-dashboard-sort-pagination-auth` |
+| W2 · D2    | Tue Dec 8   | #435  | Dashboard sorting, pagination, reset, empty/error states, authz tests | ☑ Closed  | `435-dashboard-sort-pagination-auth` |
+| W2 · D3    | Wed Dec 9   | #436  | Standard 60/30/10 payout preset alongside Winner takes all and Custom | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
+| W2 · D4    | Wed Dec 9   | #437  | Ordered pre-signing payout review from the SDK payout vector  | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
+| W2 · D5    | Wed Dec 9   | #438  | Lifecycle-notice queue, Testnet references, D2 evidence       | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
 
@@ -333,5 +336,58 @@ Worked Tue Dec 8, as scheduled.
 
 - Dashboard screenshots or a recording on the Testnet URL: each sort, Next /
   First page, Clear filters, Reset to defaults, and the empty and error states.
+
+**Blockers:** none.
+
+### W2 · D3–D5 — #436, #437, #438 (all delivered Wed Dec 9, ahead of the Thu/Fri schedule)
+
+Branch `436-438-payout-review-lifecycle-notices` from `staging`, one commit per
+issue. PR into `staging`; public mirror PR into `artisam-ggg/ggg` `develop`.
+
+**#436 — Standard 60/30/10 preset**
+
+- Preset row: Winner takes all, **Standard 60/30/10**, Top 3 / 4 / 8,
+  **Custom**. The selected preset is marked and named ("Selected payout: …").
+- Standard is a fixed `[6000, 3000, 1000]` vector in every calculation mode,
+  held as Custom values: validation, draft creation, API, SDK and ABI unchanged.
+- The selected preset is derived from the BPS vector, so draft restore and
+  Clear Draft needed no new stored field.
+- Tests: 8 new; the 58 existing form tests pass unchanged (68/68 with #437).
+
+**#437 — Ordered pre-signing payout review**
+
+- SDK: `calculatePayoutAmounts` / `buildPayoutReview` with the same integer
+  steps as the contract's `payout_amounts` (dust to rank 1, bigint only).
+- Shared fixture `contracts/escrow/test-fixtures/payout-parity.txt` (66 cases)
+  asserted by a new Rust test, the SDK tests and the web review tests.
+- `PayoutReview` in **Review and deploy**, above the signing button: rank,
+  share, BPS, exact 7-decimal amounts at deployment and when full, and the
+  exact `distribution_bps` vector being signed.
+- Matches confirmed Testnet settlement `90993d06…f2df`: `[6000, 3000, 1000]`
+  on a 3 XLM pool paid `[18000000, 9000000, 3000000]` stroops.
+- No contract code, ABI, signing or escrow-authority change.
+
+**#438 — Lifecycle notices, Testnet references, D2 evidence**
+
+- `LifecycleNotice` model + migration `20261209000000_lifecycle_notices`:
+  PENDING jobs unique on (confirmed contract event, recipient); email delivery
+  is linked later and never gates ledger confirmation.
+- Created only in the subscriber's `applyEvent` transaction, after the
+  confirmed `ContractEvent` is stored. Optimistic states never queue notices.
+- Testnet references and the D2 evidence index:
+  [d2-evidence.md](./d2-evidence.md).
+
+**Tests / evidence**
+
+- Contract 88/88 · SDK 131/131 · subscriber 36/36 · web integration (real
+  Postgres 17) 92/92 · web unit 1512 passed, 1 pre-existing failure
+  (`prisma/seed.test.ts` needs a seeded live database).
+
+**Evidence still to capture**
+
+- On the Testnet URL: screenshots of each preset and the payout review; one
+  deployment per payout mode from the new review screen; dashboard walk-through.
+- Run the [user testing guide](./user-testing-guide-w1-w2.docx) with testers and
+  collect the feedback answers.
 
 **Blockers:** none.

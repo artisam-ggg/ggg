@@ -84,6 +84,7 @@ model Tournament {
   preparedTransactions PreparedEscrowTransaction[]
   payouts            Payout[]
   events             ContractEvent[]
+  lifecycleNotices   LifecycleNotice[]
   deployTxHash       String?
   // Tracks an uncertain deployment so retries reconcile its result first.
   pendingDeployTxHash String?
@@ -222,9 +223,46 @@ model ContractEvent {
   // Soroban RPC event id. Together with txHash it is stable across subscriber replay.
   eventId      String?
   payload      Json
+  notices      LifecycleNotice[]
   createdAt    DateTime   @default(now())
 
   @@unique([txHash, eventId], name: "txHash_eventId")
+  @@index([tournamentId, createdAt])
+}
+
+enum NoticeRecipientRole {
+  ORGANIZER
+  PLAYER
+}
+
+enum LifecycleNoticeStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+// A notice job for one confirmed on-chain lifecycle event and one recipient.
+// Only the subscriber creates rows, in the same transaction that records the
+// confirmed ContractEvent, so optimistic UI states never queue a notice.
+// (contractEventId, recipient) is unique, so replays cannot duplicate a job.
+// Sending is a later, separate step: emailDeliveryId points at the
+// EmailDelivery row once one exists; email never gates ledger confirmation.
+model LifecycleNotice {
+  id              String                @id @default(cuid())
+  contractEvent   ContractEvent         @relation(fields: [contractEventId], references: [id], onDelete: Cascade)
+  contractEventId String
+  tournament      Tournament            @relation(fields: [tournamentId], references: [id])
+  tournamentId    String
+  eventType       EventType
+  recipient       String
+  recipientRole   NoticeRecipientRole
+  status          LifecycleNoticeStatus @default(PENDING)
+  emailDeliveryId String?               @unique
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@unique([contractEventId, recipient], name: "contractEventId_recipient")
+  @@index([status, createdAt])
   @@index([tournamentId, createdAt])
 }
 
