@@ -155,12 +155,35 @@ type PendingDeployment = {
 };
 
 const REFRESH_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
-const PAYOUT_PRESETS = [
+type PayoutPreset =
+  | { label: string; winnerCount: number; firstPlaceBps: number }
+  | { label: string; fixedBps: readonly number[] };
+
+/**
+ * Presets only fill the rank inputs; the submitted vector is still checked by
+ * `isValidEscrowDistribution` and the server schema, exactly like Custom input.
+ * Fixed presets (Standard 60/30/10) do not depend on the calculation mode.
+ */
+const STANDARD_PAYOUT_BPS = [6_000, 3_000, 1_000] as const;
+const PAYOUT_PRESETS: readonly PayoutPreset[] = [
   { label: "Winner takes all", winnerCount: 1, firstPlaceBps: 10_000 },
+  { label: "Standard 60/30/10", fixedBps: STANDARD_PAYOUT_BPS },
   { label: "Top 3", winnerCount: 3, firstPlaceBps: 6_000 },
   { label: "Top 4", winnerCount: 4, firstPlaceBps: 5_000 },
   { label: "Top 8", winnerCount: 8, firstPlaceBps: 3_000 },
-] as const;
+];
+
+function presetBps(preset: PayoutPreset, mode: DistributionMode): readonly number[] {
+  if ("fixedBps" in preset) return preset.fixedBps;
+  return calculateDistribution(
+    mode === "custom" ? "equal" : mode,
+    preset.firstPlaceBps,
+    preset.winnerCount,
+  );
+}
+
+const sameBps = (a: readonly number[], b: readonly number[]) =>
+  a.length === b.length && a.every((value, index) => value === b[index]);
 
 interface CreateTournamentFormProps {
   expectedPassphrase: string;
@@ -348,9 +371,15 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     }
   }
 
-  function applyPayoutPreset({ winnerCount, firstPlaceBps }: (typeof PAYOUT_PRESETS)[number]) {
+  function applyPayoutPreset(preset: PayoutPreset) {
+    if ("fixedBps" in preset) {
+      // A fixed vector is not produced by either calculation, so it is held as Custom values.
+      setSplits(preset.fixedBps.map((share) => share / 100));
+      setDistributionMode("custom");
+      return;
+    }
     const mode = distributionMode === "custom" ? "equal" : distributionMode;
-    setSplits(calculateDistribution(mode, firstPlaceBps, winnerCount).map((share) => share / 100));
+    setSplits(presetBps(preset, mode).map((share) => share / 100));
     setDistributionMode(mode);
   }
 
@@ -380,6 +409,9 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
   const splitSum = bps.reduce((sum, value) => sum + value, 0) / 100;
   const splitValid =
     isValidEscrowDistribution(bps) && splits.every((value) => toExactBps(value) !== null);
+  const activePreset =
+    PAYOUT_PRESETS.find((preset) => sameBps(bps, presetBps(preset, distributionMode)))?.label ??
+    null;
   let firstPlaceError: string | null = null;
   try {
     calculateDistribution(
@@ -888,19 +920,38 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
               <p className="mt-1 text-xs text-on-surface-variant">
                 Editing a calculated rank switches the payout to Custom.
               </p>
-              <div className="mt-3 flex flex-wrap gap-2" aria-label="Payout presets">
+              <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Payout presets">
                 {PAYOUT_PRESETS.map((preset) => (
                   <Button
                     key={preset.label}
                     type="button"
-                    variant="outline"
+                    variant={activePreset === preset.label ? "default" : "outline"}
                     size="sm"
+                    aria-pressed={activePreset === preset.label}
                     onClick={() => applyPayoutPreset(preset)}
                   >
                     {preset.label}
                   </Button>
                 ))}
+                <Button
+                  type="button"
+                  variant={activePreset === null ? "default" : "outline"}
+                  size="sm"
+                  aria-pressed={activePreset === null}
+                  onClick={() => {
+                    changeDistributionMode("custom");
+                    document.getElementById(splits.length > 1 ? "split-1" : "split-0")?.focus();
+                  }}
+                >
+                  Custom
+                </Button>
               </div>
+              <p
+                className="mt-2 text-xs text-on-surface-variant"
+                data-testid="active-payout-preset"
+              >
+                Selected payout: {activePreset ?? "Custom"}
+              </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-3">
               {splits.map((split, i) => (
