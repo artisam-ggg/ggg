@@ -39,6 +39,8 @@ For consumers that handle existing instances, `getEscrowWasmHash(rpcUrl, contrac
 
 `calculateEqualPayoutDistribution(firstPlaceBps, winnerCount)` divides the remainder evenly by rank. `calculateDescendingPayoutDistribution(firstPlaceBps, winnerCount)` uses descending integer weights and rejects inputs that would pay a lower rank more than the rank above it. Both return 1–10 positive integer-BPS shares totaling exactly 10,000.
 
+`calculatePayoutAmounts(pool, distributionBps)` returns the exact per-rank amounts (smallest token units) the contract's `payout_amounts` pays for `pool`: floor(pool × bps / 10,000) per rank, with indivisible dust to rank 1. `buildPayoutReview(pool, distributionBps)` wraps it as rank-ordered `{ rank, bps, amount }` rows for a pre-signing review. Both are pinned to the contract by the shared fixture `contracts/escrow/test-fixtures/payout-parity.txt`, which the Rust and SDK test suites each assert.
+
 ## Imports
 
 ```ts

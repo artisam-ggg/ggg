@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => {
   };
 });
 vi.mock("@walletconnect/sign-client", () => ({ default: { init: async () => mocks.client } }));
-vi.mock("@stellar/freighter-api", () => ({
+vi.mock("@stellar/varial-sdk", () => ({
   default: { isConnected: async () => ({ isConnected: false }) },
 }));
 vi.mock("@/lib/freighter-link", async (original) => ({

@@ -1,4 +1,6 @@
 import { filterPriceToStroops } from "@/lib/validation/tournament";
+import { zonedDateRangeToUtc } from "@/lib/time-zone";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { requireEmailVerification, EmailVerificationError } from "./email-verification";
 import { joinVerificationContext } from "@/lib/validation/email-verification";
@@ -22,6 +24,7 @@ import { participantEmailSchema } from "@/lib/validation/tournament";
 
 import type {
   CreateTournamentInput,
+  DashboardSort,
   FinalizeInput,
   ListQueryInput,
   SubmitInput,
@@ -481,100 +484,229 @@ export async function submitTournamentTx(
   };
 }
 
-export async function listTournaments(userId: string, q: ListQueryInput) {
+function amountRange(min: string | undefined, max: string | undefined) {
+  return {
+    ...(min !== undefined ? { gte: filterPriceToStroops(min) } : {}),
+    ...(max !== undefined ? { lte: filterPriceToStroops(max) } : {}),
+  };
+}
+
+// Postgres orders the enum by declaration; in-memory sorts use the same order.
+const STATUS_RANK: Record<string, number> = { DRAFT: 0, ACTIVE: 1, FINISHED: 2, CANCELLED: 3 };
+
+type SortableRow = { row: OrganizerListRow; item: ReturnType<typeof toOrganizerListItem> };
+
+const compareIds = (a: SortableRow, b: SortableRow) =>
+  a.row.id < b.row.id ? -1 : a.row.id > b.row.id ? 1 : 0;
+const compareBigInt = (a: bigint, b: bigint) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Full ordering for one sort (#435). Ties fall back to newest first, then ID,
+ * so every row has one fixed position and cursor pages never skip or repeat.
+ */
+function compareRows(sort: DashboardSort) {
+  const [field, dir] = sort.split("_") as [string, "asc" | "desc"];
+  const sign = dir === "asc" ? 1 : -1;
+  const newestFirst = (a: SortableRow, b: SortableRow) =>
+    b.row.createdAt.getTime() - a.row.createdAt.getTime();
+
+  return (a: SortableRow, b: SortableRow): number => {
+    let primary = 0;
+    if (field === "created") {
+      primary = sign * (a.row.createdAt.getTime() - b.row.createdAt.getTime());
+      return primary || sign * compareIds(a, b);
+    }
+    if (field === "deadline") {
+      // A draft without a deadline goes last in both directions.
+      const ad = a.row.settlementDeadline?.getTime();
+      const bd = b.row.settlementDeadline?.getTime();
+      if (ad === undefined || bd === undefined) {
+        primary = ad === bd ? 0 : ad === undefined ? 1 : -1;
+      } else {
+        primary = sign * (ad - bd);
+      }
+    } else if (field === "prize") {
+      // Amounts only compare within one asset, so prizes are grouped by asset.
+      primary =
+        a.row.asset.localeCompare(b.row.asset) ||
+        sign * compareBigInt(BigInt(a.item.pool), BigInt(b.item.pool));
+    } else if (field === "status") {
+      primary = sign * ((STATUS_RANK[a.row.status] ?? 0) - (STATUS_RANK[b.row.status] ?? 0));
+    }
+    return primary || newestFirst(a, b) || compareIds(a, b);
+  };
+}
+
+/** Database order for the sorts Postgres can page with a cursor (non-null columns). */
+function databaseOrder(sort: DashboardSort): Prisma.TournamentOrderByWithRelationInput[] | null {
+  switch (sort) {
+    case "created_desc":
+      return [{ createdAt: "desc" }, { id: "desc" }];
+    case "created_asc":
+      return [{ createdAt: "asc" }, { id: "asc" }];
+    case "status_asc":
+      return [{ status: "asc" }, { createdAt: "desc" }, { id: "asc" }];
+    case "status_desc":
+      return [{ status: "desc" }, { createdAt: "desc" }, { id: "asc" }];
+    default:
+      // Deadline is nullable and prize is derived from ledger events: paged in memory.
+      return null;
+  }
+}
+
+const LIST_INCLUDE = {
+  _count: { select: { participants: true } },
+  participants: { select: { playerAddr: true } },
+  payouts: { select: { amount: true } },
+  events: {
+    where: { type: { in: ["REFUND_CLAIMED", "PRIZE_FUNDED", "SPONSOR_REFUNDED"] } },
+    select: { type: true, payload: true },
+  },
+} satisfies Prisma.TournamentInclude;
+
+export interface OrganizerListPage {
+  items: ReturnType<typeof toOrganizerListItem>[];
+  nextCursor: string | null;
+  /** The cursor is not a row of this organizer's current result (stale, edited or foreign). */
+  staleCursor?: true;
+}
+
+const STALE_PAGE: OrganizerListPage = { items: [], nextCursor: null, staleCursor: true };
+
+/**
+ * Organizer dashboard list (#434, #435). Every query is scoped to
+ * `organizerId = userId` (the session user); filters only narrow that set.
+ * A cursor must be a row of that narrowed set, so another organizer's
+ * tournament ID can never position a page.
+ */
+export async function listTournaments(
+  userId: string,
+  q: ListQueryInput,
+): Promise<OrganizerListPage> {
+  const sort = q.sort ?? "created_desc";
+  const where: Prisma.TournamentWhereInput = {
+    organizerId: userId,
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.asset ? { asset: q.asset } : {}),
+    ...(q.game ? { gameTitle: { equals: q.game, mode: "insensitive" as const } } : {}),
+    ...(q.search
+      ? {
+          OR: [
+            { id: q.search },
+            { name: { contains: q.search, mode: "insensitive" as const } },
+            { gameTitle: { contains: q.search, mode: "insensitive" as const } },
+          ],
+        }
+      : {}),
+    ...(q.deadlineFrom || q.deadlineTo
+      ? { settlementDeadline: zonedDateRangeToUtc(q.deadlineFrom, q.deadlineTo, q.tz ?? "UTC") }
+      : {}),
+    ...(q.minPrice !== undefined || q.maxPrice !== undefined
+      ? { entryFee: amountRange(q.minPrice, q.maxPrice) }
+      : {}),
+  };
+  // The confirmed pool is derived from ledger events, so a prize range is
+  // applied after the owner-scoped query and the filtered list is paged here.
+  const prizeRange =
+    q.prizeMin !== undefined || q.prizeMax !== undefined
+      ? amountRange(q.prizeMin, q.prizeMax)
+      : null;
+  const orderBy = prizeRange ? null : databaseOrder(sort);
+
+  if (orderBy) {
+    if (q.cursor) {
+      const anchor = await prisma.tournament.findFirst({
+        where: { AND: [where, { id: q.cursor }] },
+        select: { id: true },
+      });
+      if (!anchor) return STALE_PAGE;
+    }
+    const rows = await prisma.tournament.findMany({
+      where,
+      include: LIST_INCLUDE,
+      orderBy,
+      take: q.take + 1,
+      ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+    });
+    const items = rows.slice(0, q.take).map(toOrganizerListItem);
+    const nextCursor = rows.length > q.take ? (items.at(-1)?.id ?? null) : null;
+    return { items, nextCursor };
+  }
+
+  const rows = await prisma.tournament.findMany({ where, include: LIST_INCLUDE });
+  const matches = rows
+    .map((row) => ({ row, item: toOrganizerListItem(row) }))
+    .filter(({ item }) => {
+      if (!prizeRange) return true;
+      const value = BigInt(item.pool);
+      return (
+        (prizeRange.gte === undefined || value >= prizeRange.gte) &&
+        (prizeRange.lte === undefined || value <= prizeRange.lte)
+      );
+    })
+    .sort(compareRows(sort));
+  const start = q.cursor ? matches.findIndex(({ row }) => row.id === q.cursor) + 1 : 0;
+  if (q.cursor && start === 0) return STALE_PAGE;
+  const items = matches.slice(start, start + q.take).map(({ item }) => item);
+  const hasMore = matches.length > start + q.take;
+  return { items, nextCursor: hasMore ? (items.at(-1)?.id ?? null) : null };
+}
+
+/** Distinct game titles across the organizer's own tournaments, for the Game filter. */
+export async function listOrganizerGames(userId: string): Promise<string[]> {
   const rows = await prisma.tournament.findMany({
-    where: {
-      organizerId: userId,
-      ...(q.status ? { status: q.status } : {}),
-      ...(q.search
-        ? {
-            OR: [
-              { name: { contains: q.search, mode: "insensitive" as const } },
-              { gameTitle: { contains: q.search, mode: "insensitive" as const } },
-            ],
-          }
-        : {}),
-      ...(q.asset ? { asset: q.asset } : {}),
-      ...(q.dateFrom || q.dateTo
-        ? {
-            createdAt: {
-              ...(q.dateFrom ? { gte: new Date(`${q.dateFrom}T00:00:00.000Z`) } : {}),
-              ...(q.dateTo ? { lte: new Date(`${q.dateTo}T23:59:59.999Z`) } : {}),
-            },
-          }
-        : {}),
-      ...(q.minPrice !== undefined || q.maxPrice !== undefined
-        ? {
-            entryFee: {
-              ...(q.minPrice !== undefined ? { gte: filterPriceToStroops(q.minPrice) } : {}),
-              ...(q.maxPrice !== undefined ? { lte: filterPriceToStroops(q.maxPrice) } : {}),
-            },
-          }
-        : {}),
-    },
-    include: {
-      _count: { select: { participants: true } },
-      participants: { select: { playerAddr: true } },
-      payouts: { select: { amount: true } },
-      events: {
-        where: { type: { in: ["REFUND_CLAIMED", "PRIZE_FUNDED", "SPONSOR_REFUNDED"] } },
-        select: { type: true, payload: true },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-    take: q.take + 1,
-    ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+    where: { organizerId: userId },
+    distinct: ["gameTitle"],
+    select: { gameTitle: true },
+    orderBy: { gameTitle: "asc" },
   });
+  return rows.map((row) => row.gameTitle);
+}
 
-  const items = rows.slice(0, q.take).map((t) => {
-    const participantAddresses = (t.participants ?? []).map(
-      (participant) => participant.playerAddr,
-    );
-    const refundClaims = parseRefundClaims(
-      (t.events ?? []).filter((e) => !e.type || e.type === "REFUND_CLAIMED"),
-    );
-    const sponsorship = sponsorshipTotals(t.events ?? []);
-    const refundClaimedPlayers = [...new Set(refundClaims.map((claim) => claim.player))];
-    const participants = new Set(participantAddresses);
-    const totalCollected = t.entryFee * BigInt(t._count.participants);
-    const totalPaidOut = (t.payouts ?? []).reduce((total, payout) => total + payout.amount, 0n);
-    const totalRefunded = sumRefundClaims(refundClaims);
-    const distributed = totalPaidOut + totalRefunded + sponsorship.returned;
-    const collected = totalCollected + sponsorship.funded;
-    const pool = collected > distributed ? collected - distributed : 0n;
+type OrganizerListRow = Prisma.TournamentGetPayload<{ include: typeof LIST_INCLUDE }>;
 
-    return {
-      id: t.id,
-      name: t.name,
-      gameTitle: t.gameTitle,
+function toOrganizerListItem(t: OrganizerListRow) {
+  const participantAddresses = (t.participants ?? []).map((participant) => participant.playerAddr);
+  const refundClaims = parseRefundClaims(
+    (t.events ?? []).filter((e) => !e.type || e.type === "REFUND_CLAIMED"),
+  );
+  const sponsorship = sponsorshipTotals(t.events ?? []);
+  const refundClaimedPlayers = [...new Set(refundClaims.map((claim) => claim.player))];
+  const participants = new Set(participantAddresses);
+  const totalCollected = t.entryFee * BigInt(t._count.participants);
+  const totalPaidOut = (t.payouts ?? []).reduce((total, payout) => total + payout.amount, 0n);
+  const totalRefunded = sumRefundClaims(refundClaims);
+  const distributed = totalPaidOut + totalRefunded + sponsorship.returned;
+  const collected = totalCollected + sponsorship.funded;
+  const pool = collected > distributed ? collected - distributed : 0n;
+
+  return {
+    id: t.id,
+    name: t.name,
+    gameTitle: t.gameTitle,
+    status: t.status,
+    displayStatus: getTournamentDisplayStatus({
       status: t.status,
-      displayStatus: getTournamentDisplayStatus({
-        status: t.status,
-        settlementDeadline: t.settlementDeadline,
-        deadlineConfirmedAt: t.deadlineConfirmedAt,
-        participantAddresses,
-        refundClaimedPlayers,
-        maxParticipants: t.maxParticipants,
-        entryFee: t.entryFee,
-      }),
-      asset: t.asset,
-      entryFee: t.entryFee.toString(),
-      pool: pool.toString(),
-      totalCollected: totalCollected.toString(),
-      totalSponsored: sponsorship.funded.toString(),
-      sponsorReturned: sponsorship.returned.toString(),
-      totalPaidOut: totalPaidOut.toString(),
-      totalRefunded: totalRefunded.toString(),
-      participantCount: t._count.participants,
+      settlementDeadline: t.settlementDeadline,
+      deadlineConfirmedAt: t.deadlineConfirmedAt,
+      participantAddresses,
+      refundClaimedPlayers,
       maxParticipants: t.maxParticipants,
-      refundClaimedCount: refundClaimedPlayers.filter((player) => participants.has(player)).length,
-      coverImageUrl: t.coverImageKey ? `/api/tournaments/${encodeURIComponent(t.id)}/cover` : null,
-    };
-  });
-
-  const nextCursor = rows.length > q.take ? (items.at(-1)?.id ?? null) : null;
-
-  return { items, nextCursor };
+      entryFee: t.entryFee,
+    }),
+    asset: t.asset,
+    entryFee: t.entryFee.toString(),
+    pool: pool.toString(),
+    totalCollected: totalCollected.toString(),
+    totalSponsored: sponsorship.funded.toString(),
+    sponsorReturned: sponsorship.returned.toString(),
+    totalPaidOut: totalPaidOut.toString(),
+    totalRefunded: totalRefunded.toString(),
+    participantCount: t._count.participants,
+    maxParticipants: t.maxParticipants,
+    refundClaimedCount: refundClaimedPlayers.filter((player) => participants.has(player)).length,
+    coverImageUrl: t.coverImageKey ? `/api/tournaments/${encodeURIComponent(t.id)}/cover` : null,
+  };
 }
 
 export async function listPlayerParticipations(playerAddress: string) {

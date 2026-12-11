@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import RedisMock from "ioredis-mock";
 
 vi.mock("@/lib/redis", () => {
@@ -11,6 +11,10 @@ import { rateLimit } from "./rate-limit";
 
 beforeEach(async () => {
   await redis.flushall();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("rateLimit", () => {
@@ -34,5 +38,13 @@ describe("rateLimit", () => {
     expect((await rateLimit("ip:a", opts)).ok).toBe(true);
     expect((await rateLimit("ip:b", opts)).ok).toBe(true);
     expect((await rateLimit("ip:a", opts)).ok).toBe(false);
+  });
+
+  it("allows everything without touching Redis when RATE_LIMIT_DISABLED=true", async () => {
+    vi.stubEnv("RATE_LIMIT_DISABLED", "true");
+    const opts = { limit: 1, windowSec: 60 };
+    expect((await rateLimit("ip:c", opts)).ok).toBe(true);
+    expect((await rateLimit("ip:c", opts)).ok).toBe(true);
+    expect(await redis.get("ratelimit:ip:c")).toBeNull();
   });
 });

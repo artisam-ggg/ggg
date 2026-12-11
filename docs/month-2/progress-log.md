@@ -17,6 +17,11 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W1 · D3    | Fri Dec 4   | #431  | Player email verification bound to email, tournament, wallet  | ☑ Closed  | `431-join-email-wallet-binding`     |
 | W1 · D4    | Sat Dec 5   | #432  | Verification resend/abuse controls, organizer-email enrollment | ☑ Closed  | `432-verification-abuse-organizer-email` |
 | W1 · D5    | Sun Dec 6   | #433  | Forgot Password + reset with session revocation; D1 evidence  | ☑ Closed  | `433-password-reset-d1-evidence`    |
+| W2 · D1    | Mon Dec 7   | #434  | Owner-only dashboard search and combined filters              | ☑ Closed  | `434-organizer-dashboard-search-filters` |
+| W2 · D2    | Tue Dec 8   | #435  | Dashboard sorting, pagination, reset, empty/error states, authz tests | ☑ Closed  | `435-dashboard-sort-pagination-auth` |
+| W2 · D3    | Wed Dec 9   | #436  | Standard 60/30/10 payout preset alongside Winner takes all and Custom | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
+| W2 · D4    | Wed Dec 9   | #437  | Ordered pre-signing payout review from the SDK payout vector  | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
+| W2 · D5    | Wed Dec 9   | #438  | Lifecycle-notice queue, Testnet references, D2 evidence       | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
 
@@ -205,5 +210,184 @@ Worked Fri Dec 4, ahead of the scheduled Sun Dec 6.
 - Email uniqueness is still exact-address (see D4). A reset by email looks up
   the exact address; a Gmail alias of a stored address gets the generic
   response and no email. Username lookup is unaffected.
+
+**Blockers:** none.
+
+## Week 2 — Deliverable 2: Organizer dashboard and payout review
+
+### W2 · D1 — #434 Owner-only dashboard search and combined filters
+
+Worked Mon Dec 7, as scheduled.
+
+**Done**
+
+- Search on `/tournaments` matches tournament name or game (contains,
+  case-insensitive) or an exact tournament ID.
+- Combined filters: status, game (a list of the organizer's own games, from
+  `listOrganizerGames`), asset, settlement-deadline date range, confirmed-prize
+  range, and the existing entry-fee range. Every filter is kept on "Load more".
+- Deadline dates are inclusive calendar days in the displayed timezone. The form
+  sends `tz` (browser zone, or the zone in the URL) and the server converts each
+  day to UTC (`src/lib/time-zone.ts`): `gte` local midnight, `lt` next local
+  midnight. Handles +8, −5, +5:30 and DST days.
+- Confirmed prize = the latest confirmed pool shown on the card: confirmed
+  entries + confirmed sponsorship − confirmed payouts/refunds/sponsor returns. It
+  is computed from ledger events, so a prize range is applied after the
+  owner-scoped query and that filtered list is paged in the service.
+- Prize range without a currency → `400` "Choose a currency to filter by
+  confirmed prize". Entry-fee range also needs a currency (SOW §4.2), except the
+  free-entry range (max 0), which is the same in every asset.
+- One shared Zod schema (`listQuerySchema`) validates the page and
+  `GET /api/tournaments`; unknown timezones are rejected. Both services always
+  add `organizerId = session user`.
+- Scope change, stated: the old "Created date (UTC)" range (`dateFrom`/`dateTo`)
+  is replaced by the settlement-deadline range the SOW specifies.
+
+**Tests / evidence**
+
+- Unit: timezone conversion (14), schema boundaries incl. prize-without-asset,
+  service where-clause and exact prize bounds (min/max included, ±1 stroop
+  excluded, sponsorship counted), filtered pagination, route 400s, page fields
+  and pagination links. Full web suite: 1379 passed, 1 pre-existing failure
+  (`prisma/seed.test.ts` needs a live database).
+- Integration (real Postgres, `organizer-dashboard.integration.test.ts`): two
+  organizers with the same names/games/pools; every combined filter returns
+  only the caller's rows; another organizer's ID finds nothing; Manila vs UTC
+  day boundaries; exact prize bounds. 5/5 passed locally. With the
+  `organizerId` scope removed, 4/5 fail.
+
+- Branched from `staging`; PR #457 into `staging`.
+
+**Evidence still to capture**
+
+- Owner fixture screenshots of the filtered dashboard on the Testnet URL.
+
+**Blockers:** none.
+
+**Local note:** another project's Postgres container (`conduit-db`) holds port
+5432, so the GGG compose Postgres cannot bind it. The integration run used a
+throwaway container on 55432.
+
+### W2 · D2 — #435 Dashboard sorting, pagination, reset, empty/error states and authorization tests
+
+Worked Tue Dec 8, as scheduled.
+
+**Done**
+
+- Sort orders on `/tournaments` and `GET /api/tournaments` (`sort`): newest /
+  oldest created, settlement deadline soonest / latest, confirmed prize highest
+  / lowest, status in lifecycle order (Draft → Active → Finished → Cancelled)
+  and reverse. Default: newest first.
+- Stable tiebreaker: ties fall back to newest first, then tournament ID, so each
+  row has one fixed position and cursor pages never repeat or skip a row.
+  Created and status sorts page in Postgres (`orderBy` ends in `id`). Deadline
+  (nullable) and prize (derived from ledger events) sort and page in the
+  service over the owner-scoped rows, like the #434 prize filter.
+- A tournament without a settlement deadline (draft) sorts last in both
+  deadline directions. Prize sorting groups by currency (USDC, then XLM) and
+  never compares amounts across currencies (SOW §4.2).
+- Page size (10 / 20 / 50) is a form control. Sort, page size, timezone and
+  every filter are in the URL and kept on "Next page" and "First page".
+  Applying new filters or a new sort starts again from page 1.
+- Cursor check: the cursor must be a row of the caller's current filtered
+  result. Otherwise the page reports "This page is out of date" with a link
+  back to page 1, and the API answers `400`. Another organizer's tournament ID
+  gets exactly the same answer as an unknown ID, so it reveals nothing.
+- Reset controls: "Clear filters" drops filters but keeps sort, page size and
+  timezone. "Reset to defaults" (`/tournaments`) restores everything.
+- States, each with recovery links: no tournaments yet (create), no matches
+  (clear filters, sort kept), invalid query (message + clear / reset; the bad
+  value is dropped from the recovery link), out-of-date page (first page), and
+  load failure (Try again with the same URL, Reset to defaults; the filter form
+  stays usable). The API returns a JSON `500 INTERNAL_ERROR` on a load failure.
+- Label change, stated: "Load more" is now "Next page", since the link
+  replaces the list with the next page rather than appending to it.
+
+**Tests / evidence**
+
+- Unit: schema (8 sorts, defaults for empty form values, unknown sort and
+  oversized cursor rejected), service (DB `orderBy` per sort, in-memory deadline
+  / prize / status order, nulls last, currency grouping, page walks across ties,
+  stale cursor without listing), API (cursor checked against the caller's rows,
+  foreign cursor 400, unknown sort 400, JSON 500).
+- Component (`page.test.tsx`, 22): sort and page-size controls, URL state on
+  Next / First page, featured card only on page 1, Clear filters vs Reset to
+  defaults, and the empty, invalid, out-of-date and load-failure states.
+- Authorization through the real `requireUser` guard (only the session lookup
+  stubbed): anonymous and revoked sessions get `401` from `GET /api/tournaments`
+  and `/organizer-participants` and are redirected to `/login` from
+  `/tournaments` and `/tournaments/new` before any data loads. Another organizer
+  gets `403` on `/organizer-participants` (contacts never read), `404` for a
+  missing tournament, only their own rows for every sort, and an `organizerId`
+  in the query string is ignored. 15 tests.
+- Integration (real Postgres, `organizer-dashboard.integration.test.ts`, 40):
+  each sort's order on owner fixtures; every sort walked one row per page,
+  equal to the full list, owner rows only; filters kept on every page; a
+  three-way full tie ordered by ID on every sort; another organizer's ID refused
+  as a cursor on every sort. Full integration suite 88/88.
+- Mutation check: removing the owner scope fails 38/40, removing the cursor
+  check fails 5, removing the DB or the in-memory ID tiebreaker fails 4 each.
+- Full web suite: 1430 passed, 1 pre-existing failure (`prisma/seed.test.ts`
+  needs a live database).
+- Branched from `staging`; PR into `staging`. Public mirror: PR into
+  `artisam-ggg/ggg` `develop`.
+
+**Evidence still to capture**
+
+- Dashboard screenshots or a recording on the Testnet URL: each sort, Next /
+  First page, Clear filters, Reset to defaults, and the empty and error states.
+
+**Blockers:** none.
+
+### W2 · D3–D5 — #436, #437, #438 (all delivered Wed Dec 9, ahead of the Thu/Fri schedule)
+
+Branch `436-438-payout-review-lifecycle-notices` from `staging`, one commit per
+issue. PR into `staging`; public mirror PR into `artisam-ggg/ggg` `develop`.
+
+**#436 — Standard 60/30/10 preset**
+
+- Preset row: Winner takes all, **Standard 60/30/10**, Top 3 / 4 / 8,
+  **Custom**. The selected preset is marked and named ("Selected payout: …").
+- Standard is a fixed `[6000, 3000, 1000]` vector in every calculation mode,
+  held as Custom values: validation, draft creation, API, SDK and ABI unchanged.
+- The selected preset is derived from the BPS vector, so draft restore and
+  Clear Draft needed no new stored field.
+- Tests: 8 new; the 58 existing form tests pass unchanged (68/68 with #437).
+
+**#437 — Ordered pre-signing payout review**
+
+- SDK: `calculatePayoutAmounts` / `buildPayoutReview` with the same integer
+  steps as the contract's `payout_amounts` (dust to rank 1, bigint only).
+- Shared fixture `contracts/escrow/test-fixtures/payout-parity.txt` (66 cases)
+  asserted by a new Rust test, the SDK tests and the web review tests.
+- `PayoutReview` in **Review and deploy**, above the signing button: rank,
+  share, BPS, exact 7-decimal amounts at deployment and when full, and the
+  exact `distribution_bps` vector being signed.
+- Matches confirmed Testnet settlement `90993d06…f2df`: `[6000, 3000, 1000]`
+  on a 3 XLM pool paid `[18000000, 9000000, 3000000]` stroops.
+- No contract code, ABI, signing or escrow-authority change.
+
+**#438 — Lifecycle notices, Testnet references, D2 evidence**
+
+- `LifecycleNotice` model + migration `20261209000000_lifecycle_notices`:
+  PENDING jobs unique on (confirmed contract event, recipient); email delivery
+  is linked later and never gates ledger confirmation.
+- Created only in the subscriber's `applyEvent` transaction, after the
+  confirmed `ContractEvent` is stored. Optimistic states never queue notices.
+- Testnet references and the D2 evidence index:
+  [d2-evidence.md](./d2-evidence.md).
+
+**Tests / evidence**
+
+- Contract 88/88 · SDK 131/131 · subscriber 36/36 · web integration (real
+  Postgres 17) 92/92 · web unit 1512 passed, 1 pre-existing failure
+  (`prisma/seed.test.ts` needs a seeded live database).
+
+**Evidence still to capture**
+
+- On the Testnet URL: screenshots of each preset and the payout review; one
+  deployment per payout mode from the new review screen; dashboard walk-through.
+- Run the [user testing guide](./user-testing-guide-w1-w2.docx) with testers and
+  collect the feedback answers.
 
 **Blockers:** none.

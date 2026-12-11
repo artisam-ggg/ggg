@@ -1,5 +1,5 @@
 "use client";
-import freighter from "@stellar/freighter-api";
+import freighter from "@stellar/varial-sdk";
 import { isMobileBrowser } from "@/lib/freighter-link";
 import { ensureMobileWallet, signMobileTransaction } from "@/lib/wallet-mobile";
 import { apiResponseSchema } from "@/lib/api";

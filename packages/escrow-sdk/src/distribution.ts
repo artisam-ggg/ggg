@@ -75,3 +75,44 @@ export function calculateDescendingPayoutDistribution(
 
   return [firstPlaceBps, ...shares];
 }
+
+const I128_MAX = (1n << 127n) - 1n;
+
+/**
+ * Exact per-rank payout amounts (smallest token units, 7-decimal stroops for
+ * XLM/USDC SACs) that the escrow contract's `payout_amounts` pays for `pool`.
+ * Each rank receives floor(pool × bps / 10,000); the indivisible remainder
+ * ("dust") goes to rank 1. Same integer steps as the contract, no floats.
+ */
+export function calculatePayoutAmounts(pool: bigint, distributionBps: readonly number[]): bigint[] {
+  if (typeof pool !== "bigint" || pool < 0n || pool > I128_MAX) {
+    throw new RangeError("Pool must be a nonnegative i128");
+  }
+  if (!isValidEscrowDistribution([...distributionBps])) {
+    throw new RangeError("Distribution must be 1–10 positive integer BPS summing to 10,000");
+  }
+  const whole = pool / BigInt(TOTAL_BPS);
+  const remainder = pool % BigInt(TOTAL_BPS);
+  const amounts = distributionBps.map(
+    (bps) => whole * BigInt(bps) + (remainder * BigInt(bps)) / BigInt(TOTAL_BPS),
+  );
+  const distributed = amounts.reduce((sum, amount) => sum + amount, 0n);
+  amounts[0]! += pool - distributed;
+  return amounts;
+}
+
+export interface PayoutReviewRow {
+  /** 1-based rank, in payout order. */
+  rank: number;
+  bps: number;
+  amount: bigint;
+}
+
+/** Rank-ordered review rows for a distribution vector, built from `calculatePayoutAmounts`. */
+export function buildPayoutReview(
+  pool: bigint,
+  distributionBps: readonly number[],
+): PayoutReviewRow[] {
+  const amounts = calculatePayoutAmounts(pool, distributionBps);
+  return distributionBps.map((bps, index) => ({ rank: index + 1, bps, amount: amounts[index]! }));
+}

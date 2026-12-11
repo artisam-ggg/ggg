@@ -2,8 +2,10 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { act } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from "vitest";
 vi.mock("@/lib/wallet-signup", () => ({ trackWalletSignup: vi.fn() }));
+// The panel reads the Freighter extension; it has its own tests.
+vi.mock("./TestnetReadinessPanel", () => ({ TestnetReadinessPanel: () => null }));
 
 // Valid Stellar public keys (56 chars, real base32-encoded Ed25519)
 const MOCK_ORGANIZER = "GCFXHS4GXL6BVUCXBWXGTITROWLVYXQKQLF4YH5O5JT3YZXCYPAFBJZB";
@@ -28,6 +30,23 @@ const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 import { CreateTournamentForm } from "./CreateTournamentForm";
+
+// Real @stellar/freighter-api requests leave a 2 s timer that reads `window`;
+// if it fires after jsdom is torn down, CI reports "window is not defined".
+// No test in this file may reach the browser extension API.
+let freighterRequests = 0;
+beforeAll(() => {
+  const original = window.postMessage.bind(window);
+  vi.spyOn(window, "postMessage").mockImplementation(((message: unknown, ...rest: unknown[]) => {
+    if ((message as { source?: string } | null)?.source === "FREIGHTER_EXTERNAL_MSG_REQUEST") {
+      freighterRequests += 1;
+    }
+    return (original as (...args: unknown[]) => void)(message, ...rest);
+  }) as typeof window.postMessage);
+});
+afterAll(() => {
+  expect(freighterRequests, "real Freighter extension requests").toBe(0);
+});
 import { ensureWallet, signAndSubmit, SubmissionError } from "@/lib/wallet";
 
 function fillSettlementDeadline() {
@@ -1471,5 +1490,195 @@ describe("stale authenticated form", () => {
     expect(screen.getByLabelText("Entry type")).toHaveValue("FREE");
     expect(screen.getByLabelText(/optional organizer prize/i)).toHaveValue("100");
     expect(screen.getByLabelText(/entry fee/i)).toBeDisabled();
+  });
+});
+
+describe("CreateTournamentForm · Standard 60/30/10 preset (#436)", () => {
+  const DRAFT_KEY = "ggg:tournament-create-draft";
+  const presets = () => screen.getByRole("group", { name: "Payout presets" });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    (ensureWallet as ReturnType<typeof vi.fn>).mockResolvedValue(MOCK_ORGANIZER);
+    (signAndSubmit as ReturnType<typeof vi.fn>).mockResolvedValue({
+      txHash: "TX123",
+      contractId: "C1",
+      status: "ACTIVE",
+    });
+  });
+
+  it("offers Winner takes all, Standard 60/30/10 and Custom side by side", () => {
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    for (const name of ["Winner takes all", "Standard 60/30/10", "Custom"]) {
+      expect(within(presets()).getByRole("button", { name })).toBeInTheDocument();
+    }
+  });
+
+  it.each(["equal", "descending", "custom"])(
+    "fills 6000 / 3000 / 1000 from %s mode and marks it selected",
+    (mode) => {
+      render(<CreateTournamentForm expectedPassphrase="P" />);
+      fireEvent.change(screen.getByLabelText(/payout calculation/i), { target: { value: mode } });
+
+      fireEvent.click(screen.getByRole("button", { name: "Standard 60/30/10" }));
+
+      expect(screen.getByText("6000 / 3000 / 1000 bps")).toBeInTheDocument();
+      expect(screen.getByLabelText("1st %")).toHaveValue(60);
+      expect(screen.getByLabelText("2nd %")).toHaveValue(30);
+      expect(screen.getByLabelText("3rd %")).toHaveValue(10);
+      expect(screen.getByRole("button", { name: "Standard 60/30/10" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(screen.getByTestId("active-payout-preset")).toHaveTextContent("Standard 60/30/10");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    },
+  );
+
+  it("switches between Winner takes all, Standard and Custom without stale ranks", () => {
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Winner takes all" }));
+    expect(screen.getByText("10000 bps")).toBeInTheDocument();
+    expect(screen.getByTestId("active-payout-preset")).toHaveTextContent("Winner takes all");
+
+    fireEvent.click(screen.getByRole("button", { name: "Standard 60/30/10" }));
+    expect(screen.getByText("6000 / 3000 / 1000 bps")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Rank 4 %")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    expect(screen.getByLabelText(/payout calculation/i)).toHaveValue("custom");
+    expect(screen.getByLabelText("2nd %")).toHaveFocus();
+    fireEvent.change(screen.getByLabelText("2nd %"), { target: { value: "25" } });
+    fireEvent.change(screen.getByLabelText("3rd %"), { target: { value: "15" } });
+    expect(screen.getByText("6000 / 2500 / 1500 bps")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Custom" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("active-payout-preset")).toHaveTextContent("Custom");
+  });
+
+  it("keeps Custom validation: 1–10 ranks and exactly 10,000 BPS", () => {
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    fireEvent.click(screen.getByRole("button", { name: "Standard 60/30/10" }));
+
+    fireEvent.change(screen.getByLabelText("3rd %"), { target: { value: "9.99" } });
+    expect(screen.getByText(/must sum to 100.*currently 99.99/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /deploy soroban contract/i })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("3rd %"), { target: { value: "10" } });
+    expect(screen.queryByText(/must sum to 100/i)).not.toBeInTheDocument();
+
+    const add = screen.getByRole("button", { name: "Add payout rank" });
+    for (let rank = 4; rank <= 10; rank += 1) fireEvent.click(add);
+    expect(screen.getByLabelText("Rank 10 %")).toBeInTheDocument();
+    expect(add).toBeDisabled();
+    expect(screen.getByText(/must sum to 100/i)).toBeInTheDocument();
+  });
+
+  it("restores Standard from the draft and Clear Draft returns to the default", async () => {
+    const first = render(<CreateTournamentForm expectedPassphrase="P" />);
+    fireEvent.click(screen.getByRole("button", { name: "Standard 60/30/10" }));
+    await waitFor(() => expect(localStorage.getItem(DRAFT_KEY)).toContain('"splits":[60,30,10]'));
+    first.unmount();
+
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    expect(await screen.findByText("6000 / 3000 / 1000 bps")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Standard 60/30/10" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Winner takes all" }));
+    await waitFor(() => expect(localStorage.getItem(DRAFT_KEY)).toContain('"splits":[100]'));
+
+    fireEvent.click(screen.getByRole("button", { name: /clear draft/i }));
+    expect(screen.getByText("6000 / 2000 / 2000 bps")).toBeInTheDocument();
+    expect(screen.getByTestId("active-payout-preset")).toHaveTextContent("Top 3");
+    await waitFor(() => expect(localStorage.getItem(DRAFT_KEY)).toBeNull());
+  });
+
+  it("submits the Standard vector unchanged to the existing create API", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          data: { tournamentId: "t_std", unsignedXdr: "XDR", network: "testnet" },
+        }),
+        { status: 201, headers: { "content-type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    fireEvent.click(screen.getByRole("button", { name: "Standard 60/30/10" }));
+    await fillValidTournament();
+    fireEvent.click(screen.getByRole("button", { name: /deploy soroban contract/i }));
+
+    await waitFor(() => expect(signAndSubmit).toHaveBeenCalled());
+    const call = mockFetch.mock.calls.find(([url]) => url === "/api/tournaments");
+    expect(JSON.parse((call![1] as RequestInit).body as string).distributionBps).toEqual([
+      6000, 3000, 1000,
+    ]);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("CreateTournamentForm · pre-signing payout review (#437)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    (ensureWallet as ReturnType<typeof vi.fn>).mockResolvedValue(MOCK_ORGANIZER);
+  });
+
+  it("shows the ordered review above the deploy button for every payout mode", () => {
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    fireEvent.change(screen.getByLabelText(/optional organizer prize/i), {
+      target: { value: "10" },
+    });
+    const review = () => screen.getByTestId("payout-review");
+    const deploy = screen.getByRole("button", { name: /deploy soroban contract/i });
+    expect(
+      review().compareDocumentPosition(deploy) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Winner takes all" }));
+    expect(within(review()).getByTestId("payout-vector")).toHaveTextContent("[10000]");
+    expect(within(review()).getByTestId("payout-review-rank-1")).toHaveTextContent(
+      "10.0000000 XLM",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Standard 60/30/10" }));
+    expect(within(review()).getByTestId("payout-vector")).toHaveTextContent("[6000, 3000, 1000]");
+    expect(within(review()).getByTestId("payout-review-rank-2")).toHaveTextContent("3.0000000 XLM");
+
+    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    fireEvent.change(screen.getByLabelText("2nd %"), { target: { value: "25" } });
+    fireEvent.change(screen.getByLabelText("3rd %"), { target: { value: "15" } });
+    expect(within(review()).getByTestId("payout-vector")).toHaveTextContent("[6000, 2500, 1500]");
+    expect(within(review()).getByTestId("payout-review-rank-3")).toHaveTextContent("1.5000000 XLM");
+  });
+
+  it("signs exactly the vector shown in the review", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          data: { tournamentId: "t_review", unsignedXdr: "XDR", network: "testnet" },
+        }),
+        { status: 201, headers: { "content-type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    fireEvent.click(screen.getByRole("button", { name: "Standard 60/30/10" }));
+    await fillValidTournament();
+    const shown = screen.getByTestId("payout-vector").textContent!;
+    expect(signAndSubmit).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /deploy soroban contract/i }));
+    await waitFor(() => expect(signAndSubmit).toHaveBeenCalled());
+    const call = mockFetch.mock.calls.find(([url]) => url === "/api/tournaments");
+    const sent = JSON.parse((call![1] as RequestInit).body as string).distributionBps;
+    expect(shown).toBe(`distribution_bps: [${sent.join(", ")}]`);
+    vi.unstubAllGlobals();
   });
 });

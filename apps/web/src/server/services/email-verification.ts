@@ -9,7 +9,7 @@ import {
 import { prisma } from "@/lib/db";
 import { redis } from "@/lib/redis";
 import { env } from "@/lib/env";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimit, rateLimitingDisabled } from "@/lib/rate-limit";
 import { EMAIL_RESEND_COOLDOWN_SEC, RATE_LIMITS } from "@/lib/rate-limit-policies";
 import {
   emailVerificationContext,
@@ -97,7 +97,11 @@ export async function requestEmailVerification(input: EmailVerificationRequest, 
     ]);
   try {
     for (const [key, policy] of scoped) if (!(await rateLimit(key, policy)).ok) throttled();
-    if (!(await redis.set(cooldown, id, "EX", EMAIL_RESEND_COOLDOWN_SEC, "NX"))) throttled();
+    if (
+      !rateLimitingDisabled() &&
+      !(await redis.set(cooldown, id, "EX", EMAIL_RESEND_COOLDOWN_SEC, "NX"))
+    )
+      throttled();
   } catch (error) {
     if (error instanceof EmailVerificationError) throw error;
     unavailable();

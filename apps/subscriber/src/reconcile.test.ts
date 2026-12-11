@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 interface EventRow {
+  id?: string;
   tournamentId: string;
   type: string;
   ledger: number;
@@ -28,6 +29,16 @@ const joinSubmissions: {
   email?: string | null;
 }[] = [];
 const payouts: { rank: number; playerAddr: string; amount: bigint; txHash: string }[] = [];
+interface NoticeRow {
+  contractEventId: string;
+  tournamentId: string;
+  eventType: string;
+  recipient: string;
+  recipientRole: string;
+  status: string;
+}
+const notices: NoticeRow[] = [];
+const VERIFIED_ORGANIZER = { email: "Org@Example.com", emailVerifiedAt: new Date(0) };
 const tournaments: Record<string, Record<string, unknown>> = {
   t1: { id: "t1", status: "ACTIVE" },
 };
@@ -57,14 +68,39 @@ const txClient = {
         ) ?? null,
     ),
     create: vi.fn(async ({ data }: { data: EventRow }) => {
-      events.push(data);
-      return data;
+      const row = { ...data, id: `ce-${events.length + 1}` };
+      events.push(row);
+      return row;
     }),
   },
   participant: {
     upsert: vi.fn(async ({ create }: { create: (typeof participants)[number] }) => {
       participants.push(create);
       return create;
+    }),
+    findMany: vi.fn(
+      async ({ where }: { where: { tournamentId: string; playerAddr?: { in: string[] } } }) =>
+        participants.filter(
+          (p) =>
+            p.tournamentId === where.tournamentId &&
+            p.email &&
+            (!where.playerAddr || where.playerAddr.in.includes(p.playerAddr)),
+        ),
+    ),
+  },
+  lifecycleNotice: {
+    createMany: vi.fn(async ({ data }: { data: NoticeRow[]; skipDuplicates: boolean }) => {
+      let count = 0;
+      for (const row of data) {
+        const duplicate = notices.some(
+          (n) => n.contractEventId === row.contractEventId && n.recipient === row.recipient,
+        );
+        if (!duplicate) {
+          notices.push(row);
+          count += 1;
+        }
+      }
+      return { count };
     }),
   },
   joinSubmission: {
@@ -95,6 +131,10 @@ const txClient = {
     }),
   },
   tournament: {
+    findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
+      const t = tournaments[where.id];
+      return t ? { organizer: t.organizer } : null;
+    }),
     update: vi.fn(
       async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         Object.assign(tournaments[where.id]!, data);
@@ -122,7 +162,8 @@ beforeEach(() => {
   participants.length = 0;
   joinSubmissions.length = 0;
   payouts.length = 0;
-  tournaments.t1 = { id: "t1", status: "ACTIVE" };
+  tournaments.t1 = { id: "t1", status: "ACTIVE", organizer: VERIFIED_ORGANIZER };
+  notices.length = 0;
 });
 
 describe("applyEvent", () => {
@@ -325,4 +366,129 @@ it("reconciles confirmed sponsorship once without creating participant or payout
   };
   expect(await applyEvent(tournament, returned)).toMatchObject({ type: "SPONSOR_REFUNDED" });
   expect(await applyEvent(tournament, returned)).toBeNull();
+});
+
+describe("lifecycle notice queue (#438)", () => {
+  const PLAYER_A = "GPLAYERA";
+  const PLAYER_B = "GPLAYERB";
+  const PLAYER_C = "GPLAYERC";
+  const t = { id: "t1", contractId: "CABC" };
+  const join = (player: string, n: number) =>
+    applyEvent(t, {
+      type: "REGISTERED",
+      ledger: n,
+      txHash: `tx-join-${n}`,
+      eventId: `ev-join-${n}`,
+      data: { player, poolAfter: "10000000" },
+    });
+
+  it("queues PENDING notices keyed by (event, recipient) for a confirmed registration", async () => {
+    joinSubmissions.push({
+      txHash: "tx-join-1",
+      tournamentId: "t1",
+      playerAddr: PLAYER_A,
+      submittedAt: new Date(1),
+      email: "Alice@Example.com",
+    });
+    await join(PLAYER_A, 1);
+    expect(notices).toEqual([
+      expect.objectContaining({
+        contractEventId: "ce-1",
+        eventType: "REGISTERED",
+        recipient: "org@example.com",
+        recipientRole: "ORGANIZER",
+        status: "PENDING",
+      }),
+      expect.objectContaining({
+        contractEventId: "ce-1",
+        recipient: "alice@example.com",
+        recipientRole: "PLAYER",
+        status: "PENDING",
+      }),
+    ]);
+  });
+
+  it("does not queue a second notice when the same confirmed event is replayed", async () => {
+    await join(PLAYER_A, 1);
+    await join(PLAYER_A, 1);
+    expect(events).toHaveLength(1);
+    expect(notices).toHaveLength(1);
+  });
+
+  it("queues nothing for an unconfirmed join submission or a rejected event", async () => {
+    joinSubmissions.push({
+      txHash: "tx-pending",
+      tournamentId: "t1",
+      playerAddr: PLAYER_A,
+      submittedAt: new Date(1),
+      email: "alice@example.com",
+    });
+    expect(notices).toHaveLength(0);
+    expect(
+      await applyEvent(t, {
+        type: "REFUND_CLAIMED",
+        ledger: 5,
+        txHash: "tx-bad",
+        eventId: "ev-bad",
+        data: { player: "not-a-stellar-address", amount: "-1" },
+      }),
+    ).toBeNull();
+    expect(notices).toHaveLength(0);
+  });
+
+  it("skips an organizer whose email is not verified", async () => {
+    tournaments.t1!.organizer = { email: "org@example.com", emailVerifiedAt: null };
+    await applyEvent(t, {
+      type: "PRIZE_FUNDED",
+      ledger: 9,
+      txHash: "tx-fund",
+      eventId: "ev-fund",
+      data: {
+        organizer: "GBZXN7PIRZGNMHGA7MUUUF4GWPY5AYPV6LY4UV2GL6VJGIQRXFDNMADI",
+        amount: "100",
+        poolAfter: "100",
+      },
+    });
+    expect(events).toHaveLength(1);
+    expect(notices).toHaveLength(0);
+  });
+
+  it("notifies the organizer and only winners with an email on finalization", async () => {
+    participants.push(
+      { tournamentId: "t1", playerAddr: PLAYER_A, joinTxHash: "a", email: "a@example.com" },
+      { tournamentId: "t1", playerAddr: PLAYER_B, joinTxHash: "b", email: null },
+      { tournamentId: "t1", playerAddr: PLAYER_C, joinTxHash: "c", email: "c@example.com" },
+    );
+    await applyEvent(t, {
+      type: "FINALIZED",
+      ledger: 30,
+      txHash: "tx-fin",
+      eventId: "ev-fin",
+      data: { winners: [PLAYER_C, PLAYER_B], amounts: ["7", "3"] },
+    });
+    expect(notices.map((n) => [n.recipient, n.recipientRole, n.eventType])).toEqual([
+      ["org@example.com", "ORGANIZER", "FINALIZED"],
+      ["c@example.com", "PLAYER", "FINALIZED"],
+    ]);
+  });
+
+  it("notifies every participant with an email on cancellation, once per address", async () => {
+    participants.push(
+      { tournamentId: "t1", playerAddr: PLAYER_A, joinTxHash: "a", email: "a@example.com" },
+      { tournamentId: "t1", playerAddr: PLAYER_B, joinTxHash: "b", email: "ORG@example.com" },
+      { tournamentId: "t1", playerAddr: PLAYER_C, joinTxHash: "c", email: "c@example.com" },
+    );
+    await applyEvent(t, {
+      type: "CANCELLED",
+      ledger: 40,
+      txHash: "tx-cancel",
+      eventId: "ev-cancel",
+      data: { claimableCount: 3 },
+    });
+    expect(notices.map((n) => n.recipient)).toEqual([
+      "org@example.com",
+      "a@example.com",
+      "c@example.com",
+    ]);
+  });
 });

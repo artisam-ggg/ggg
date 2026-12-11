@@ -1,5 +1,5 @@
 "use client";
-import freighter from "@stellar/freighter-api";
+import freighter from "@stellar/varial-sdk";
 import { stellarPublicKey } from "@/lib/validation/tournament";
 import type { WalletSignal } from "@/lib/testnet-readiness";
 

@@ -5,7 +5,7 @@ const OTHER_PLAYER = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
 vi.mock("@/lib/db", () => ({
   prisma: {
-    tournament: { findUnique: vi.fn(), findMany: vi.fn() },
+    tournament: { findUnique: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
     participant: { findMany: vi.fn() },
     joinSubmission: { findMany: vi.fn() },
   },
@@ -16,6 +16,7 @@ vi.mock("@/lib/env", () => ({
 
 import { prisma } from "@/lib/db";
 import {
+  listOrganizerGames,
   listTournaments,
   listPendingJoinSubmissions,
   listPlayerParticipations,
@@ -34,6 +35,7 @@ function tournament(overrides: Partial<Record<string, unknown>> = {}) {
     asset: "XLM",
     entryFee: 10_000_000n,
     status: "ACTIVE",
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
     settlementDeadline: new Date("2100-01-01T00:00:00.000Z"),
     deadlineConfirmedAt: new Date("2026-01-01T00:00:00.000Z"),
     participants: [{ playerAddr: PLAYER }],
@@ -173,17 +175,21 @@ describe("getOrganizerParticipants", () => {
 });
 
 describe("listTournaments filters", () => {
-  it("combines owner scope with name/game search, inclusive dates, and exact entry fee bounds", async () => {
+  beforeEach(() => vi.clearAllMocks());
+  const base = { take: 20, tz: "UTC", sort: "created_desc" as const };
+
+  it("combines owner scope with search, status, game, asset, deadline days and fee bounds", async () => {
     vi.mocked(prisma.tournament.findMany).mockResolvedValue([]);
     await listTournaments("organizer-1", {
-      take: 20,
+      ...base,
       search: "Cup",
-      dateFrom: "2026-11-01",
-      dateTo: "2026-11-03",
+      status: "ACTIVE",
+      game: "SF6",
+      asset: "XLM",
+      deadlineFrom: "2026-11-01",
+      deadlineTo: "2026-11-03",
       minPrice: "0",
       maxPrice: "1.0000001",
-      asset: "XLM",
-      status: "ACTIVE",
     });
     expect(prisma.tournament.findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -191,13 +197,15 @@ describe("listTournaments filters", () => {
           organizerId: "organizer-1",
           status: "ACTIVE",
           asset: "XLM",
+          gameTitle: { equals: "SF6", mode: "insensitive" },
           OR: [
+            { id: "Cup" },
             { name: { contains: "Cup", mode: "insensitive" } },
             { gameTitle: { contains: "Cup", mode: "insensitive" } },
           ],
-          createdAt: {
+          settlementDeadline: {
             gte: new Date("2026-11-01T00:00:00.000Z"),
-            lte: new Date("2026-11-03T23:59:59.999Z"),
+            lt: new Date("2026-11-04T00:00:00.000Z"),
           },
           entryFee: { gte: 0n, lte: 10_000_001n },
         },
@@ -206,13 +214,308 @@ describe("listTournaments filters", () => {
     );
   });
 
+  it("finds a tournament by its exact ID through search", async () => {
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue([]);
+    await listTournaments("organizer-1", { ...base, search: "cmabc123xyz" });
+    const where = vi.mocked(prisma.tournament.findMany).mock.lastCall![0]!.where!;
+    expect(where.organizerId).toBe("organizer-1");
+    expect(where.OR).toContainEqual({ id: "cmabc123xyz" });
+  });
+
+  it("converts inclusive deadline days from the displayed timezone to UTC", async () => {
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue([]);
+    await listTournaments("organizer-1", {
+      ...base,
+      tz: "Asia/Manila",
+      deadlineFrom: "2026-12-07",
+      deadlineTo: "2026-12-07",
+    });
+    const where = vi.mocked(prisma.tournament.findMany).mock.lastCall![0]!.where!;
+    expect(where.settlementDeadline).toEqual({
+      gte: new Date("2026-12-06T16:00:00.000Z"),
+      lt: new Date("2026-12-07T16:00:00.000Z"),
+    });
+  });
+
+  it("keeps organizer scope as the first condition even with no filters", async () => {
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue([]);
+    await listTournaments("organizer-2", base);
+    expect(vi.mocked(prisma.tournament.findMany).mock.lastCall![0]!.where).toEqual({
+      organizerId: "organizer-2",
+    });
+  });
+
   it("uses the last displayed row as cursor so the next page does not skip a match", async () => {
     const rows = ["one", "two", "three"].map((id) =>
       tournament({ id, _count: { participants: 1 } }),
     );
     vi.mocked(prisma.tournament.findMany).mockResolvedValue(rows as never);
-    const result = await listTournaments("organizer-1", { take: 2 });
+    const result = await listTournaments("organizer-1", { ...base, take: 2 });
     expect(result.items.map((item) => item.id)).toEqual(["one", "two"]);
     expect(result.nextCursor).toBe("two");
+  });
+});
+
+describe("listTournaments confirmed-prize range", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const XLM = 10_000_000n;
+
+  // Pool = entry fee x confirmed participants + confirmed sponsorship - paid out/refunded.
+  // Each row is one minute older than the last, so newest-first keeps array order.
+  let created = Date.parse("2026-12-01T00:00:00.000Z");
+  function pooled(id: string, participants: number, sponsored = 0n) {
+    created -= 60_000;
+    return tournament({
+      id,
+      createdAt: new Date(created),
+      entryFee: XLM,
+      _count: { participants },
+      participants: [],
+      events: sponsored
+        ? [{ type: "PRIZE_FUNDED", payload: { amount: sponsored.toString() } }]
+        : [],
+    });
+  }
+
+  const rows = [
+    pooled("p0", 0), // 0 XLM
+    pooled("p5", 5), // 5 XLM
+    pooled("p10", 3, 7n * XLM), // 3 + 7 sponsored = 10 XLM
+    pooled("p10b", 10), // 10 XLM
+    pooled("p15", 15), // 15 XLM
+  ];
+
+  it("includes pools exactly at the min and max (inclusive) and counts confirmed sponsorship", async () => {
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue(rows as never);
+    const result = await listTournaments("organizer-1", {
+      take: 20,
+      tz: "UTC",
+      sort: "created_desc",
+      asset: "XLM",
+      prizeMin: "5",
+      prizeMax: "10",
+    });
+    expect(result.items.map((i) => [i.id, i.pool])).toEqual([
+      ["p5", "50000000"],
+      ["p10", "100000000"],
+      ["p10b", "100000000"],
+    ]);
+    expect(result.nextCursor).toBeNull();
+  });
+
+  it("excludes a pool one stroop outside either bound", async () => {
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue(rows as never);
+    const result = await listTournaments("organizer-1", {
+      take: 20,
+      tz: "UTC",
+      sort: "created_desc",
+      asset: "XLM",
+      prizeMin: "5.0000001",
+      prizeMax: "9.9999999",
+    });
+    expect(result.items).toEqual([]);
+  });
+
+  it("queries the owner's rows without a DB page and pages the filtered list instead", async () => {
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue(rows as never);
+    const first = await listTournaments("organizer-1", {
+      take: 2,
+      tz: "UTC",
+      sort: "created_desc",
+      asset: "XLM",
+      prizeMin: "5",
+    });
+    const call = vi.mocked(prisma.tournament.findMany).mock.lastCall![0]!;
+    expect(call.where).toEqual({ organizerId: "organizer-1", asset: "XLM" });
+    expect(call.take).toBeUndefined();
+    expect(call.cursor).toBeUndefined();
+    expect(first.items.map((i) => i.id)).toEqual(["p5", "p10"]);
+    expect(first.nextCursor).toBe("p10");
+
+    const second = await listTournaments("organizer-1", {
+      take: 2,
+      tz: "UTC",
+      sort: "created_desc",
+      asset: "XLM",
+      prizeMin: "5",
+      cursor: "p10",
+    });
+    expect(second.items.map((i) => i.id)).toEqual(["p10b", "p15"]);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it("returns an empty page for a cursor that is not in the filtered list", async () => {
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue(rows as never);
+    const result = await listTournaments("organizer-1", {
+      take: 2,
+      tz: "UTC",
+      sort: "created_desc",
+      asset: "XLM",
+      prizeMin: "5",
+      cursor: "someone-elses-id",
+    });
+    expect(result).toEqual({ items: [], nextCursor: null, staleCursor: true });
+  });
+});
+
+describe("listOrganizerGames", () => {
+  it("returns distinct game titles from the organizer's own tournaments only", async () => {
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue([
+      { gameTitle: "SF6" },
+      { gameTitle: "Tekken 8" },
+    ] as never);
+    await expect(listOrganizerGames("organizer-1")).resolves.toEqual(["SF6", "Tekken 8"]);
+    expect(prisma.tournament.findMany).toHaveBeenLastCalledWith({
+      where: { organizerId: "organizer-1" },
+      distinct: ["gameTitle"],
+      select: { gameTitle: true },
+      orderBy: { gameTitle: "asc" },
+    });
+  });
+});
+
+describe("listTournaments sorting and pagination (#435)", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const XLM = 10_000_000n;
+  const query = (overrides: Record<string, unknown> = {}) =>
+    ({ take: 20, tz: "UTC", sort: "created_desc", ...overrides }) as Parameters<
+      typeof listTournaments
+    >[1];
+
+  it.each([
+    ["created_desc", [{ createdAt: "desc" }, { id: "desc" }]],
+    ["created_asc", [{ createdAt: "asc" }, { id: "asc" }]],
+    ["status_asc", [{ status: "asc" }, { createdAt: "desc" }, { id: "asc" }]],
+    ["status_desc", [{ status: "desc" }, { createdAt: "desc" }, { id: "asc" }]],
+  ])("pages %s in the database with a unique tiebreaker", async (sort, orderBy) => {
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue([]);
+    await listTournaments("organizer-1", query({ sort }));
+    const call = vi.mocked(prisma.tournament.findMany).mock.lastCall![0]!;
+    expect(call.orderBy).toEqual(orderBy);
+    expect(call.take).toBe(21);
+    expect(call.where).toEqual({ organizerId: "organizer-1" });
+  });
+
+  it("returns a stale page, without listing, when the cursor is not the caller's row", async () => {
+    vi.mocked(prisma.tournament.findFirst).mockResolvedValue(null);
+    const result = await listTournaments(
+      "organizer-1",
+      query({ cursor: "foreign", status: "ACTIVE" }),
+    );
+    expect(result).toEqual({ items: [], nextCursor: null, staleCursor: true });
+    expect(vi.mocked(prisma.tournament.findFirst).mock.lastCall![0]!.where).toEqual({
+      AND: [{ organizerId: "organizer-1", status: "ACTIVE" }, { id: "foreign" }],
+    });
+    expect(prisma.tournament.findMany).not.toHaveBeenCalled();
+  });
+
+  const row = (
+    id: string,
+    opts: {
+      created: string;
+      deadline?: string | null;
+      participants?: number;
+      asset?: string;
+      status?: string;
+    },
+  ) =>
+    tournament({
+      id,
+      createdAt: new Date(opts.created),
+      settlementDeadline: opts.deadline === null ? null : new Date(opts.deadline ?? "2027-01-01"),
+      asset: opts.asset ?? "XLM",
+      status: opts.status ?? "ACTIVE",
+      entryFee: XLM,
+      participants: [],
+      _count: { participants: opts.participants ?? 0 },
+    });
+
+  // Returned in an arbitrary order: the service must sort, not the mock.
+  const rows = [
+    row("d_null", { created: "2026-12-05", deadline: null, status: "DRAFT" }),
+    row("d_late", { created: "2026-12-01", deadline: "2026-12-20", participants: 2 }),
+    row("d_tie_a", { created: "2026-12-02", deadline: "2026-12-10", participants: 5 }),
+    row("d_tie_b", { created: "2026-12-03", deadline: "2026-12-10", participants: 5 }),
+    row("usdc", { created: "2026-12-04", deadline: "2026-12-09", participants: 9, asset: "USDC" }),
+  ];
+
+  async function sorted(sort: string, take = 20) {
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue(rows as never);
+    const result = await listTournaments("organizer-1", query({ sort, take }));
+    return result.items.map((item) => item.id);
+  }
+
+  it("sorts by deadline soonest first, ties newest first, drafts without a deadline last", async () => {
+    expect(await sorted("deadline_asc")).toEqual([
+      "usdc",
+      "d_tie_b",
+      "d_tie_a",
+      "d_late",
+      "d_null",
+    ]);
+  });
+
+  it("sorts by deadline latest first and still puts a missing deadline last", async () => {
+    expect(await sorted("deadline_desc")).toEqual([
+      "d_late",
+      "d_tie_b",
+      "d_tie_a",
+      "usdc",
+      "d_null",
+    ]);
+  });
+
+  it("sorts confirmed prize within each currency, never across currencies", async () => {
+    // USDC < XLM alphabetically; within XLM 5 = 5 > 2 > 0, ties newest first.
+    expect(await sorted("prize_desc")).toEqual(["usdc", "d_tie_b", "d_tie_a", "d_late", "d_null"]);
+    expect(await sorted("prize_asc")).toEqual(["usdc", "d_null", "d_late", "d_tie_b", "d_tie_a"]);
+  });
+
+  it("queries every owner row without a DB page for an in-memory sort", async () => {
+    await sorted("deadline_asc");
+    const call = vi.mocked(prisma.tournament.findMany).mock.lastCall![0]!;
+    expect(call.where).toEqual({ organizerId: "organizer-1" });
+    expect(call.take).toBeUndefined();
+    expect(call.orderBy).toBeUndefined();
+  });
+
+  it.each(["deadline_asc", "deadline_desc", "prize_desc", "prize_asc"])(
+    "walks every %s page once, with no repeats or gaps across ties",
+    async (sort) => {
+      const all = await sorted(sort);
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      for (let guard = 0; guard < 10; guard++) {
+        vi.mocked(prisma.tournament.findMany).mockResolvedValue(rows as never);
+        const page = await listTournaments(
+          "organizer-1",
+          query({ sort, take: 2, ...(cursor ? { cursor } : {}) }),
+        );
+        seen.push(...page.items.map((item) => item.id));
+        if (!page.nextCursor) break;
+        cursor = page.nextCursor;
+      }
+      expect(seen).toEqual(all);
+    },
+  );
+
+  it("orders status in lifecycle order when a prize filter forces in-memory paging", async () => {
+    const lifecycle = [
+      row("cancelled", { created: "2026-12-04", status: "CANCELLED" }),
+      row("draft", { created: "2026-12-01", status: "DRAFT" }),
+      row("finished", { created: "2026-12-03", status: "FINISHED" }),
+      row("active", { created: "2026-12-02", status: "ACTIVE" }),
+    ];
+    vi.mocked(prisma.tournament.findMany).mockResolvedValue(lifecycle as never);
+    const asc = await listTournaments(
+      "organizer-1",
+      query({ sort: "status_asc", asset: "XLM", prizeMin: "0" }),
+    );
+    expect(asc.items.map((item) => item.id)).toEqual(["draft", "active", "finished", "cancelled"]);
+    const desc = await listTournaments(
+      "organizer-1",
+      query({ sort: "status_desc", asset: "XLM", prizeMin: "0" }),
+    );
+    expect(desc.items.map((item) => item.id)).toEqual(["cancelled", "finished", "active", "draft"]);
   });
 });

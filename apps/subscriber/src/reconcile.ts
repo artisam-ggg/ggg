@@ -4,6 +4,7 @@ import {
   stellarAddressSchema,
   refundClaimPayloadSchema,
 } from "web/src/lib/validation/refund-claim";
+import { enqueueLifecycleNotices } from "web/src/server/services/lifecycle-notices";
 import { prisma } from "./db";
 
 export type EventType =
@@ -67,7 +68,8 @@ export async function applyEvent(
     });
     if (legacyEvent) return null;
 
-    await tx.contractEvent.create({
+    const contractEvent = await tx.contractEvent.create({
+      select: { id: true },
       data: {
         tournamentId: tournament.id,
         type: evt.type,
@@ -141,6 +143,15 @@ export async function applyEvent(
         data: { status: "CANCELLED", cancelledAt: new Date() },
       });
     }
+
+    // Notice jobs exist only for events confirmed on-chain and persisted above,
+    // in this same transaction; a rolled-back event leaves no notice behind.
+    await enqueueLifecycleNotices(tx, {
+      tournamentId: tournament.id,
+      contractEventId: contractEvent.id,
+      type: evt.type,
+      data: evt.data,
+    });
 
     return { type: evt.type, txHash: evt.txHash, data: evt.data };
   });

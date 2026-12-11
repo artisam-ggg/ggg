@@ -11,7 +11,7 @@ vi.mock("@/lib/auth-guards", () => ({
   },
 }));
 vi.mock("@/lib/db", () => ({
-  prisma: { tournament: { findMany: vi.fn() } },
+  prisma: { tournament: { findMany: vi.fn(), findFirst: vi.fn() } },
 }));
 vi.mock("@/lib/env", () => ({
   env: { APP_URL: "http://localhost:3000", STELLAR_NETWORK: "testnet" },
@@ -35,6 +35,7 @@ import type { NextRequest } from "next/server";
 
 const requireUserMock = requireUser as ReturnType<typeof vi.fn>;
 const findMany = prisma.tournament.findMany as ReturnType<typeof vi.fn>;
+const findFirst = prisma.tournament.findFirst as ReturnType<typeof vi.fn>;
 
 function makeGetReq(url: string): NextRequest {
   return new Request(url) as unknown as NextRequest;
@@ -43,6 +44,7 @@ function makeGetReq(url: string): NextRequest {
 describe("GET /api/tournaments", () => {
   beforeEach(() => {
     findMany.mockReset();
+    findFirst.mockReset();
     requireUserMock.mockResolvedValue({ id: "user_1", role: "ORGANIZER" });
   });
 
@@ -313,15 +315,55 @@ describe("GET /api/tournaments", () => {
     expect(json.data.items[0]).toMatchObject({ pool: "10", totalRefunded: "10" });
   });
 
-  it("passes cursor to prisma for pagination", async () => {
+  it("passes cursor to prisma for pagination after checking it is the caller's row", async () => {
+    findFirst.mockResolvedValue({ id: "t_5" });
     findMany.mockResolvedValue([]);
     const res = await GET(makeGetReq("http://localhost/api/tournaments?take=10&cursor=t_5"));
     const json = await res.json();
 
     expect(json.ok).toBe(true);
+    expect(findFirst.mock.calls[0]![0].where).toEqual({
+      AND: [{ organizerId: "user_1" }, { id: "t_5" }],
+    });
     const call = findMany.mock.calls[0]![0];
     expect(call.cursor).toEqual({ id: "t_5" });
     expect(call.skip).toBe(1);
+  });
+
+  it("rejects a cursor outside the caller's result (another organizer's ID) with 400", async () => {
+    findFirst.mockResolvedValue(null);
+    const res = await GET(
+      makeGetReq("http://localhost/api/tournaments?take=10&cursor=other_organizers_t"),
+    );
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error.message).toMatch(/out of date/);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it("orders by the chosen sort with an ID tiebreaker", async () => {
+    findMany.mockResolvedValue([]);
+    await GET(makeGetReq("http://localhost/api/tournaments?sort=status_asc"));
+    expect(findMany.mock.calls[0]![0].orderBy).toEqual([
+      { status: "asc" },
+      { createdAt: "desc" },
+      { id: "asc" },
+    ]);
+  });
+
+  it("returns 400 for an unknown sort", async () => {
+    const res = await GET(makeGetReq("http://localhost/api/tournaments?sort=pool"));
+    expect(res.status).toBe(400);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it("returns a JSON 500 when the list cannot be loaded", async () => {
+    findMany.mockRejectedValue(new Error("db down"));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await GET(makeGetReq("http://localhost/api/tournaments"));
+    expect(res.status).toBe(500);
+    expect((await res.json()).error.code).toBe("INTERNAL_ERROR");
+    spy.mockRestore();
   });
 
   it("returns 403 for wrong-role via AuthError", async () => {
@@ -351,5 +393,45 @@ describe("GET /api/tournaments", () => {
 
     expect(res.status).toBe(400);
     expect(json.ok).toBe(false);
+  });
+
+  it("rejects a confirmed-prize range without a currency with a clear 400", async () => {
+    const res = await GET(makeGetReq("http://localhost/api/tournaments?prizeMin=5&prizeMax=10"));
+    const json = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(json.error.message).toBe("Choose a currency to filter by confirmed prize");
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it("keeps owner scope when every search and filter is combined", async () => {
+    findMany.mockResolvedValue([]);
+    requireUserMock.mockResolvedValue({ id: "user_2", role: "ORGANIZER" });
+    const res = await GET(
+      makeGetReq(
+        "http://localhost/api/tournaments?search=t_owned_by_user_1&status=ACTIVE&game=SF6&asset=XLM" +
+          "&deadlineFrom=2026-12-07&deadlineTo=2026-12-13&tz=Asia%2FManila&prizeMin=0&prizeMax=100",
+      ),
+    );
+    const json = await res.json();
+
+    expect(json.ok).toBe(true);
+    expect(findMany.mock.calls[0]![0].where).toMatchObject({
+      organizerId: "user_2",
+      status: "ACTIVE",
+      asset: "XLM",
+      gameTitle: { equals: "SF6", mode: "insensitive" },
+      settlementDeadline: {
+        gte: new Date("2026-12-06T16:00:00.000Z"),
+        lt: new Date("2026-12-13T16:00:00.000Z"),
+      },
+    });
+    expect(json.data.items).toEqual([]);
+  });
+
+  it("returns 400 for an unknown timezone", async () => {
+    const res = await GET(makeGetReq("http://localhost/api/tournaments?tz=Mars%2FOlympus"));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.message).toBe("Unknown timezone");
   });
 });
