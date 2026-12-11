@@ -143,6 +143,6 @@ describe("EmailVerificationControls", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests");
-    expect(screen.getByRole("button", { name: /Resend code in 60s/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Resend code in 30s/ })).toBeDisabled();
   });
 });

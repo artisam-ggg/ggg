@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { prisma } from "@/lib/db";
 import { redis } from "@/lib/redis";
+import { RATE_LIMITS } from "@/lib/rate-limit-policies";
 import { authorizeCredentials } from "@/lib/auth";
 import { createSession, isSessionValid, revokeSession, newSessionId } from "@/lib/session-store";
 import { POST as registerPost } from "@/app/api/auth/register/route";
@@ -128,7 +129,7 @@ describe("auth-flow integration", () => {
     const username = makeUniqueUser();
     const password = "SecureP@ssw0rd123";
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < RATE_LIMITS.registerIp.limit; i++) {
       const u = `${username}_${i}`;
       const req = await buildRegisterRequest(
         { username: u, password },

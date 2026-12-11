@@ -7,6 +7,7 @@ import {
 } from "@/server/services/email-verification";
 import { hashPassword } from "@/lib/password";
 import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limit-policies";
 import { assertSameOrigin, CsrfError } from "@/lib/csrf";
 
 function clientIp(req: Request): string {
@@ -48,8 +49,8 @@ export async function POST(req: Request): Promise<Response> {
   let byUser: { ok: boolean; remaining: number } | undefined;
 
   try {
-    byIp = await rateLimit(`register:ip:${ip}`, { limit: 5, windowSec: 3600 });
-    byUser = await rateLimit(`register:user:${username}`, { limit: 3, windowSec: 3600 });
+    byIp = await rateLimit(`register:ip:${ip}`, RATE_LIMITS.registerIp);
+    byUser = await rateLimit(`register:user:${username}`, RATE_LIMITS.registerUsername);
   } catch {
     return err(
       "REGISTRATION_UNAVAILABLE",
