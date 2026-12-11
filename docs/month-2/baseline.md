@@ -117,18 +117,26 @@ receipt, and the model does that. Rules:
 All email and recovery limits live in `apps/web/src/lib/rate-limit-policies.ts`
 (fixed window, Redis-backed via `rateLimit()`).
 
-| Policy                        | Limit / window | Used by                                                            |
-| ----------------------------- | -------------- | ------------------------------------------------------------------ |
-| `emailVerificationSendIp`     | 15 / 1h        | verification send, per IP (unchanged)                              |
-| `emailVerificationConfirmIp`  | 60 / 1h        | verification confirm, per IP (unchanged)                           |
-| `emailVerificationRecipient`  | 5 / 1h         | verification send, per Gmail inbox incl. dot/+ aliases (unchanged) |
-| `EMAIL_RESEND_COOLDOWN_SEC`   | 60s            | resend cooldown per inbox (unchanged)                              |
-| `emailVerificationWallet`     | 5 / 1h         | player join verification send, per wallet across inboxes (#432)    |
-| `organizerEmailEnrollment`    | 5 / 1h         | organizer enrollment: code sends and saves, each per account (#432) |
-| `passwordResetRequestIp`      | 10 / 1h        | Forgot Password requests, per IP (#433)                            |
-| `passwordResetRequestAccount` | 3 / 1h         | Forgot Password requests, per account/email (#433)                 |
-| `passwordResetConfirmIp`      | 30 / 1h        | reset-token submissions, per IP (#433)                             |
-| `readinessIp`                 | 60 / 1min      | read-only Testnet readiness probe `/api/readiness`, per IP (#430)  |
+| Policy                        | Limit / window | Used by                                                             |
+| ----------------------------- | -------------- | ------------------------------------------------------------------- |
+| `emailVerificationSendIp`     | 100 / 1h       | verification send, per IP (was 15)                                  |
+| `emailVerificationConfirmIp`  | 300 / 1h       | verification confirm, per IP (was 60)                               |
+| `emailVerificationRecipient`  | 20 / 1h        | verification send, per Gmail inbox incl. dot/+ aliases (was 5)      |
+| `EMAIL_RESEND_COOLDOWN_SEC`   | 30s            | resend cooldown per inbox (was 60s)                                 |
+| `emailVerificationWallet`     | 20 / 1h        | player join verification send, per wallet across inboxes (#432)     |
+| `organizerEmailEnrollment`    | 20 / 1h        | organizer enrollment: code sends and saves, each per account (#432) |
+| `passwordResetRequestIp`      | 50 / 1h        | Forgot Password requests, per IP (#433)                             |
+| `passwordResetRequestAccount` | 10 / 1h        | Forgot Password requests, per account/email (#433)                  |
+| `passwordResetConfirmIp`      | 150 / 1h       | reset-token submissions, per IP (#433)                              |
+| `registerIp`                  | 50 / 1h        | organizer registration, per IP (was 5, inline)                      |
+| `registerUsername`            | 10 / 1h        | organizer registration, per username (was 3, inline)                |
+| `readinessIp`                 | 60 / 1min      | read-only Testnet readiness probe `/api/readiness`, per IP (#430)   |
+
+The limits were raised during Month 2 user testing because testers share
+office IPs and retry often, which caused `429 Too Many Requests` responses.
+Setting `RATE_LIMIT_DISABLED=true` in the server environment turns off every
+Redis-backed limit and the resend cooldown. Use it only for a short time, and
+unset it afterwards.
 
 A rate-limited response must be generic and must not reveal whether an account
 or email exists. If Redis is down, these endpoints fail closed. The exception is

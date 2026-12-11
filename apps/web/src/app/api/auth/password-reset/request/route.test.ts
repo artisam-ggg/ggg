@@ -68,7 +68,7 @@ describe("POST /api/auth/password-reset/request (#433)", () => {
     );
     expect(mocks.limit.mock.calls[0]?.[0]).toMatch(/^password-reset:request:ip:[a-f0-9]{64}$/);
     expect(mocks.limit.mock.calls[0]?.[0]).not.toContain("203.0.113.9");
-    expect(mocks.limit.mock.calls[0]?.[1]).toEqual({ limit: 10, windowSec: 3600 });
+    expect(mocks.limit.mock.calls[0]?.[1]).toEqual({ limit: 50, windowSec: 3600 });
     expect(mocks.after).not.toHaveBeenCalled();
   });
 
