@@ -447,6 +447,9 @@ Worked Mon Dec 14, as scheduled.
   `prisma migrate diff` shows no Tournament drift after `migrate deploy`.
 - Web unit 1534/1534 (seeded DB) · web integration 98/98 · `tsc`, ESLint and
   Prettier clean.
+- Branched from `staging`; PR #465 into `staging` (commit `dc6dc8f`). Public
+  mirror: artisam #15 into `develop`, carrying only this commit (the #464
+  rate-limit hotfix is not mirrored).
 
 **Evidence still to capture**
 
