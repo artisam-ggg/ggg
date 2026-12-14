@@ -140,6 +140,8 @@ export async function createTournament(
       settlementDeadline: new Date(input.settlementDeadline * 1000),
       tokenAddr,
       coverImageKey: input.coverImageKey ?? null,
+      visibility: input.visibility,
+      organizerPublicName: input.organizerPublicName ?? null,
       status: "DRAFT",
     },
   });
@@ -1096,6 +1098,9 @@ export async function getTournamentDetail(id: string) {
     tokenAddr: t.tokenAddr,
     organizerId: t.organizerId,
     organizerAddr: t.organizerAddr,
+    // Public host name only; the organizer's username and email are never returned.
+    organizerPublicName: t.organizerPublicName,
+    visibility: t.visibility,
     refereeAddr: t.refereeAddr,
     pool,
     totalSponsored,

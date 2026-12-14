@@ -24,6 +24,13 @@ enum TournamentStatus {
   CANCELLED
 }
 
+// Public discovery opt-in (Month 2 #439). Listing is a discovery feature, not
+// privacy: every tournament stays reachable by direct link and is public on Stellar.
+enum TournamentVisibility {
+  LISTED
+  UNLISTED
+}
+
 enum EventType {
   REGISTERED
   FINALIZED
@@ -79,6 +86,11 @@ model Tournament {
   tokenAddr          String?
   status             TournamentStatus @default(DRAFT)
   coverImageKey      String?
+  // Existing tournaments migrate as UNLISTED; organizers opt in at creation.
+  visibility         TournamentVisibility @default(UNLISTED)
+  // Shown publicly as the host. Separate from the account username and email,
+  // which stay private. Required for LISTED tournaments (validated in zod).
+  organizerPublicName String?
   participants       Participant[]
   joinSubmissions    JoinSubmission[]
   preparedTransactions PreparedEscrowTransaction[]

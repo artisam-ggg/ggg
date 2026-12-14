@@ -492,3 +492,56 @@ describe("/tournaments/[id] — public detail page", () => {
     });
   });
 });
+
+describe("/tournaments/[id] — Listed/Unlisted direct links (#439)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetOrganizerParticipants.mockResolvedValue([]);
+  });
+
+  const UNLISTED = {
+    ...ACTIVE_TOURNAMENT,
+    visibility: "UNLISTED" as const,
+    organizerPublicName: null,
+  };
+
+  it("opens an Unlisted tournament for an anonymous visitor with the direct link", async () => {
+    mockGetCurrentUser.mockResolvedValue(null);
+    mockGetTournamentDetail.mockResolvedValue(UNLISTED);
+    render(await Page({ params: Promise.resolve({ id: "t_1" }) }));
+
+    expect(mockNotFound).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { level: 1, name: "Summer Cup" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /copy tournament link/i })).toBeInTheDocument();
+    // Discovery status is organizer-only; no host line without a public name.
+    expect(screen.queryByTestId("visibility-chip")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("organizer-public-name")).not.toBeInTheDocument();
+  });
+
+  it("shows the public organizer name, never the account username", async () => {
+    mockGetCurrentUser.mockResolvedValue(null);
+    mockGetTournamentDetail.mockResolvedValue({
+      ...UNLISTED,
+      visibility: "LISTED" as const,
+      organizerPublicName: "Manila Fight Club",
+    });
+    render(await Page({ params: Promise.resolve({ id: "t_1" }) }));
+
+    expect(screen.getByTestId("organizer-public-name")).toHaveTextContent(
+      "Hosted by Manila Fight Club",
+    );
+    expect(screen.queryByText("organizer")).not.toBeInTheDocument();
+  });
+
+  it("tells the organizer whether their tournament is Listed or Unlisted", async () => {
+    mockGetCurrentUser.mockResolvedValue(ORGANIZER_USER);
+    mockGetTournamentDetail.mockResolvedValue(UNLISTED);
+    const { unmount } = render(await Page({ params: Promise.resolve({ id: "t_1" }) }));
+    expect(screen.getByTestId("visibility-chip")).toHaveTextContent("Unlisted · direct link");
+    unmount();
+
+    mockGetTournamentDetail.mockResolvedValue({ ...UNLISTED, visibility: "LISTED" as const });
+    render(await Page({ params: Promise.resolve({ id: "t_1" }) }));
+    expect(screen.getByTestId("visibility-chip")).toHaveTextContent("Listed");
+  });
+});

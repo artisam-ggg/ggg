@@ -22,6 +22,7 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W2 · D3    | Wed Dec 9   | #436  | Standard 60/30/10 payout preset alongside Winner takes all and Custom | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
 | W2 · D4    | Wed Dec 9   | #437  | Ordered pre-signing payout review from the SDK payout vector  | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
 | W2 · D5    | Wed Dec 9   | #438  | Lifecycle-notice queue, Testnet references, D2 evidence       | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
+| W3 · D1    | Mon Dec 14  | #439  | Listed/Unlisted choice at creation and organizer public name  | ☑ Closed  | `439-listed-unlisted-public-name`   |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
 
@@ -389,5 +390,71 @@ issue. PR into `staging`; public mirror PR into `artisam-ggg/ggg` `develop`.
   deployment per payout mode from the new review screen; dashboard walk-through.
 - Run the [user testing guide](./user-testing-guide-w1-w2.docx) with testers and
   collect the feedback answers.
+
+**Blockers:** none.
+
+## Week 3 — Deliverable 3: Public tournament discovery
+
+### W3 · D1 — #439 Listed/Unlisted choice at creation and organizer public name
+
+Worked Mon Dec 14, as scheduled.
+
+**Done**
+
+- Schema: enum `TournamentVisibility { LISTED, UNLISTED }`, a
+  `Tournament.visibility` column (default `UNLISTED`) and a nullable
+  `Tournament.organizerPublicName`. Migration
+  `20261214000000_tournament_visibility`: every existing tournament becomes
+  `UNLISTED`, so nothing is discoverable unless its organizer opted in.
+- Reversible: `down.sql` in the same folder drops both columns and the enum.
+  Prisma never runs it automatically. To roll back, run it with
+  `prisma db execute --file` and then
+  `prisma migrate resolve --rolled-back 20261214000000_tournament_visibility`.
+- Public organizer name: kept per tournament and fixed at creation, like the
+  other tournament terms. It is separate from the account username and email,
+  which stay private. Required for Listed tournaments and optional for Unlisted
+  ones. 2–50 characters, trimmed. Emails, links, phone-like digit runs and
+  profanity are rejected, so it cannot carry private contact details.
+- `createTournamentSchema` takes `visibility` (default `UNLISTED`) and
+  `organizerPublicName`. A blank name means no name. The API and the form use
+  the same schema.
+- Create form: a **Public discovery** radio group (Unlisted is preselected) with
+  this copy: listing is a limited discovery feature, not a privacy setting.
+  Unlisted tournaments still open for anyone with the direct link, and
+  contract, entries and payouts are public on Stellar either way. The
+  public-name field shows an inline, accessible error. The choice is saved in
+  the browser draft, and older drafts restore as Unlisted. The pre-deployment
+  preview shows Discovery and Hosted by.
+- Public tournament page: shows "Hosted by …" when a public name is set. The
+  organizer also sees a Listed / Unlisted chip there. Visibility never gates
+  `/tournaments/[id]`: Unlisted tournaments open by direct link for anyone.
+  `getTournamentDetail` returns the public name and never the username or email.
+- No contract, ABI, signing, escrow or refund change. No tournament editing.
+  Discovery browsing and filtering are #440–#443.
+
+**Tests / evidence**
+
+- 27 new tests. Schema: default Unlisted, Listed requires a name, trimming, and
+  rejection of email, link, phone, length and profanity. Form: default,
+  privacy copy, the native required check plus the inline schema error, the
+  submitted payload, and draft restore/clear. Page: anonymous direct-link access
+  to an Unlisted tournament, Hosted by, and the organizer-only chip.
+- Integration (Postgres 17 and Redis on throwaway containers): the migration
+  runs down then up inside a rolled-back transaction (columns and enum removed,
+  rows kept, old row restored as `UNLISTED`/`NULL`). `POST /api/tournaments`
+  persists both choices, rejects Listed without a name and stores nothing, and
+  an Unlisted detail is served by ID without the organizer's username.
+  `prisma migrate diff` shows no Tournament drift after `migrate deploy`.
+- Web unit 1534/1534 (seeded DB) · web integration 98/98 · `tsc`, ESLint and
+  Prettier clean.
+- Branched from `staging`; PR #465 into `staging` (commit `dc6dc8f`). Public
+  mirror: artisam #15 into `develop`, carrying only this commit (the #464
+  rate-limit hotfix is not mirrored).
+
+**Evidence still to capture**
+
+- Screenshots of the creation form (Unlisted default, Listed with a public
+  name, missing-name error) and of an Unlisted tournament opened by direct link
+  in a private window, on the Testnet URL.
 
 **Blockers:** none.

@@ -80,10 +80,28 @@ export default async function TournamentDetailPage({
           <h1 className="text-[40px] md:text-[48px] font-extrabold -tracking-[0.04em] text-on-surface">
             {t.name}
           </h1>
+          {t.organizerPublicName && (
+            <p className="mt-2 text-sm text-on-surface-variant" data-testid="organizer-public-name">
+              Hosted by <span className="text-on-surface">{t.organizerPublicName}</span>
+            </p>
+          )}
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <span className="data-mono text-xs rounded-lg bg-surface-container-high px-2.5 py-1 text-on-surface-variant border border-outline-variant/40">
               ID {t.id}
             </span>
+            {isOrganiser && (
+              <span
+                data-testid="visibility-chip"
+                title={
+                  t.visibility === "LISTED"
+                    ? "Shown in public discovery. Anyone with the link can also open it."
+                    : "Not shown in public discovery. Anyone with the link can still open it."
+                }
+                className="label-caps rounded-lg bg-surface-container-high px-2.5 py-1 text-xs text-on-surface-variant border border-outline-variant/40"
+              >
+                {t.visibility === "LISTED" ? "Listed" : "Unlisted · direct link"}
+              </span>
+            )}
             {t.contractId && <CopyTournamentLink url={joinUrl} />}
             {t.contractId && <ContractAddress value={t.contractId} />}
             {t.contractUrl && t.contractId && (

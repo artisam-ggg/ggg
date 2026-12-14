@@ -1682,3 +1682,146 @@ describe("CreateTournamentForm · pre-signing payout review (#437)", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("CreateTournamentForm — public discovery (#439)", () => {
+  function mockCreateResponse() {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          data: { tournamentId: "t_439", unsignedXdr: "XDR_UNSIGNED", network: "testnet" },
+        }),
+        { status: 201, headers: { "content-type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+    return mockFetch;
+  }
+
+  function createBody(mockFetch: ReturnType<typeof vi.fn>) {
+    const call = mockFetch.mock.calls.find(([url]) => url === "/api/tournaments");
+    expect(call).toBeDefined();
+    return JSON.parse((call![1] as RequestInit).body as string);
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    (ensureWallet as ReturnType<typeof vi.fn>).mockResolvedValue(MOCK_ORGANIZER);
+    (signAndSubmit as ReturnType<typeof vi.fn>).mockResolvedValue({
+      txHash: "TX123",
+      contractId: "C1",
+      status: "ACTIVE",
+    });
+  });
+
+  it("defaults to Unlisted and explains listing is not a privacy guarantee", () => {
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    const group = screen.getByRole("group", { name: /public discovery/i });
+    expect(within(group).getByRole("radio", { name: /unlisted/i })).toBeChecked();
+    expect(within(group).getByRole("radio", { name: /^listed/i })).not.toBeChecked();
+    expect(group).toHaveAccessibleDescription(/not a privacy setting/i);
+    expect(group).toHaveAccessibleDescription(/public on the stellar network/i);
+    expect(screen.getByLabelText(/public organizer name \(optional\)/i)).not.toBeRequired();
+    expect(screen.getByText(/username and email stay private/i)).toBeInTheDocument();
+    const preview = screen.getByRole("region", { name: /public tournament preview/i });
+    expect(within(preview).getByText("Unlisted (direct link only)")).toBeInTheDocument();
+  });
+
+  it("submits UNLISTED by default", async () => {
+    const mockFetch = mockCreateResponse();
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    await fillValidTournament();
+    fireEvent.click(screen.getByRole("button", { name: /deploy soroban contract/i }));
+
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+    const body = createBody(mockFetch);
+    expect(body.visibility).toBe("UNLISTED");
+    expect(body.organizerPublicName).toBe("");
+    vi.unstubAllGlobals();
+  });
+
+  it("requires a public organizer name before creating a Listed tournament", async () => {
+    const mockFetch = mockCreateResponse();
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    await fillValidTournament();
+    fireEvent.click(screen.getByRole("radio", { name: /^listed/i }));
+    const nameInput = screen.getByLabelText(/^public organizer name$/i);
+    expect(nameInput).toBeRequired();
+
+    // An empty value is stopped by the browser's required check.
+    fireEvent.click(screen.getByRole("button", { name: /deploy soroban contract/i }));
+    expect((nameInput as HTMLInputElement).validity.valueMissing).toBe(true);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    // Whitespace passes `required` but not the shared schema, which explains why inline.
+    fireEvent.change(nameInput, { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: /deploy soroban contract/i }));
+    const feedback = await screen.findByText(/listed tournaments need a public organizer name/i);
+    expect(feedback).toHaveAttribute("role", "alert");
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(mockFetch).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("submits the Listed choice and public organizer name", async () => {
+    const mockFetch = mockCreateResponse();
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    await fillValidTournament();
+    fireEvent.click(screen.getByRole("radio", { name: /^listed/i }));
+    fireEvent.change(screen.getByLabelText(/^public organizer name$/i), {
+      target: { value: "Manila Fight Club" },
+    });
+    const preview = screen.getByRole("region", { name: /public tournament preview/i });
+    expect(within(preview).getByText("Listed")).toBeInTheDocument();
+    expect(within(preview).getByText("Manila Fight Club")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /deploy soroban contract/i }));
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+    const body = createBody(mockFetch);
+    expect(body.visibility).toBe("LISTED");
+    expect(body.organizerPublicName).toBe("Manila Fight Club");
+    await expectCreationSuccess("t_439");
+    vi.unstubAllGlobals();
+  });
+
+  it("restores the discovery choice from a saved draft and clears it", async () => {
+    localStorage.setItem(
+      "ggg:tournament-create-draft",
+      JSON.stringify({
+        name: "Saved Cup",
+        gameTitle: "SF6",
+        entryFee: "1",
+        asset: "XLM",
+        settlementDeadline: "",
+        splits: [60, 20, 20],
+        visibility: "LISTED",
+        organizerPublicName: "Saved Host",
+      }),
+    );
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    expect(await screen.findByDisplayValue("Saved Host")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^listed/i })).toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: /clear draft/i }));
+    expect(screen.getByRole("radio", { name: /unlisted/i })).toBeChecked();
+    expect(screen.getByLabelText(/public organizer name/i)).toHaveValue("");
+  });
+
+  it("restores older drafts without a discovery choice as Unlisted", async () => {
+    localStorage.setItem(
+      "ggg:tournament-create-draft",
+      JSON.stringify({
+        name: "Old Cup",
+        gameTitle: "SF6",
+        entryFee: "1",
+        asset: "XLM",
+        settlementDeadline: "",
+        splits: [60, 20, 20],
+      }),
+    );
+    render(<CreateTournamentForm expectedPassphrase="P" />);
+    expect(await screen.findByDisplayValue("Old Cup")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /unlisted/i })).toBeChecked();
+  });
+});
