@@ -46,10 +46,10 @@ Full index against SOW §4.3: [d2-evidence.md](./d2-evidence.md) (#438).
 
 - ☐ Public browse URL
 - ☐ Search / filter / sort / pagination / reset / empty / error examples
-- ☐ Organizer public-name examples
+- ◐ Organizer public-name examples — field, creation validation (no email/link/phone) and "Hosted by" on the public page (#439); discovery-card examples come with #440+
 - ☐ Eligibility: only listed + confirmed + active + unexpired + not full appear (UI **and** API)
 - ☐ Privacy check: no contact fields in public responses
-- ☐ Unlisted excluded from discovery but works by direct link
+- ◐ Unlisted excluded from discovery but works by direct link — `UNLISTED` default (migration + creation), direct-link page and detail tests (#439); exclusion from discovery to verify with #440
 - ☐ Negative checks: expired, full, ineligible join attempt
 - ☐ Browse → verified email → wallet approval → confirmed Testnet join tx reference
 - ☐ PR links and CI output

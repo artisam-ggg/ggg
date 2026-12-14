@@ -525,3 +525,74 @@ describe("tournament list filters", () => {
     expect(listQuerySchema.safeParse(input).success).toBe(false);
   });
 });
+
+// --- Public discovery (#439) ---
+
+describe("createTournamentSchema — Listed/Unlisted and public organizer name", () => {
+  it("defaults to UNLISTED when the choice is omitted", () => {
+    const result = createTournamentSchema.safeParse(validCreate);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.visibility).toBe("UNLISTED");
+      expect(result.data.organizerPublicName).toBeUndefined();
+    }
+  });
+
+  it("keeps an explicit UNLISTED choice without a public name", () => {
+    const result = createTournamentSchema.safeParse({
+      ...validCreate,
+      visibility: "UNLISTED",
+      organizerPublicName: "   ",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.organizerPublicName).toBeUndefined();
+  });
+
+  it("accepts LISTED with a trimmed public organizer name", () => {
+    const result = createTournamentSchema.safeParse({
+      ...validCreate,
+      visibility: "LISTED",
+      organizerPublicName: "  Manila Fight Club  ",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.visibility).toBe("LISTED");
+      expect(result.data.organizerPublicName).toBe("Manila Fight Club");
+    }
+  });
+
+  it("requires a public organizer name for LISTED tournaments", () => {
+    const result = createTournamentSchema.safeParse({ ...validCreate, visibility: "LISTED" });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const issue = result.error.issues.find((i) => i.path[0] === "organizerPublicName");
+      expect(issue?.message).toMatch(/listed tournaments need a public organizer name/i);
+    }
+  });
+
+  it("rejects an unknown visibility value", () => {
+    expect(createTournamentSchema.safeParse({ ...validCreate, visibility: "PUBLIC" }).success).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    ["an email address", "host@example.com", /email address or link/i],
+    ["a link", "https://example.com/me", /email address or link/i],
+    ["a phone number", "Call 0917 555 1234", /phone number/i],
+    ["a single character", "A", /at least 2/i],
+    ["more than 50 characters", "x".repeat(51), /at most 50/i],
+    ["profanity", "fuck club", /inappropriate/i],
+  ])("rejects a public organizer name containing %s", (_label, name, message) => {
+    const result = createTournamentSchema.safeParse({
+      ...validCreate,
+      visibility: "UNLISTED",
+      organizerPublicName: name,
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const issue = result.error.issues.find((i) => i.path[0] === "organizerPublicName");
+      expect(issue?.message).toMatch(message);
+    }
+  });
+});

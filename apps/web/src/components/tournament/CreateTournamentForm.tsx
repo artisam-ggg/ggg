@@ -14,7 +14,7 @@ import { SubmitStateModal } from "@/components/ui/SubmitStateModal";
 import { Guidelines } from "@/components/ui/Guidelines";
 import { fetchTournamentStatus } from "@/lib/tournament-status";
 import { signAndSubmit, SubmissionError } from "@/lib/wallet";
-import { createTournamentSchema } from "@/lib/validation/tournament";
+import { createTournamentSchema, ORGANIZER_PUBLIC_NAME_MAX } from "@/lib/validation/tournament";
 import { apiResponseSchema } from "@/lib/api";
 import {
   calculateDescendingPayoutDistribution,
@@ -74,6 +74,8 @@ const draftSchema = z.object({
   settlementDeadline: z.string().max(32),
   splits: z.array(z.number().min(0.01).max(100)).min(1).max(10),
   distributionMode: distributionModeSchema.default("custom"),
+  visibility: z.enum(["LISTED", "UNLISTED"]).default("UNLISTED"),
+  organizerPublicName: z.string().max(ORGANIZER_PUBLIC_NAME_MAX).default(""),
 });
 
 type TournamentDraft = z.infer<typeof draftSchema>;
@@ -89,6 +91,8 @@ const emptyDraft: TournamentDraft = {
   settlementDeadline: "",
   splits: [60, 20, 20],
   distributionMode: "equal",
+  visibility: "UNLISTED",
+  organizerPublicName: "",
 };
 
 function loadDraft(): TournamentDraft {
@@ -204,6 +208,8 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
   const [settlementDeadline, setSettlementDeadline] = useState("");
   const [splits, setSplits] = useState<number[]>([60, 20, 20]);
   const [distributionMode, setDistributionMode] = useState<DistributionMode>("equal");
+  const [visibility, setVisibility] = useState<"LISTED" | "UNLISTED">("UNLISTED");
+  const [organizerPublicName, setOrganizerPublicName] = useState("");
   const [coverImageKey, setCoverImageKey] = useState<string | undefined>();
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
   const [coverUploadStatus, setCoverUploadStatus] = useState<CoverUploadStatus>("idle");
@@ -220,6 +226,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
   const [createdTournamentId, setCreatedTournamentId] = useState<string | null>(null);
   const [entryFeeError, setEntryFeeError] = useState<string | null>(null);
   const [refereeError, setRefereeError] = useState<string | null>(null);
+  const [publicNameError, setPublicNameError] = useState<string | null>(null);
   const hasDraft =
     !!name ||
     !!gameTitle ||
@@ -230,7 +237,9 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     !!settlementDeadline ||
     asset !== "XLM" ||
     splits.join(",") !== "60,20,20" ||
-    distributionMode !== "equal";
+    distributionMode !== "equal" ||
+    visibility !== "UNLISTED" ||
+    !!organizerPublicName;
 
   useEffect(() => {
     const draft = loadDraft();
@@ -245,6 +254,8 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     setSettlementDeadline(draft.settlementDeadline);
     setSplits(draft.splits);
     setDistributionMode(draft.distributionMode);
+    setVisibility(draft.visibility);
+    setOrganizerPublicName(draft.organizerPublicName);
     setRestored(true);
   }, []);
 
@@ -263,6 +274,8 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
       settlementDeadline,
       splits,
       distributionMode,
+      visibility,
+      organizerPublicName,
     };
     if (!hasDraft) {
       removeStoredDraft();
@@ -286,6 +299,8 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     restored,
     settlementDeadline,
     splits,
+    visibility,
+    organizerPublicName,
   ]);
 
   const awaitingConfirmation = phase === "awaitingConfirmation";
@@ -335,6 +350,9 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
     setSettlementDeadline("");
     setSplits([60, 20, 20]);
     setDistributionMode("equal");
+    setVisibility("UNLISTED");
+    setOrganizerPublicName("");
+    setPublicNameError(null);
   }
 
   function calculateSplits(mode: CalculatedDistributionMode, winnerCount: number) {
@@ -586,6 +604,8 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
         settlementDeadline: Math.floor(deadlineMs / 1000),
         distributionBps: bps,
         coverImageKey,
+        visibility,
+        organizerPublicName,
       };
 
       // Client-side validation
@@ -594,9 +614,17 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
         const refereeIssue = parsed.error.issues.find(
           (issue) => issue.path[0] === "refereeAddress",
         );
-        const otherIssue = parsed.error.issues.find((issue) => issue.path[0] !== "refereeAddress");
+        const publicNameIssue = parsed.error.issues.find(
+          (issue) => issue.path[0] === "organizerPublicName",
+        );
+        const otherIssue = parsed.error.issues.find(
+          (issue) => issue.path[0] !== "refereeAddress" && issue.path[0] !== "organizerPublicName",
+        );
         if (refereeIssue) {
           setRefereeError(refereeIssue.message);
+        }
+        if (publicNameIssue) {
+          setPublicNameError(publicNameIssue.message);
         }
         setError(otherIssue?.message ?? null);
         return;
@@ -751,6 +779,93 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
               required
               maxLength={120}
             />
+          </div>
+
+          {/* Public discovery (#439) */}
+          <fieldset className="mt-6" aria-describedby="visibility-help">
+            <legend className={labelClass}>Public discovery</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  {
+                    value: "UNLISTED",
+                    title: "Unlisted",
+                    body: "Only people you share the link with will find it here.",
+                  },
+                  {
+                    value: "LISTED",
+                    title: "Listed",
+                    body: "Also shown in public tournament discovery.",
+                  },
+                ] as const
+              ).map((option) => (
+                <label
+                  key={option.value}
+                  className={`flex cursor-pointer gap-3 rounded-xl border p-4 transition-colors ${
+                    visibility === option.value
+                      ? "border-electric-violet-strong bg-surface-container"
+                      : "border-outline-variant bg-surface-container-low"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="visibility"
+                    value={option.value}
+                    checked={visibility === option.value}
+                    onChange={() => {
+                      setVisibility(option.value);
+                      setPublicNameError(null);
+                    }}
+                    className="mt-1 accent-electric-violet-strong"
+                  />
+                  <span>
+                    <span className="block font-medium text-on-surface">{option.title}</span>
+                    <span className="mt-1 block text-xs text-on-surface-variant">
+                      {option.body}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <p id="visibility-help" className="mt-2 text-xs text-on-surface-variant">
+              Listing is a limited discovery feature, not a privacy setting. Unlisted tournaments
+              still open for anyone with the direct link, and every tournament&apos;s contract,
+              entries and payouts are public on the Stellar network either way.
+            </p>
+          </fieldset>
+
+          <div className="mt-6">
+            <label className={labelClass} htmlFor="organizerPublicName">
+              Public organizer name{visibility === "LISTED" ? "" : " (optional)"}
+            </label>
+            <input
+              id="organizerPublicName"
+              type="text"
+              className={`${fieldClass}${publicNameError ? " border-error" : ""}`}
+              value={organizerPublicName}
+              onChange={(e) => {
+                setOrganizerPublicName(e.target.value);
+                setPublicNameError(null);
+              }}
+              required={visibility === "LISTED"}
+              maxLength={ORGANIZER_PUBLIC_NAME_MAX}
+              autoComplete="organization"
+              aria-invalid={publicNameError ? true : undefined}
+              aria-describedby={
+                publicNameError
+                  ? "organizer-public-name-help organizer-public-name-error"
+                  : "organizer-public-name-help"
+              }
+            />
+            <p id="organizer-public-name-help" className="mt-2 text-xs text-on-surface-variant">
+              Shown to players as the host. Your account username and email stay private; do not put
+              contact details here.
+            </p>
+            {publicNameError && (
+              <p id="organizer-public-name-error" role="alert" className="mt-1 text-sm text-error">
+                {publicNameError}
+              </p>
+            )}
           </div>
 
           <div className="mt-6">
@@ -1106,6 +1221,18 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
               <div>
                 <dt className="text-sm font-medium text-on-surface-variant">Game</dt>
                 <dd className="mt-1 text-on-surface">{gameTitle || "Not set"}</dd>
+              </div>
+              <div>
+                <dt className="text-sm font-medium text-on-surface-variant">Discovery</dt>
+                <dd className="mt-1 text-on-surface">
+                  {visibility === "LISTED" ? "Listed" : "Unlisted (direct link only)"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sm font-medium text-on-surface-variant">Hosted by</dt>
+                <dd className="mt-1 break-words text-on-surface">
+                  {organizerPublicName.trim() || "Not shown"}
+                </dd>
               </div>
               <div>
                 <dt className="text-sm font-medium text-on-surface-variant">

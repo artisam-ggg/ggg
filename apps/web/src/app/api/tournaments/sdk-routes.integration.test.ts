@@ -23,6 +23,7 @@ import { POST as buildRefundRoute } from "./[id]/refund/route";
 import { POST as submitRoute } from "./[id]/submit/route";
 import { POST as sponsorshipRoute } from "./[id]/sponsorship/route";
 import { POST as createRoute } from "./route";
+import { getTournamentDetail } from "@/server/services/tournaments";
 
 import { verifiedEmailFixture, cleanupVerifiedEmailFixtures } from "@/test-helpers/verified-email";
 
@@ -62,7 +63,7 @@ async function submit(intent: string, xdr: string) {
   });
 }
 
-async function createDraft() {
+async function createDraft(overrides: Record<string, unknown> = {}) {
   const spec = new Client({
     contractId,
     publicKey: organizer.publicKey(),
@@ -81,6 +82,7 @@ async function createDraft() {
       refereeAddress: referee.publicKey(),
       distributionBps: [10000],
       settlementDeadline: Math.floor(Date.now() / 1000) + 7200,
+      ...overrides,
     }),
   );
   expect(created.status, JSON.stringify(await created.clone().json())).toBe(201);
@@ -627,6 +629,66 @@ describe("SDK-backed tournament route integration", () => {
         },
       }),
     ).toMatchObject({ status: "ACTIVE", contractId: deployedContractId, deployTxHash: hash });
+  });
+
+  // Month 2 #439: the creation choice is persisted with the draft.
+  it("persists an omitted discovery choice as UNLISTED with no public name", async () => {
+    const { draftId } = await createDraft();
+    expect(
+      await prisma.tournament.findUnique({
+        where: { id: draftId },
+        select: { visibility: true, organizerPublicName: true },
+      }),
+    ).toEqual({ visibility: "UNLISTED", organizerPublicName: null });
+  });
+
+  it("persists a LISTED choice with the trimmed public organizer name", async () => {
+    const { draftId } = await createDraft({
+      visibility: "LISTED",
+      organizerPublicName: "  Manila Fight Club ",
+    });
+    expect(
+      await prisma.tournament.findUnique({
+        where: { id: draftId },
+        select: { visibility: true, organizerPublicName: true },
+      }),
+    ).toEqual({ visibility: "LISTED", organizerPublicName: "Manila Fight Club" });
+  });
+
+  it("rejects a LISTED creation without a public organizer name and stores nothing", async () => {
+    const before = await prisma.tournament.count({ where: { organizerId: userId } });
+    const created = await createRoute(
+      await request("", {
+        name: "Listed without host",
+        gameTitle: "Game",
+        asset: "XLM",
+        entryFee: "10",
+        organizerAddress: organizer.publicKey(),
+        refereeAddress: referee.publicKey(),
+        distributionBps: [10000],
+        settlementDeadline: Math.floor(Date.now() / 1000) + 7200,
+        visibility: "LISTED",
+      }),
+    );
+    expect(created.status).toBe(400);
+    expect(await prisma.tournament.count({ where: { organizerId: userId } })).toBe(before);
+  });
+
+  it("serves an UNLISTED tournament's detail by direct ID without its organizer's private fields", async () => {
+    await prisma.tournament.update({
+      where: { id: tournamentId },
+      data: { visibility: "UNLISTED", organizerPublicName: null },
+    });
+    const detail = await getTournamentDetail(tournamentId);
+    expect(detail).not.toBeNull();
+    expect(detail).toMatchObject({
+      id: tournamentId,
+      visibility: "UNLISTED",
+      organizerPublicName: null,
+    });
+    const serialized = JSON.stringify(detail, (_k, v) => (typeof v === "bigint" ? `${v}` : v));
+    expect(serialized).not.toContain(username);
+    expect(serialized).not.toContain("passwordHash");
   });
 
   it("keeps a draft pending when the deployment broadcast outcome is unknown", async () => {

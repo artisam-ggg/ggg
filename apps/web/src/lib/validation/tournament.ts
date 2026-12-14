@@ -5,9 +5,14 @@ import {
   isValidEscrowAmount,
   isValidEscrowDistribution,
 } from "@goodgameguild/escrow-sdk";
-import { Asset, TournamentStatus } from "@/generated/prisma/enums";
+import { Asset, TournamentStatus, TournamentVisibility } from "@/generated/prisma/enums";
 import { gmailSchema, emailVerificationTokenSchema } from "./email-verification";
 import { isValidTimeZone } from "@/lib/time-zone";
+import {
+  containsProfanityOrHateSpeech,
+  validateContactNumber,
+  validateParticipantName,
+} from "./name-filter";
 
 /** Conservative, uniform maximum settlement window for every supported network. */
 export const MIN_SETTLEMENT_LEAD_TIME_SECS = 60 * 60;
@@ -60,6 +65,38 @@ export const sponsorshipActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("REFUND") }),
 ]);
 
+// --- Public discovery (#439) ---
+
+export const visibilitySchema = z.enum(TournamentVisibility);
+export type TournamentVisibilityValue = z.infer<typeof visibilitySchema>;
+
+export const ORGANIZER_PUBLIC_NAME_MAX = 50;
+
+/**
+ * The host name shown on public tournament pages. It must not double as a
+ * private contact channel, so emails, URLs and phone-like digit runs are rejected.
+ */
+export const organizerPublicNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Public organizer name must be at least 2 characters")
+  .max(
+    ORGANIZER_PUBLIC_NAME_MAX,
+    `Public organizer name must be at most ${ORGANIZER_PUBLIC_NAME_MAX} characters`,
+  )
+  .refine(
+    (value) => !/@|https?:\/\/|www\./i.test(value),
+    "Public organizer name cannot contain an email address or link",
+  )
+  .refine(
+    (value) => (value.match(/\d/g) ?? []).length < 7,
+    "Public organizer name cannot contain a phone number",
+  )
+  .refine(
+    (value) => !containsProfanityOrHateSpeech(value),
+    "Public organizer name contains inappropriate language",
+  );
+
 // --- createTournamentSchema ---
 
 export const coverImageKeySchema = z
@@ -83,12 +120,25 @@ export const createTournamentSchema = z
       message: "Split must contain 1–10 positive ranks totaling 10000 basis points",
     }),
     coverImageKey: coverImageKeySchema.optional(),
+    // Opt-in: omitted means UNLISTED, matching the migration default for old rows.
+    visibility: visibilitySchema.default("UNLISTED"),
+    organizerPublicName: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      organizerPublicNameSchema.optional(),
+    ),
   })
   .refine((v) => v.organizerAddress !== v.refereeAddress, {
     message: "Organizer and referee must differ",
     path: ["refereeAddress"],
   })
   .superRefine((v, ctx) => {
+    if (v.visibility === "LISTED" && !v.organizerPublicName) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["organizerPublicName"],
+        message: "Listed tournaments need a public organizer name",
+      });
+    }
     if (
       (v.entryMode === "FREE" && v.entryFee !== 0n) ||
       (v.entryMode === "PAID" && v.entryFee <= 0n)
@@ -145,8 +195,6 @@ export const submitSchema = z.object({
   ]),
 });
 export type SubmitInput = z.infer<typeof submitSchema>;
-
-import { validateParticipantName, validateContactNumber } from "./name-filter";
 
 // --- joinSchema ---
 
