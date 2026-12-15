@@ -14,4 +14,12 @@ describe("/ landing", () => {
       "/participations",
     );
   });
+
+  it("links visitors to public tournament discovery (#441)", () => {
+    render(<Page />);
+    expect(screen.getByRole("link", { name: /browse tournaments/i })).toHaveAttribute(
+      "href",
+      "/discover",
+    );
+  });
 });
