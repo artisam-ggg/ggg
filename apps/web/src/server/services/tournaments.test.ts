@@ -16,6 +16,7 @@ vi.mock("@/lib/env", () => ({
 
 import { prisma } from "@/lib/db";
 import {
+  confirmedLedgerTotals,
   listOrganizerGames,
   listTournaments,
   listPendingJoinSubmissions,
@@ -517,5 +518,37 @@ describe("listTournaments sorting and pagination (#435)", () => {
       query({ sort: "status_desc", asset: "XLM", prizeMin: "0" }),
     );
     expect(desc.items.map((item) => item.id)).toEqual(["cancelled", "finished", "active", "draft"]);
+  });
+});
+
+describe("confirmedLedgerTotals", () => {
+  const XLM = 10_000_000n;
+
+  it("adds confirmed entry fees and sponsorship, less confirmed distributions", () => {
+    const totals = confirmedLedgerTotals({
+      entryFee: XLM,
+      participantCount: 3,
+      payouts: [],
+      events: [
+        { type: "PRIZE_FUNDED", payload: { amount: (7n * XLM).toString() } },
+        { type: "SPONSOR_REFUNDED", payload: { amount: (2n * XLM).toString() } },
+        { type: "REFUND_CLAIMED", payload: { player: PLAYER, amount: XLM.toString() } },
+      ],
+    });
+    expect(totals.totalCollected).toBe(3n * XLM);
+    expect(totals.sponsorship).toEqual({ funded: 7n * XLM, returned: 2n * XLM });
+    expect(totals.totalRefunded).toBe(XLM);
+    expect(totals.pool).toBe(7n * XLM); // 3 + 7 - 2 - 1
+  });
+
+  it("never reports a negative pool", () => {
+    const totals = confirmedLedgerTotals({
+      entryFee: XLM,
+      participantCount: 1,
+      payouts: [{ amount: 5n * XLM }],
+      events: [],
+    });
+    expect(totals.totalPaidOut).toBe(5n * XLM);
+    expect(totals.pool).toBe(0n);
   });
 });
