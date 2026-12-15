@@ -531,6 +531,10 @@ plan: [spec](../superpowers/specs/2026-12-15-public-tournament-directory-design.
   3 of these tests.
 - Web unit 1601/1601 (seeded DB) · web integration 109/109 (Postgres 17 and
   Redis on throwaway containers) · `tsc`, ESLint and Prettier clean.
+- Branched from `staging`; PR #466 into `staging` (commits `a316641`,
+  `2983d4e`). Public mirror: artisam #16 into `develop`, carrying only these
+  commits (the #464 rate-limit hotfix is still not mirrored). Issues #440 and
+  #441 closed.
 
 **Evidence still to capture**
 
