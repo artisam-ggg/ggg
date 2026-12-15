@@ -155,9 +155,25 @@ describe("/tournaments/[id] — public detail page", () => {
     expect(screen.queryByRole("button", { name: "Copy tournament link" })).not.toBeInTheDocument();
   });
 
-  it("links Back to the tournament list after settlement", async () => {
+  it("links Back to public discovery for visitors, who have no dashboard (#441)", async () => {
     mockGetTournamentDetail.mockResolvedValue(FINISHED_TOURNAMENT);
     render(await Page({ params: Promise.resolve({ id: "t_2" }) }));
+
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/discover");
+  });
+
+  it("links Back to public discovery for a signed-in organizer of another tournament", async () => {
+    mockGetCurrentUser.mockResolvedValue(OTHER_USER);
+    mockGetTournamentDetail.mockResolvedValue(ACTIVE_TOURNAMENT);
+    render(await Page({ params: Promise.resolve({ id: "t_1" }) }));
+
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/discover");
+  });
+
+  it("links Back to the dashboard for the tournament's organizer", async () => {
+    mockGetCurrentUser.mockResolvedValue(ORGANIZER_USER);
+    mockGetTournamentDetail.mockResolvedValue(ACTIVE_TOURNAMENT);
+    render(await Page({ params: Promise.resolve({ id: "t_1" }) }));
 
     expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/tournaments");
   });

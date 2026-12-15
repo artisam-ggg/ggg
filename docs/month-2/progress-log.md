@@ -23,6 +23,8 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W2 · D4    | Wed Dec 9   | #437  | Ordered pre-signing payout review from the SDK payout vector  | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
 | W2 · D5    | Wed Dec 9   | #438  | Lifecycle-notice queue, Testnet references, D2 evidence       | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
 | W3 · D1    | Mon Dec 14  | #439  | Listed/Unlisted choice at creation and organizer public name  | ☑ Closed  | `439-listed-unlisted-public-name`   |
+| W3 · D2    | Tue Dec 15  | #440  | Public directory API: allowlisted fields, eligibility rules   | ☑ Closed  | `440-441-public-directory`          |
+| W3 · D3    | Tue Dec 15  | #441  | Public directory page: search, filters, sorting, reset, states | ☑ Closed  | `440-441-public-directory`          |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
 
@@ -456,5 +458,88 @@ Worked Mon Dec 14, as scheduled.
 - Screenshots of the creation form (Unlisted default, Listed with a public
   name, missing-name error) and of an Unlisted tournament opened by direct link
   in a private window, on the Testnet URL.
+
+**Blockers:** none.
+
+### W3 · D2–D3 — #440, #441 (both delivered Tue Dec 15; #441 a day ahead of its Wed slot)
+
+Worked together on one branch from `staging`, one commit per issue. Design and
+plan: [spec](../superpowers/specs/2026-12-15-public-tournament-directory-design.md),
+[plan](../superpowers/plans/2026-12-15-public-tournament-directory.md).
+
+**#440 — Public tournament directory API** (commit `a316641`)
+
+- `GET /api/tournaments/public`: anonymous and read-only. Rate-limited per
+  hashed IP (`publicDirectoryIp`, 120 a minute); a rate-limit store outage does
+  not hide the directory. Other methods return 405.
+- Eligibility is fixed in the database query and no query parameter can relax
+  it: Listed, active, confirmed deployment (`contractId` and
+  `deadlineConfirmedAt` set), settlement deadline still in the future, and a
+  public host name. Full tournaments (confirmed participants at the cap) are
+  dropped. Unknown parameters such as `status=CANCELLED` or
+  `visibility=UNLISTED` are ignored.
+- Fields: `id` (for the link), `name`, `gameTitle`, `organizerPublicName`,
+  `asset`, `entryFee`, `prizePool` (latest confirmed pool, including confirmed
+  sponsorship), `settlementDeadline` (ISO 8601, UTC), `participantCount`,
+  `maxParticipants`. The query selects only these columns, and the serializer
+  copies each field by name, so contact and account fields are never read.
+- Query: search (name, game or organizer public name), game, organizer,
+  currency, deadline dates as whole days in a timezone, prize and fee ranges
+  (currency required, both ends included; free entry works in any currency),
+  ten sorts with fixed tiebreakers, numbered pages of 10/20/50. The response
+  also lists the games and organizers of all open listed tournaments, for the
+  filter menus.
+- The dashboard's confirmed-pool formula moved into `confirmedLedgerTotals()`,
+  so both lists compute the pool the same way.
+- Sample public response and tests: [d3-evidence.md §1](./d3-evidence.md#1-public-directory-api-440).
+
+**#441 — Public directory page** (commit `2983d4e`)
+
+- `/discover`: anonymous, server-rendered GET form, so it works without
+  JavaScript and every result page has a shareable URL. Testnet-only note; no
+  account or wallet needed to browse.
+- Search, then filters for game, organizer, currency, free entry only, entry
+  fee and prize pool ranges, and settlement-deadline dates in the viewer's
+  timezone. Ten sorts, 10/20/50 per page, Previous/Next with "Page X of Y".
+  Clear filters keeps sort, page size and timezone; Reset to defaults clears
+  everything.
+- States: filters that can't be applied (with the reason), load failure with
+  Try again, no matches vs no open tournaments, and a page past the end.
+- Cards: tournament name (the link), game, "Hosted by" public name, entry fee
+  or Free entry, confirmed prize pool, players / cap, and the settlement
+  deadline in the chosen timezone with the zone named. Labelled native
+  controls, 44px targets, visible focus, single column on phones.
+- The home page links to Browse Tournaments. A tournament page's Back button
+  now goes to `/discover` for everyone except that tournament's organizer, who
+  still returns to the dashboard; it used to send signed-out visitors to the
+  login screen.
+
+**Tests / evidence**
+
+- 78 new tests and 1 changed (the Back-button target): schema (defaults,
+  currency rules, free entry, bounds, ignored parameters), service (eligibility
+  query, never-selected fields, full dropped, allowlisted keys, every filter
+  and boundary, all sorts and tiebreakers, pages past the end, facets), route
+  (anonymous, 400, 429 with hashed IP, store outage, 500, 405), card, page
+  (every control labelled, states, paging links) and navigation.
+- Postgres integration: one eligible tournament beside one each of Unlisted,
+  draft, pending deploy, unconfirmed deadline, full, expired, finished and
+  cancelled; only the eligible one returns, through the service and through
+  `GET` with widening parameters. A response-shape test proves no participant
+  email or contact number, organizer username or email, wallet address or
+  contract ID is present. Checked by mutation: removing the Listed rule fails
+  3 of these tests.
+- Web unit 1601/1601 (seeded DB) · web integration 109/109 (Postgres 17 and
+  Redis on throwaway containers) · `tsc`, ESLint and Prettier clean.
+- Branched from `staging`; PR #466 into `staging` (commits `a316641`,
+  `2983d4e`). Public mirror: artisam #16 into `develop`, carrying only these
+  commits (the #464 rate-limit hotfix is still not mirrored). Issues #440 and
+  #441 closed.
+
+**Evidence still to capture**
+
+- On the Testnet URL: `/discover` screenshots (results, filters applied, free
+  entry, empty, invalid filter, page 2) at phone and desktop widths, and a
+  keyboard walkthrough.
 
 **Blockers:** none.

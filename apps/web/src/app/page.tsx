@@ -29,6 +29,12 @@ export default function Page() {
             Create Tournament
           </Link>
           <Link
+            href="/discover"
+            className="brutalist-border label-caps inline-block border border-outline bg-surface-container px-8 py-4 text-on-surface transition-transform hover:-translate-y-0.5 active:translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            Browse Tournaments
+          </Link>
+          <Link
             href="/participations"
             className="brutalist-border label-caps inline-block border border-outline bg-surface-container px-8 py-4 text-on-surface transition-transform hover:-translate-y-0.5 active:translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >

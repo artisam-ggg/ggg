@@ -263,7 +263,7 @@ export function filterPriceToStroops(value: string): bigint {
 const FILTER_AMOUNT = /^\d{1,12}(\.\d{1,7})?$/;
 const MAX_I64 = 9_223_372_036_854_775_807n;
 
-const filterAmount = (label: string) =>
+export const filterAmount = (label: string) =>
   z
     .string()
     .trim()
@@ -273,10 +273,10 @@ const filterAmount = (label: string) =>
       `${label} is too large`,
     )
     .optional();
-const emptyToUndefined = (value: unknown) => (value === "" ? undefined : value);
+export const emptyToUndefined = (value: unknown) => (value === "" ? undefined : value);
 
 /** Adds an issue when both bounds parse and min > max. */
-function checkAmountOrder(
+export function checkAmountOrder(
   ctx: z.RefinementCtx,
   min: string | undefined,
   max: string | undefined,
@@ -313,7 +313,7 @@ export const DEFAULT_DASHBOARD_SORT: DashboardSort = "created_desc";
 export const DASHBOARD_PAGE_SIZES = [10, 20, 50] as const;
 export const DEFAULT_DASHBOARD_PAGE_SIZE = 20;
 
-const isZeroAmount = (value: string | undefined) =>
+export const isZeroAmount = (value: string | undefined) =>
   value !== undefined && FILTER_AMOUNT.test(value) && filterPriceToStroops(value) === 0n;
 
 /**

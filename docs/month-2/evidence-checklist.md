@@ -44,13 +44,15 @@ Full index against SOW §4.3: [d2-evidence.md](./d2-evidence.md) (#438).
 
 ## Deliverable 3: Public tournament discovery (#439–#443)
 
-- ☐ Public browse URL
-- ☐ Search / filter / sort / pagination / reset / empty / error examples
-- ◐ Organizer public-name examples — field, creation validation (no email/link/phone) and "Hosted by" on the public page (#439); discovery-card examples come with #440+
-- ☐ Eligibility: only listed + confirmed + active + unexpired + not full appear (UI **and** API)
-- ☐ Privacy check: no contact fields in public responses
-- ◐ Unlisted excluded from discovery but works by direct link — `UNLISTED` default (migration + creation), direct-link page and detail tests (#439); exclusion from discovery to verify with #440
-- ☐ Negative checks: expired, full, ineligible join attempt
+Index against SOW §4.3: [d3-evidence.md](./d3-evidence.md) (started in #440/#441, completed in #443).
+
+- ◐ Public browse URL — `/discover` (#441); Testnet URL capture still owed
+- ◐ Search / filter / sort / pagination / reset / empty / error examples — page, service and schema tests (#440, #441); screenshots still owed
+- ◐ Organizer public-name examples — field, creation validation (no email/link/phone) and "Hosted by" on the public page (#439); discovery cards show it (#441)
+- ☑ Eligibility: only listed + confirmed + active + unexpired + not full appear (UI **and** API) — one service behind both; Postgres fixture per excluded state, incl. direct API requests with widening parameters (#440)
+- ☑ Privacy check: no contact fields in public responses — explicit select and allowlist serializer; response-shape test on real data (#440); [sample](./d3-evidence.md#1-public-directory-api-440)
+- ◐ Unlisted excluded from discovery but works by direct link — `UNLISTED` default (migration + creation), direct-link page and detail tests (#439); excluded from discovery, including API requests (#440)
+- ◐ Negative checks: expired, full, ineligible join attempt — expired and full excluded (#440); ineligible join attempt is #442
 - ☐ Browse → verified email → wallet approval → confirmed Testnet join tx reference
 - ☐ PR links and CI output
 

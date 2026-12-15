@@ -667,20 +667,41 @@ export async function listOrganizerGames(userId: string): Promise<string[]> {
 
 type OrganizerListRow = Prisma.TournamentGetPayload<{ include: typeof LIST_INCLUDE }>;
 
-function toOrganizerListItem(t: OrganizerListRow) {
-  const participantAddresses = (t.participants ?? []).map((participant) => participant.playerAddr);
+/**
+ * Latest confirmed pool from persisted, subscriber-confirmed data (#435, #440):
+ * confirmed participants' entry fees plus confirmed sponsorship, less confirmed
+ * payouts, refunds and returned sponsorship. Never negative.
+ */
+export function confirmedLedgerTotals(t: {
+  entryFee: bigint;
+  participantCount: number;
+  payouts: { amount: bigint }[];
+  events: { type?: string; payload: unknown }[];
+}) {
   const refundClaims = parseRefundClaims(
-    (t.events ?? []).filter((e) => !e.type || e.type === "REFUND_CLAIMED"),
+    t.events.filter((e) => !e.type || e.type === "REFUND_CLAIMED"),
   );
-  const sponsorship = sponsorshipTotals(t.events ?? []);
-  const refundClaimedPlayers = [...new Set(refundClaims.map((claim) => claim.player))];
-  const participants = new Set(participantAddresses);
-  const totalCollected = t.entryFee * BigInt(t._count.participants);
-  const totalPaidOut = (t.payouts ?? []).reduce((total, payout) => total + payout.amount, 0n);
+  const sponsorship = sponsorshipTotals(t.events);
+  const totalCollected = t.entryFee * BigInt(t.participantCount);
+  const totalPaidOut = t.payouts.reduce((total, payout) => total + payout.amount, 0n);
   const totalRefunded = sumRefundClaims(refundClaims);
   const distributed = totalPaidOut + totalRefunded + sponsorship.returned;
   const collected = totalCollected + sponsorship.funded;
   const pool = collected > distributed ? collected - distributed : 0n;
+  return { refundClaims, sponsorship, totalCollected, totalPaidOut, totalRefunded, pool };
+}
+
+function toOrganizerListItem(t: OrganizerListRow) {
+  const participantAddresses = (t.participants ?? []).map((participant) => participant.playerAddr);
+  const { refundClaims, sponsorship, totalCollected, totalPaidOut, totalRefunded, pool } =
+    confirmedLedgerTotals({
+      entryFee: t.entryFee,
+      participantCount: t._count.participants,
+      payouts: t.payouts ?? [],
+      events: t.events ?? [],
+    });
+  const refundClaimedPlayers = [...new Set(refundClaims.map((claim) => claim.player))];
+  const participants = new Set(participantAddresses);
 
   return {
     id: t.id,
