@@ -7,6 +7,7 @@ import { EscrowSdkError } from "@goodgameguild/escrow-sdk";
 import { joinSchema } from "@/lib/validation/tournament";
 import { buildJoin } from "@/server/services/tournaments";
 import { EmailVerificationError } from "@/server/services/email-verification";
+import { JoinEligibilityError } from "@/server/services/join-eligibility";
 
 // Public endpoint — no requireUser. The player authenticates by signing the
 // returned XDR with their own wallet (Varial). The signed XDR is later
@@ -54,6 +55,7 @@ export async function POST(
     return ok(data);
   } catch (e) {
     if (e instanceof EmailVerificationError) return err(e.code, e.message, e.status);
+    if (e instanceof JoinEligibilityError) return err(e.code, e.message, e.status);
     if (e instanceof StellarError || e instanceof EscrowSdkError) {
       return err("STELLAR_ERROR", e.message, 422);
     }
