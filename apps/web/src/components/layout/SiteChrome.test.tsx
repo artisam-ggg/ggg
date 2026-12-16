@@ -26,10 +26,11 @@ describe("SiteHeader", () => {
 });
 
 describe("SiteFooter", () => {
-  it("states the Testnet scope and links to Discover and the privacy policy", () => {
+  it("names Good Game Guild and links to Discover and the privacy policy", () => {
     render(<SiteFooter />);
     const footer = screen.getByRole("contentinfo");
-    expect(footer).toHaveTextContent("Good Game Guild runs on Stellar Testnet");
+    expect(footer).toHaveTextContent("Good Game Guild");
+    expect(footer).not.toHaveTextContent("Testnet");
     const nav = within(screen.getByRole("navigation", { name: "Footer" }));
     expect(nav.getByRole("link", { name: "Discover" })).toHaveAttribute("href", "/discover");
     expect(nav.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");

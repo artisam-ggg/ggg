@@ -714,3 +714,9 @@ layout).
   ESLint, Prettier clean. Checked at 1280px, 375px and 320px.
 
 **Blockers:** none.
+
+### Follow-up (Wed Dec 16) — Footer copy
+
+Removed "runs on Stellar Testnet; amounts are Testnet tokens." from the site
+footer; it now shows the logo, "Good Game Guild", Discover and Privacy links,
+and the year. Footer test updated.
