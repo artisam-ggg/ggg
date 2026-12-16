@@ -657,3 +657,23 @@ different username.", which never mentioned the Gmail.
 
 **Blockers:** none.
 
+### Follow-up (Wed Dec 16) — Compact Discover filters
+
+Not a sprint issue; the `/discover` filter form was too tall, especially on
+phones (13 controls stacked in one column). Layout only; every control, field
+name, accessible label and link is unchanged, and it still works without
+JavaScript.
+
+- Always visible: search with Apply on one row, then sort and page size.
+- **More filters** (a native disclosure) holds game, organizer, currency, free
+  entry and the three ranges, each range shown as one Min / Max (or From / To)
+  row. A badge counts the filters applied inside it, and it opens by itself
+  when the filters can't be applied.
+- Clear filters and Reset to defaults sit beside More filters on wider screens.
+- Sort labels shortened to "Deadline: soonest / latest"; page size reads
+  "20 per page"; the search placeholder is shorter.
+- On a 375px phone the closed filter box is about 210px tall.
+- Tests: 3 new page tests (17 total); web unit 1659/1659 (seeded DB).
+
+**Blockers:** none.
+
