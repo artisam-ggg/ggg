@@ -153,6 +153,35 @@ describe("/discover", () => {
     );
   });
 
+  it("keeps search and sort in view and folds the other filters under More filters", async () => {
+    await renderWith({});
+    const form = screen.getByRole("search", { name: "Tournament filters" });
+    const details = form.querySelector("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(details).not.toContainElement(within(form).getByLabelText("Search tournaments"));
+    expect(details).not.toContainElement(within(form).getByLabelText("Sort by"));
+    expect(details).toContainElement(within(form).getByLabelText("Game"));
+    expect(details).toContainElement(within(form).getByLabelText("Minimum entry fee"));
+    expect(within(form).getByText("More filters")).toBeInTheDocument();
+    expect(within(form).queryByText(/active/)).not.toBeInTheDocument();
+  });
+
+  it("counts the filters applied inside More filters", async () => {
+    await renderWith({ search: "cup", game: "Chess", free: "1", asset: "XLM", feeMin: "1" });
+    const summary = screen
+      .getByRole("search", { name: "Tournament filters" })
+      .querySelector("summary")!;
+    expect(summary).toHaveTextContent("More filters4 active");
+  });
+
+  it("opens More filters when the filters can't be applied, so they can be fixed", async () => {
+    await renderWith({ feeMin: "5" });
+    expect(screen.getByRole("alert")).toHaveTextContent("These filters can't be applied");
+    expect(
+      screen.getByRole("search", { name: "Tournament filters" }).querySelector("details"),
+    ).toHaveAttribute("open");
+  });
+
   it("shows deadlines in the timezone from the URL", async () => {
     await renderWith({ tz: "Asia/Manila" });
     expect(screen.getAllByText(/Dec 20, 2026, 8:00\sAM \(Asia\/Manila\)/)).toHaveLength(2);
