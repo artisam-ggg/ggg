@@ -25,6 +25,8 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W3 · D1    | Mon Dec 14  | #439  | Listed/Unlisted choice at creation and organizer public name  | ☑ Closed  | `439-listed-unlisted-public-name`   |
 | W3 · D2    | Tue Dec 15  | #440  | Public directory API: allowlisted fields, eligibility rules   | ☑ Closed  | `440-441-public-directory`          |
 | W3 · D3    | Tue Dec 15  | #441  | Public directory page: search, filters, sorting, reset, states | ☑ Closed  | `440-441-public-directory`          |
+| W3 · D4    | Wed Dec 16  | #442  | Join-time eligibility recheck; browse-to-join states          | ☑ Closed  | `442-443-join-recheck-reports`      |
+| W3 · D5    | Wed Dec 16  | #443  | First lifecycle notice sends, PDF/.xlsx samples, D3 evidence  | ☑ Closed  | `442-443-join-recheck-reports`      |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
 
@@ -541,5 +543,68 @@ plan: [spec](../superpowers/specs/2026-12-15-public-tournament-directory-design.
 - On the Testnet URL: `/discover` screenshots (results, filters applied, free
   entry, empty, invalid filter, page 2) at phone and desktop widths, and a
   keyboard walkthrough.
+
+**Blockers:** none.
+
+### W3 · D4–D5 — #442, #443 (both delivered Wed Dec 16, ahead of the Thu/Fri schedule)
+
+Worked together on one branch from `staging`, one commit per issue.
+
+**#442 — Join-time eligibility recheck** (commit `c8edb8f`)
+
+- New `join-eligibility` rule: active, deployed, settlement deadline in the
+  future, confirmed participants below the cap. It mirrors the escrow
+  contract's own join checks, so a stale listing fails before the player signs
+  rather than on-chain. Unlisted tournaments stay joinable by direct link.
+- Rechecked at three points: a read-only `GET /api/tournaments/[id]/join/eligibility`
+  when the player presses Join (`joinEligibility`, 60 a minute per
+  tournament); `POST /join` before the email proof is used and again under the
+  join lock; `POST /submit` before a signed join's first broadcast (a join
+  already broadcast is still reconciled). Refusals are `409 JOIN_INELIGIBLE`.
+- Join card: new "Registration closed" state that says nothing was signed or
+  sent and refreshes the page; disconnected, wrong-network, pending and failed
+  states never show "Registration confirmed" early.
+- Evidence: [d3-evidence.md §3](./d3-evidence.md#3-join-time-eligibility-recheck-442).
+
+**#443 — First notices, report samples, D3 evidence** (commit `4f8d1ae`)
+
+- Lifecycle notices: wording for every confirmed event and role
+  (`lifecycle-notice-content.ts`), and a sender (`pnpm --filter web
+  notices:send`) limited to `NOTICE_ALLOWLIST` controlled inboxes. Empty
+  allowlist sends nothing; each notice is claimed before sending (never twice);
+  failures are marked `FAILED`; deliveries are recorded as `EmailDelivery`
+  `NOTICE` rows. Other recipients stay `PENDING` for Week 4.
+- Owner-only report: `GET /api/tournaments/[id]/report?format=pdf|xlsx`
+  (`tournamentReport`, 10 a minute per organizer), with download links on the
+  tournament page for its organizer. Confirmed records only. The admin
+  activity export's PDF/Excel code moved to `report-kit.ts` and both reports
+  use it.
+- Samples from a synthetic Testnet-shaped tournament in
+  [samples/](./samples/) (PDF, .xlsx, redacted notice preview);
+  regenerate with `pnpm --filter web report:samples`.
+- D3 evidence index completed: [d3-evidence.md](./d3-evidence.md) §3–§4 and
+  the SOW §4.3 table.
+
+**Tests / evidence**
+
+- New: eligibility rule, route (prepare, lock, submit, GET), JoinCard (closed
+  from recheck, deadline, prepare, submit; wrong network; recheck outage),
+  notice wording and allowlist, report workbook and PDF, report links, page
+  (organizer-only links). Postgres integration for eligibility (incl. a place
+  taken after page load), notice sending, and the owner-only report route
+  (owner 200 PDF/.xlsx, other organizer 403, signed out 401, 404, 400).
+- Web unit 1644/1644 (seeded DB) · web integration 125/125 (Postgres 17 and
+  Redis on throwaway containers) · `tsc`, ESLint and Prettier clean.
+- Branched from `staging`; PR into `staging` and public mirror into `develop`
+  recorded below once opened.
+
+**Evidence still to capture**
+
+- On the Testnet URL: filtered discovery → verified Gmail → Varial approval →
+  confirmed join; record the join tx reference and a demo recording. Then a
+  "Registration closed" attempt on a full tournament.
+- Run `notices:send` with the controlled inboxes; store a redacted screenshot
+  of the received notice.
+- From the stack above: the `/discover` screenshots owed since #441.
 
 **Blockers:** none.
