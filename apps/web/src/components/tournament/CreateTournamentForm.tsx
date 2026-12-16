@@ -637,8 +637,21 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (createRes.status === 401 || createRes.status === 403) {
+      if (createRes.status === 401) {
         throw new Error("Your session has ended. Please log in again.");
+      }
+      // A 403 is not an expired session: say what actually blocked it.
+      if (createRes.status === 403) {
+        const code = await createRes
+          .clone()
+          .json()
+          .then((body: { error?: { code?: string } }) => body?.error?.code)
+          .catch(() => undefined);
+        throw new Error(
+          code === "CSRF_VIOLATION"
+            ? "This request was blocked for security. Reload the page and try again."
+            : "Only organizer accounts can create tournaments. Sign in with your organizer account.",
+        );
       }
 
       const raw = await createRes.text();

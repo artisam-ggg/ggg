@@ -18,6 +18,7 @@ import {
 } from "@/lib/validation/email-verification";
 import type { Prisma } from "@/generated/prisma/client";
 import { sendVerificationEmail } from "./verification-email";
+import { emailAlreadyRegistered, gmailAccountExists } from "./account-email";
 
 export class EmailVerificationError extends Error {
   constructor(
@@ -159,6 +160,19 @@ export async function confirmEmailVerification(challengeId: string, code: string
     !timingSafeEqual(expected, actual)
   )
     invalidCode();
+  // The code is correct, so the requester can read this inbox. Only now say
+  // that the Gmail already belongs to an account, instead of issuing a proof
+  // that signup or enrollment would later reject with a vaguer error.
+  const ENROLLMENT = "organizer-enrollment:";
+  if (record.context === "signup" && (await gmailAccountExists(record.email)))
+    throw emailAlreadyRegistered();
+  if (
+    record.context.startsWith(ENROLLMENT) &&
+    (await gmailAccountExists(record.email, {
+      excludeUserId: record.context.slice(ENROLLMENT.length),
+    }))
+  )
+    throw emailAlreadyRegistered(true);
   const token = randomBytes(32).toString("hex");
   const verified = await prisma.emailVerification.updateMany({
     where: { id: challengeId, verifiedAt: null, consumedAt: null, expiresAt: { gt: new Date() } },

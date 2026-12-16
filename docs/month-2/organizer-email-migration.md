@@ -59,9 +59,14 @@ SELECT COUNT(*) FROM "User" WHERE role = 'ORGANIZER' AND "emailVerifiedAt" IS NU
   `saveVerifiedOrganizerEmail` re-checks the proof, consumes it and writes
   `email` + `emailVerifiedAt` in one transaction. A proof for signup, a join or
   another account is refused.
-- **Uniqueness:** an address already on another account returns
-  `409 EMAIL_UNAVAILABLE` ("can't be added… try a different address"). The
-  transaction rolls back and nothing changes.
+- **Uniqueness:** an address already on another account, including a dot or
+  `+tag` variant of the same Gmail inbox, returns `409 EMAIL_ALREADY_REGISTERED`
+  ("This Gmail address is already used by another account. Use a different
+  Gmail address."). It is named only after the code is verified, so only the
+  inbox owner sees it. The check runs when the code is confirmed and again
+  when saving; the transaction rolls back and nothing changes. Organizer
+  signup uses the same check ("… Sign in instead, or use a different Gmail
+  address.").
 - **Change:** the same flow. The new address must be verified; the old one
   stays until the new one is saved.
 - **Recovery guard:** `getOrganizerEmailStatus` reports a stored but unverified

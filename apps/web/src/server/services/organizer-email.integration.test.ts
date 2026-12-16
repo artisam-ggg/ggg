@@ -66,7 +66,7 @@ describe("organizer email enrollment (integration)", () => {
     const proof = await verifiedEmailFixture(organizerEnrollmentContext(id), ownerProof.email);
     await expect(
       saveVerifiedOrganizerEmail(id, proof.email, proof.emailVerificationToken),
-    ).rejects.toMatchObject({ code: "EMAIL_UNAVAILABLE", status: 409 });
+    ).rejects.toMatchObject({ code: "EMAIL_ALREADY_REGISTERED", status: 409 });
     expect(await getOrganizerEmailStatus(id)).toEqual({ email: null, emailVerifiedAt: null });
   });
 

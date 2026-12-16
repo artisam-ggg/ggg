@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   updateUser: vi.fn(),
   consume: vi.fn(),
   requireProof: vi.fn(),
+  accounts: vi.fn(),
 }));
 vi.mock("@/lib/db", () => {
   const tx = {
@@ -14,6 +15,7 @@ vi.mock("@/lib/db", () => {
   return {
     prisma: {
       user: { findUnique: mocks.findUser },
+      $queryRaw: mocks.accounts,
       $transaction: (fn: (t: typeof tx) => unknown) => fn(tx),
     },
   };
@@ -36,6 +38,7 @@ const verifiedAt = new Date("2026-12-05T10:00:00.000Z");
 const token = "c".repeat(64);
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.accounts.mockResolvedValue([]);
   mocks.requireProof.mockResolvedValue({ id: "proof-1", email: "org@gmail.com", verifiedAt });
   mocks.consume.mockResolvedValue({ count: 1 });
   mocks.updateUser.mockResolvedValue({ email: "org@gmail.com", emailVerifiedAt: verifiedAt });
@@ -85,13 +88,24 @@ describe("organizer email enrollment (#432)", () => {
     expect(mocks.updateUser).not.toHaveBeenCalled();
   });
 
-  it("rejects an address used by another account with a generic response", async () => {
+  it("says an address (or a dot/+tag variant) is used by another account, after the proof", async () => {
+    mocks.accounts.mockResolvedValue([{ id: "u2" }]);
+    const error = await saveVerifiedOrganizerEmail("u1", "t.aken+x@gmail.com", token).catch(
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({ code: "EMAIL_ALREADY_REGISTERED", status: 409 });
+    expect((error as Error).message).toBe(
+      "This Gmail address is already used by another account. Use a different Gmail address.",
+    );
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("reports a unique-constraint race the same way", async () => {
     mocks.updateUser.mockRejectedValue(Object.assign(new Error("unique"), { code: "P2002" }));
     const error = await saveVerifiedOrganizerEmail("u1", "taken@gmail.com", token).catch(
       (e: unknown) => e,
     );
-    expect(error).toMatchObject({ code: "EMAIL_UNAVAILABLE", status: 409 });
-    expect((error as Error).message).not.toMatch(/exist|another account|registered/i);
+    expect(error).toMatchObject({ code: "EMAIL_ALREADY_REGISTERED", status: 409 });
   });
 
   it("reports an unverified stored email as no email, so it can't be used for recovery", async () => {

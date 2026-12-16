@@ -102,7 +102,7 @@ describe("auth-flow integration", () => {
     expect(await isSessionValid(userId, sid)).toBe(false);
   });
 
-  it("duplicate registration returns generic 409", async () => {
+  it("duplicate username returns 409 USERNAME_TAKEN", async () => {
     const username = makeUniqueUser();
     const password = "SecureP@ssw0rd123";
     const req1 = await buildRegisterRequest(
@@ -120,7 +120,46 @@ describe("auth-flow integration", () => {
     expect(res2.status).toBe(409);
     const json = (await res2.json()) as { ok: false; error: { code: string; message: string } };
     expect(json.ok).toBe(false);
-    expect(json.error.code).toBe("CONFLICT");
+    expect(json.error.code).toBe("USERNAME_TAKEN");
+    expect(json.error.message).toBe("That username is already taken. Choose a different username.");
+  });
+
+  it("a verified Gmail already on an account (even as a dot/+tag variant) returns 409 EMAIL_ALREADY_REGISTERED", async () => {
+    const mailbox = `dupmail${Date.now()}`;
+    const first = new Request("http://localhost:3000/api/auth/register", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+        host: "localhost:3000",
+      },
+      body: JSON.stringify({
+        username: makeUniqueUser(),
+        password: "SecureP@ssw0rd123",
+        ...(await verifiedEmailFixture("signup", `${mailbox}@gmail.com`)),
+      }),
+    });
+    expect((await registerPost(first)).status).toBe(201);
+
+    const variant = `${mailbox.slice(0, 3)}.${mailbox.slice(3)}+again@gmail.com`;
+    const second = new Request("http://localhost:3000/api/auth/register", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+        host: "localhost:3000",
+      },
+      body: JSON.stringify({
+        username: makeUniqueUser(),
+        password: "SecureP@ssw0rd123",
+        ...(await verifiedEmailFixture("signup", variant)),
+      }),
+    });
+    const res = await registerPost(second);
+    expect(res.status).toBe(409);
+    const json = (await res.json()) as { error: { code: string; message: string } };
+    expect(json.error.code).toBe("EMAIL_ALREADY_REGISTERED");
+    expect(json.error.message).toMatch(/already used by another account/);
   });
 
   it("per-IP rate limit blocks after repeated attempts", async () => {
