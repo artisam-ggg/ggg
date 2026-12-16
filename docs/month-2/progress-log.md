@@ -595,8 +595,10 @@ Worked together on one branch from `staging`, one commit per issue.
   (owner 200 PDF/.xlsx, other organizer 403, signed out 401, 404, 400).
 - Web unit 1644/1644 (seeded DB) · web integration 125/125 (Postgres 17 and
   Redis on throwaway containers) · `tsc`, ESLint and Prettier clean.
-- Branched from `staging`; PR into `staging` and public mirror into `develop`
-  recorded below once opened.
+- Branched from `staging`; PR #467 into `staging` (commits `c8edb8f`,
+  `4f8d1ae`, docs `470795a`). Public mirror: artisam #17 into `develop`,
+  carrying only these commits (the #464 rate-limit hotfix is still not
+  mirrored). Issues #442 and #443 closed.
 
 **Evidence still to capture**
 
