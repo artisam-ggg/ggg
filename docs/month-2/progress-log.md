@@ -677,3 +677,21 @@ JavaScript.
 
 **Blockers:** none.
 
+
+### Follow-up (Wed Dec 16) — Compact organizer dashboard filters
+
+Same layout as the compact `/discover` filters, applied to the organizer
+dashboard (`/tournaments`). Layout only; every control, field name, accessible
+label and link is unchanged, and it still works without JavaScript.
+
+- Always visible: search with Apply, then sort and page size.
+- **More filters** holds status, game, currency and the confirmed prize, entry
+  fee and settlement deadline ranges (one Min / Max or From / To row each),
+  with the help notes. A badge counts the filters applied inside it, and it
+  opens by itself when the filters can't be applied.
+- Sort labels shortened to "Deadline: soonest / latest"; page size reads
+  "20 per page"; search placeholder "Name, game or ID".
+- Closed filter box: about 134px tall at 1280px and 210px on a 375px phone.
+- Tests: 3 new page tests; dashboard suites 73/73; `tsc`, ESLint, Prettier clean.
+
+**Blockers:** none.

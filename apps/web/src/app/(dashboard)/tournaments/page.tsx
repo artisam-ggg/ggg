@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 import { requireUser } from "@/lib/auth-guards";
 import {
   listOrganizerGames,
@@ -39,8 +40,8 @@ const FILTER_KEYS = [
 const SORT_OPTIONS: { value: DashboardSort; label: string }[] = [
   { value: "created_desc", label: "Newest first" },
   { value: "created_asc", label: "Oldest first" },
-  { value: "deadline_asc", label: "Settlement deadline: soonest" },
-  { value: "deadline_desc", label: "Settlement deadline: latest" },
+  { value: "deadline_asc", label: "Deadline: soonest" },
+  { value: "deadline_desc", label: "Deadline: latest" },
   { value: "prize_desc", label: "Confirmed prize: highest" },
   { value: "prize_asc", label: "Confirmed prize: lowest" },
   { value: "status_asc", label: "Status: draft to cancelled" },
@@ -115,8 +116,46 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
   const nextHref = nextCursor ? dashboardHref({ ...currentParams, cursor: nextCursor }) : null;
   const onLaterPage = !!value("cursor") && !page?.staleCursor;
 
-  const inputClass =
-    "mt-2 w-full min-w-0 rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2.5 text-sm text-on-surface focus-visible:outline-2 focus-visible:outline-primary";
+  // Filters inside "More filters", counted on its badge so a closed panel still shows them.
+  const advancedCount = FILTER_KEYS.filter((key) => key !== "search" && !!value(key)).length;
+
+  const fieldClass =
+    "min-h-11 w-full min-w-0 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface focus-visible:outline-2 focus-visible:outline-primary";
+  const labelClass = "block text-xs font-medium text-on-surface-variant";
+  // A min/max pair under one visible caption; each input keeps its full accessible name.
+  const rangeGroup = (
+    caption: string,
+    inputs: { name: string; label: string; placeholder: string; type: "number" | "date" }[],
+    wide = false,
+  ) => (
+    <fieldset className={`col-span-2 min-w-0 ${wide ? "" : "lg:col-span-1"}`}>
+      <legend className={labelClass}>{caption}</legend>
+      <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        {inputs.map((input, index) => (
+          <span key={input.name} className="contents">
+            {index > 0 && (
+              <span aria-hidden="true" className="text-on-surface-variant">
+                &ndash;
+              </span>
+            )}
+            <label className="min-w-0">
+              <span className="sr-only">{input.label}</span>
+              <input
+                className={fieldClass}
+                type={input.type}
+                name={input.name}
+                defaultValue={value(input.name)}
+                {...(input.type === "number"
+                  ? { inputMode: "decimal" as const, min: "0", step: "0.0000001" }
+                  : {})}
+                placeholder={input.placeholder}
+              />
+            </label>
+          </span>
+        ))}
+      </div>
+    </fieldset>
+  );
 
   return (
     <main className="mx-auto max-w-(--spacing-container-max) px-4 py-12 md:py-16 md:px-(--spacing-margin-desktop)">
@@ -150,164 +189,213 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
         action="/tournaments"
         method="get"
         aria-label="Tournament filters"
-        className="mt-8 rounded-2xl border border-outline-variant/50 bg-surface-container-low p-5"
+        className="mt-6 rounded-2xl border border-outline-variant/50 bg-surface-container-low p-3 sm:p-4"
       >
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="text-sm font-medium text-on-surface sm:col-span-2">
-            Search tournaments
-            <input
-              className={inputClass}
-              type="search"
-              name="search"
-              defaultValue={value("search")}
-              placeholder="Tournament name, game or ID"
-              maxLength={200}
-            />
-          </label>
-          <label className="text-sm font-medium text-on-surface">
-            Status
-            <select className={inputClass} name="status" defaultValue={value("status")}>
-              <option value="">All statuses</option>
-              {STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm font-medium text-on-surface">
-            Game
-            <select className={inputClass} name="game" defaultValue={value("game")}>
-              <option value="">All games</option>
-              {gameOptions.map((game) => (
-                <option key={game} value={game}>
-                  {game}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm font-medium text-on-surface">
-            Currency
-            <select className={inputClass} name="asset" defaultValue={value("asset")}>
-              <option value="">All currencies</option>
-              <option value="XLM">XLM</option>
-              <option value="USDC">USDC</option>
-            </select>
-          </label>
-          <label className="text-sm font-medium text-on-surface">
-            Settlement deadline from
-            <input
-              className={inputClass}
-              type="date"
-              name="deadlineFrom"
-              defaultValue={value("deadlineFrom")}
-            />
-          </label>
-          <label className="text-sm font-medium text-on-surface">
-            Settlement deadline to
-            <input
-              className={inputClass}
-              type="date"
-              name="deadlineTo"
-              defaultValue={value("deadlineTo")}
-            />
-          </label>
-          <div className="flex items-end pb-1 lg:col-span-1">
-            <TimeZoneField value={value("tz")} />
+        <div className="grid gap-2 sm:gap-3 lg:grid-cols-[minmax(0,1fr)_auto_auto_auto] lg:items-center">
+          <div className="flex gap-2 lg:contents">
+            <label htmlFor="dashboard-search" className="relative min-w-0 flex-1 lg:order-1">
+              <span className="sr-only">Search tournaments</span>
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-on-surface-variant"
+              />
+              <input
+                id="dashboard-search"
+                className={`${fieldClass} pl-9`}
+                type="search"
+                name="search"
+                defaultValue={value("search")}
+                placeholder="Name, game or ID"
+                maxLength={200}
+              />
+            </label>
+            <button
+              type="submit"
+              className="min-h-11 shrink-0 rounded-lg bg-primary px-5 text-sm font-bold text-on-primary focus-visible:outline-2 focus-visible:outline-acid-yellow lg:order-4"
+            >
+              Apply
+            </button>
           </div>
-          <label className="text-sm font-medium text-on-surface">
-            Sort by
-            <select className={inputClass} name="sort" defaultValue={sortValue}>
-              {SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm font-medium text-on-surface">
-            Per page
-            <select className={inputClass} name="take" defaultValue={String(takeValue)}>
-              {pageSizes.map((size) => (
-                <option key={size} value={String(size)}>
-                  {size}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm font-medium text-on-surface">
-            Minimum confirmed prize
-            <input
-              className={inputClass}
-              type="number"
-              name="prizeMin"
-              min="0"
-              step="0.0000001"
-              placeholder="No minimum"
-              defaultValue={value("prizeMin")}
-            />
-          </label>
-          <label className="text-sm font-medium text-on-surface">
-            Maximum confirmed prize
-            <input
-              className={inputClass}
-              type="number"
-              name="prizeMax"
-              min="0"
-              step="0.0000001"
-              placeholder="No maximum"
-              defaultValue={value("prizeMax")}
-            />
-          </label>
-          <label className="text-sm font-medium text-on-surface">
-            Minimum entry fee
-            <input
-              className={inputClass}
-              type="number"
-              name="minPrice"
-              min="0"
-              step="0.0000001"
-              placeholder="No minimum"
-              defaultValue={value("minPrice")}
-            />
-          </label>
-          <label className="text-sm font-medium text-on-surface">
-            Maximum entry fee
-            <input
-              className={inputClass}
-              type="number"
-              name="maxPrice"
-              min="0"
-              step="0.0000001"
-              placeholder="No maximum"
-              defaultValue={value("maxPrice")}
-            />
-          </label>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 lg:contents">
+            <label htmlFor="dashboard-sort" className="min-w-0 lg:order-2">
+              <span className="sr-only">Sort by</span>
+              <select
+                id="dashboard-sort"
+                className={fieldClass}
+                name="sort"
+                defaultValue={sortValue}
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label htmlFor="dashboard-page-size" className="lg:order-3">
+              <span className="sr-only">Per page</span>
+              <select
+                id="dashboard-page-size"
+                className={fieldClass}
+                name="take"
+                defaultValue={String(takeValue)}
+              >
+                {pageSizes.map((size) => (
+                  <option key={size} value={String(size)}>
+                    {size} per page
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
-        <p className="mt-3 text-xs text-on-surface-variant">
-          Prize and fee ranges need a currency. Confirmed prize is the latest confirmed pool,
-          including confirmed sponsorship; it is not a guaranteed final amount. Set the maximum
-          entry fee to 0 to find free-entry tournaments in any currency. Prize sorting groups
-          tournaments by currency. Ties are ordered newest first.
-        </p>
-        <div className="mt-4 flex flex-wrap items-center gap-4">
-          <button
-            type="submit"
-            className="rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-on-primary focus-visible:outline-2 focus-visible:outline-acid-yellow"
-          >
-            Apply
-          </button>
-          <Link href={clearFiltersHref} className="text-sm text-primary hover:underline">
-            Clear filters
-          </Link>
-          <Link href="/tournaments" className="text-sm text-primary hover:underline">
-            Reset to defaults
-          </Link>
+
+        <div className="relative mt-2 sm:mt-3">
+          <details className="group" open={!parsed.success || undefined}>
+            <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 rounded-lg focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+              <span className="inline-flex items-center gap-2 text-sm font-semibold text-on-surface">
+                <SlidersHorizontal aria-hidden="true" className="size-4" />
+                More filters
+                {advancedCount > 0 && (
+                  <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-on-primary">
+                    {advancedCount}
+                    <span className="sr-only"> active</span>
+                  </span>
+                )}
+                <ChevronDown
+                  aria-hidden="true"
+                  className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                />
+              </span>
+            </summary>
+
+            <div className="mt-2 grid grid-cols-2 gap-3 border-t border-outline-variant/50 pt-3 lg:grid-cols-4">
+              <label htmlFor="dashboard-status" className="col-span-2 min-w-0 lg:col-span-1">
+                <span className={labelClass}>Status</span>
+                <select
+                  id="dashboard-status"
+                  className={`${fieldClass} mt-1`}
+                  name="status"
+                  defaultValue={value("status")}
+                >
+                  <option value="">All statuses</option>
+                  {STATUS_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label htmlFor="dashboard-game" className="min-w-0">
+                <span className={labelClass}>Game</span>
+                <select
+                  id="dashboard-game"
+                  className={`${fieldClass} mt-1`}
+                  name="game"
+                  defaultValue={value("game")}
+                >
+                  <option value="">All games</option>
+                  {gameOptions.map((game) => (
+                    <option key={game} value={game}>
+                      {game}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label htmlFor="dashboard-asset" className="min-w-0">
+                <span className={labelClass}>Currency</span>
+                <select
+                  id="dashboard-asset"
+                  className={`${fieldClass} mt-1`}
+                  name="asset"
+                  defaultValue={value("asset")}
+                >
+                  <option value="">All currencies</option>
+                  <option value="XLM">XLM</option>
+                  <option value="USDC">USDC</option>
+                </select>
+              </label>
+              {rangeGroup("Confirmed prize", [
+                {
+                  name: "prizeMin",
+                  label: "Minimum confirmed prize",
+                  placeholder: "Min",
+                  type: "number",
+                },
+                {
+                  name: "prizeMax",
+                  label: "Maximum confirmed prize",
+                  placeholder: "Max",
+                  type: "number",
+                },
+              ])}
+              {rangeGroup("Entry fee", [
+                {
+                  name: "minPrice",
+                  label: "Minimum entry fee",
+                  placeholder: "Min",
+                  type: "number",
+                },
+                {
+                  name: "maxPrice",
+                  label: "Maximum entry fee",
+                  placeholder: "Max",
+                  type: "number",
+                },
+              ])}
+              {rangeGroup(
+                "Settlement deadline",
+                [
+                  {
+                    name: "deadlineFrom",
+                    label: "Settlement deadline from",
+                    placeholder: "From",
+                    type: "date",
+                  },
+                  {
+                    name: "deadlineTo",
+                    label: "Settlement deadline to",
+                    placeholder: "To",
+                    type: "date",
+                  },
+                ],
+                true,
+              )}
+              <div className="col-span-2 space-y-1 text-xs text-on-surface-variant lg:col-span-4">
+                <p>
+                  <TimeZoneField value={value("tz")} />
+                </p>
+                <p>
+                  Prize and fee ranges need a currency. Confirmed prize is the latest confirmed
+                  pool, including confirmed sponsorship; it is not a guaranteed final amount. Set
+                  the maximum entry fee to 0 to find free-entry tournaments in any currency. Prize
+                  sorting groups tournaments by currency. Ties are ordered newest first.
+                </p>
+                <p>
+                  Applying new filters or a new sort starts again from the first page. Clear filters
+                  keeps your sort, page size and timezone; Reset to defaults restores all of them.
+                </p>
+              </div>
+            </div>
+          </details>
+
+          <div className="flex flex-wrap gap-x-4 sm:absolute sm:right-0 sm:top-0 sm:h-11 sm:items-center">
+            <Link
+              href={clearFiltersHref}
+              prefetch={false}
+              className="inline-flex min-h-9 items-center text-sm text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              Clear filters
+            </Link>
+            <Link
+              href="/tournaments"
+              prefetch={false}
+              className="inline-flex min-h-9 items-center text-sm text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              Reset to defaults
+            </Link>
+          </div>
         </div>
-        <p className="mt-2 text-xs text-on-surface-variant">
-          Applying new filters or a new sort starts again from the first page. Clear filters keeps
-          your sort, page size and timezone; Reset to defaults restores all of them.
-        </p>
       </form>
 
       {/* Main Tournament List State */}

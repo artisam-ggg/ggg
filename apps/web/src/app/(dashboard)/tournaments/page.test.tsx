@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 
 // Hoist mocks so they're available before module imports
@@ -240,10 +240,7 @@ it("offers status values and only the organizer's own games", async () => {
     "FINISHED",
     "CANCELLED",
   ]);
-  expect(screen.getByRole("searchbox")).toHaveAttribute(
-    "placeholder",
-    "Tournament name, game or ID",
-  );
+  expect(screen.getByRole("searchbox")).toHaveAttribute("placeholder", "Name, game or ID");
 });
 
 it("rejects a confirmed-prize range without a currency and lists nothing", async () => {
@@ -276,6 +273,52 @@ it("explains invalid ranges without silently returning unfiltered tournaments", 
     "Maximum entry fee must be at least the minimum",
   );
   expect(mockListTournaments).not.toHaveBeenCalled();
+});
+
+it("keeps search and sort in view and folds the other filters under More filters", async () => {
+  mockRequireUser.mockResolvedValue(FAKE_USER);
+  mockListTournaments.mockResolvedValue({ items: SAMPLE_ITEMS, nextCursor: null });
+  render(await TournamentsPage({ searchParams: Promise.resolve({}) }));
+  const form = screen.getByRole("form", { name: "Tournament filters" });
+  const details = form.querySelector("details")!;
+  expect(details).not.toHaveAttribute("open");
+  expect(details).not.toContainElement(within(form).getByLabelText("Search tournaments"));
+  expect(details).not.toContainElement(within(form).getByLabelText("Sort by"));
+  expect(details).not.toContainElement(within(form).getByLabelText("Per page"));
+  expect(details).toContainElement(within(form).getByLabelText("Status"));
+  expect(details).toContainElement(within(form).getByLabelText("Game"));
+  expect(details).toContainElement(within(form).getByLabelText("Minimum confirmed prize"));
+  expect(details).toContainElement(within(form).getByLabelText("Settlement deadline to"));
+  expect(within(form).getByText("More filters")).toBeInTheDocument();
+});
+
+it("counts the filters applied inside More filters", async () => {
+  mockRequireUser.mockResolvedValue(FAKE_USER);
+  mockListTournaments.mockResolvedValue({ items: SAMPLE_ITEMS, nextCursor: null });
+  render(
+    await TournamentsPage({
+      searchParams: Promise.resolve({
+        search: "cup",
+        status: "ACTIVE",
+        asset: "XLM",
+        prizeMin: "5",
+        deadlineFrom: "2026-12-07",
+      }),
+    }),
+  );
+  const summary = screen
+    .getByRole("form", { name: "Tournament filters" })
+    .querySelector("summary")!;
+  // Search is outside the panel, so it is not counted.
+  expect(summary).toHaveTextContent("More filters4 active");
+});
+
+it("opens More filters when the filters can't be applied, so they can be fixed", async () => {
+  mockRequireUser.mockResolvedValue(FAKE_USER);
+  render(await TournamentsPage({ searchParams: Promise.resolve({ prizeMin: "5" }) }));
+  expect(
+    screen.getByRole("form", { name: "Tournament filters" }).querySelector("details"),
+  ).toHaveAttribute("open");
 });
 
 // --- #435: sorting, pagination, reset, empty and error states ---
