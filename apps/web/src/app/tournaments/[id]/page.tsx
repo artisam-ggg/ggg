@@ -11,6 +11,7 @@ import { PrizePoolCounter } from "@/components/tournament/PrizePoolCounter";
 import { JoinCard } from "@/components/tournament/JoinCard";
 import { LiveParticipantList } from "@/components/tournament/LiveParticipantList";
 import { OrganizerParticipantRoster } from "@/components/tournament/OrganizerParticipantRoster";
+import { TournamentReportLinks } from "@/components/tournament/TournamentReportLinks";
 import { LiveFeed } from "@/components/tournament/LiveFeed";
 import { TournamentEventsProvider } from "@/components/tournament/TournamentEventsProvider";
 import { RefereePanel } from "@/components/tournament/RefereePanel";
@@ -295,6 +296,12 @@ export default async function TournamentDetailPage({
           {isOrganiser && organizerParticipants && (
             <div className="lg:col-span-12">
               <OrganizerParticipantRoster participants={organizerParticipants} />
+            </div>
+          )}
+
+          {isOrganiser && (
+            <div className="lg:col-span-12">
+              <TournamentReportLinks tournamentId={t.id} />
             </div>
           )}
 

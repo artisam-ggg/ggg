@@ -178,6 +178,21 @@ describe("/tournaments/[id] — public detail page", () => {
     expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute("href", "/tournaments");
   });
 
+  it("offers the owner-only report downloads to the organizer only (#443)", async () => {
+    mockGetCurrentUser.mockResolvedValue(ORGANIZER_USER);
+    mockGetTournamentDetail.mockResolvedValue(ACTIVE_TOURNAMENT);
+    const { unmount } = render(await Page({ params: Promise.resolve({ id: "t_1" }) }));
+    expect(screen.getByRole("link", { name: "Download PDF" })).toHaveAttribute(
+      "href",
+      "/api/tournaments/t_1/report?format=pdf",
+    );
+    unmount();
+
+    mockGetCurrentUser.mockResolvedValue(OTHER_USER);
+    render(await Page({ params: Promise.resolve({ id: "t_1" }) }));
+    expect(screen.queryByRole("link", { name: "Download PDF" })).not.toBeInTheDocument();
+  });
+
   // -------------------------------------------------------------------------
   // (a) ACTIVE tournament — header, status, pool, join card, participants
   // -------------------------------------------------------------------------
