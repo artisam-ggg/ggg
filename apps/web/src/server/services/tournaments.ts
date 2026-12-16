@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { requireEmailVerification, EmailVerificationError } from "./email-verification";
 import { joinVerificationContext } from "@/lib/validation/email-verification";
 import { assertJoinIdentityAvailable, withJoinIdentityLock } from "./join-identity";
+import { assertJoinEligible } from "./join-eligibility";
 import { env } from "@/lib/env";
 import { EscrowSdkError, type ConfirmedEscrowTransaction } from "@goodgameguild/escrow-sdk";
 import {
@@ -280,7 +281,7 @@ export async function submitTournamentTx(
   let recoveredJoin: ConfirmedEscrowTransaction | null = null;
   if (input.intent === "join") {
     if (tournament.status !== "ACTIVE" || !tournament.contractId) {
-      throw Object.assign(new Error("Tournament is not open for joining"), { status: 409 });
+      await assertJoinEligible(prisma, id, tournament);
     }
     joinPlayer = built.source;
     joinTxHash = built.hash;
@@ -305,6 +306,13 @@ export async function submitTournamentTx(
         submission.email,
         built.hash,
       );
+      // Month 2 #442: a signed join that went stale (full, past deadline,
+      // cancelled) is refused before its first broadcast. A retry of a join
+      // that was already broadcast skips this, so it can still be reconciled.
+      if (submission.submissionStartedAt == null) {
+        const latest = (await tx.tournament.findUnique({ where: { id } })) ?? tournament;
+        await assertJoinEligible(tx, id, latest);
+      }
       await tx.joinSubmission.update({
         where: { txHash: built.hash },
         data: { submissionStartedAt: submission.submissionStartedAt ?? new Date() },
@@ -832,9 +840,9 @@ export async function buildJoin(
   if (!t) {
     throw Object.assign(new Error("Tournament not found"), { status: 404 });
   }
-  if (t.status !== "ACTIVE" || !t.contractId) {
-    throw Object.assign(new Error("Tournament is not open for joining"), { status: 409 });
-  }
+  // Month 2 #442: re-read eligibility now, not from the page the player opened.
+  await assertJoinEligible(prisma, id, t);
+  const contractId = t.contractId!;
   const participant = await prisma.participant.findUnique({
     where: { tournamentId_playerAddr: { tournamentId: id, playerAddr: playerAddress } },
   });
@@ -853,7 +861,7 @@ export async function buildJoin(
   // never reaches the escrow SDK.
   await requireEmailVerification(normalizedEmail, token, context);
   await assertJoinIdentityAvailable(prisma, id, playerAddress, normalizedEmail);
-  const sdk = await requireCurrentEscrow(t.contractId);
+  const sdk = await requireCurrentEscrow(contractId);
   const prepared = await sdk.buildJoin(playerAddress);
   const saved = await savePrepared(id, prepared);
 
@@ -873,6 +881,10 @@ export async function buildJoin(
         403,
       );
     await assertJoinIdentityAvailable(tx, id, playerAddress, normalizedEmail);
+    // Recheck under the join lock: the tournament may have filled, closed or
+    // been cancelled while the transaction was being built.
+    const latest = (await tx.tournament.findUnique({ where: { id } })) ?? t;
+    await assertJoinEligible(tx, id, latest);
     await tx.joinSubmission.upsert({
       where: { txHash: prepared.hash },
       create: {

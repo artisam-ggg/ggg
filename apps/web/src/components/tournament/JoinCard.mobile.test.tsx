@@ -110,6 +110,8 @@ describe("mobile player wallet handoff", () => {
       vi.fn(async (url: string) => {
         if (url.startsWith("/api/participations?"))
           return Response.json({ ok: true, data: { pendingJoinSubmissions: [] } });
+        if (url.endsWith("/join/eligibility"))
+          return Response.json({ ok: true, data: { eligible: true } });
         if (url.endsWith("/join"))
           return Response.json({ ok: true, data: { unsignedXdr: "UNSIGNED", network: "testnet" } });
         submitted();
@@ -197,6 +199,8 @@ describe("mobile player wallet handoff", () => {
         vi.fn(async (url: string, init?: RequestInit) => {
           if (url.startsWith("/api/participations?"))
             return Response.json({ ok: true, data: { items: [], pendingJoinSubmissions: [] } });
+          if (url.endsWith("/join/eligibility"))
+            return Response.json({ ok: true, data: { eligible: true } });
           if (url.endsWith("/join")) {
             built(JSON.parse(init!.body as string));
             return Response.json({ ok: true, data: { unsignedXdr, network: "testnet" } });

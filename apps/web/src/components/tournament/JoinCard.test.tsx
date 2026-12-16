@@ -76,6 +76,10 @@ function mockJoinFetch(
         data: { items: [], pendingJoinSubmissions },
       });
     }
+    // #442: the read-only eligibility recheck is a GET on the join route.
+    if (String(input) === "/api/tournaments/t_1/join/eligibility") {
+      return Response.json({ ok: true, data: { eligible: true } });
+    }
     return joinHandler(input, init);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -264,7 +268,10 @@ describe("JoinCard", () => {
     render(<JoinCard {...baseProps} />);
     await triggerJoinAndFillModal();
     expect(await screen.findByRole("alert")).toHaveTextContent(/connection cancelled/);
-    expect(requests).not.toHaveBeenCalled();
+    // Only the read-only eligibility recheck (#442) ran; nothing was built.
+    expect(requests.mock.calls.map(([url]) => String(url))).toEqual([
+      "/api/tournaments/t_1/join/eligibility",
+    ]);
     expect(mockedSignAndSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog").querySelector('[aria-current="step"]')).toHaveTextContent(
       "Connect wallet",
@@ -664,5 +671,126 @@ describe("JoinCard", () => {
     expect(
       screen.queryByRole("heading", { name: /registration confirmed/i }),
     ).not.toBeInTheDocument();
+  });
+
+  describe("join-time eligibility recheck (#442)", () => {
+    function eligibilityFetch(
+      eligibility: Record<string, unknown>,
+      joinHandler: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> = async () =>
+        joinBuildResponse(),
+    ) {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.startsWith("/api/participations?"))
+          return Response.json({ ok: true, data: { items: [], pendingJoinSubmissions: [] } });
+        if (url === "/api/tournaments/t_1/join/eligibility")
+          return Response.json({ ok: true, data: eligibility });
+        return joinHandler(input, init);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      return fetchMock;
+    }
+    const joinPosts = (fetchMock: ReturnType<typeof vi.fn>) =>
+      fetchMock.mock.calls.filter(([url]) => String(url) === "/api/tournaments/t_1/join");
+
+    it("closes registration when the tournament filled after the page loaded", async () => {
+      const refresh = vi.fn();
+      mockedUseRouter.mockReturnValue({ refresh });
+      const fetchMock = eligibilityFetch({
+        eligible: false,
+        reason: "FULL",
+        message: "Registration closed: this tournament is full.",
+      });
+      render(<JoinCard {...baseProps} />);
+      fireEvent.click(screen.getByRole("button", { name: /join tournament/i }));
+      expect(await screen.findByRole("heading", { name: "Registration closed" })).toBeVisible();
+      expect(screen.getAllByText(/this tournament is full/i).length).toBeGreaterThan(0);
+      expect(screen.queryByLabelText(/participant name/i)).not.toBeInTheDocument();
+      expect(refresh).toHaveBeenCalled();
+      expect(joinPosts(fetchMock)).toHaveLength(0);
+      expect(mockedEnsureWallet).not.toHaveBeenCalled();
+      expect(mockedSignAndSubmit).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(screen.getByRole("button", { name: "Registration closed" })).toBeDisabled();
+    });
+
+    it("closes registration at once, without a request, when the deadline has passed", async () => {
+      const fetchMock = eligibilityFetch({ eligible: true });
+      render(<JoinCard {...baseProps} settlementDeadline={Math.floor(Date.now() / 1000) - 60} />);
+      fireEvent.click(screen.getByRole("button", { name: /join tournament/i }));
+      expect(await screen.findByRole("heading", { name: "Registration closed" })).toBeVisible();
+      expect(screen.getAllByText(/settlement deadline has passed/i).length).toBeGreaterThan(0);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("blocks a stale join reported by the prepare step before the wallet signs", async () => {
+      const fetchMock = eligibilityFetch({ eligible: true }, async () =>
+        Response.json(
+          {
+            ok: false,
+            error: {
+              code: "JOIN_INELIGIBLE",
+              message: "This tournament was cancelled and no longer accepts entries.",
+            },
+          },
+          { status: 409 },
+        ),
+      );
+      render(<JoinCard {...baseProps} />);
+      await triggerJoinAndFillModal();
+      expect(await screen.findByRole("heading", { name: "Registration closed" })).toBeVisible();
+      expect(screen.getByRole("alert")).toHaveTextContent(/was cancelled/);
+      expect(joinPosts(fetchMock)).toHaveLength(1);
+      expect(mockedSignAndSubmit).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("heading", { name: /registration confirmed/i }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("shows a stale join refused at submit as closed, not confirmed", async () => {
+      eligibilityFetch({ eligible: true });
+      mockedSignAndSubmit.mockRejectedValueOnce(
+        new SubmissionError("Registration closed: this tournament is full.", {
+          code: "JOIN_INELIGIBLE",
+        }),
+      );
+      render(<JoinCard {...baseProps} />);
+      await triggerJoinAndFillModal();
+      expect(await screen.findByRole("heading", { name: "Registration closed" })).toBeVisible();
+      expect(
+        screen.queryByRole("heading", { name: /registration confirmed/i }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("shows a wrong-network refusal as an error without confirming registration", async () => {
+      eligibilityFetch({ eligible: true });
+      mockedSignAndSubmit.mockRejectedValueOnce(
+        new SubmissionError("Wrong network. Switch Varial to Testnet, then try again.", {
+          code: "NETWORK_MISMATCH",
+          retryable: false,
+        }),
+      );
+      render(<JoinCard {...baseProps} />);
+      await triggerJoinAndFillModal();
+      expect(await screen.findByRole("alert")).toHaveTextContent(/wrong network/i);
+      expect(screen.getByRole("heading", { name: "Entry not completed" })).toBeVisible();
+      expect(
+        screen.queryByRole("heading", { name: /registration confirmed/i }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("keeps joining when the recheck itself is unavailable (the server rechecks)", async () => {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith("/api/participations?"))
+          return Response.json({ ok: true, data: { items: [], pendingJoinSubmissions: [] } });
+        if (url.endsWith("/join/eligibility")) throw new TypeError("Failed to fetch");
+        return joinBuildResponse();
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      render(<JoinCard {...baseProps} />);
+      await triggerJoinAndFillModal();
+      await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalled());
+    });
   });
 });

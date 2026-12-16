@@ -80,7 +80,11 @@ vi.mock("@/lib/db", () => ({
         return mocks.row;
       }),
     },
-    participant: { findUnique: vi.fn(async () => null), upsert: mocks.participantUpsert },
+    participant: {
+      findUnique: vi.fn(async () => null),
+      upsert: mocks.participantUpsert,
+      count: vi.fn(async () => 0),
+    },
     emailVerification: { updateMany: vi.fn(async () => ({ count: 1 })) },
     joinSubmission: {
       findUnique: vi.fn(async () => ({
@@ -184,6 +188,7 @@ import { POST as create } from "./route";
 import { GET as detail } from "./[id]/route";
 import { POST as deployOrSubmit } from "./[id]/submit/route";
 import { POST as join } from "./[id]/join/route";
+import { GET as joinEligibility } from "./[id]/join/eligibility/route";
 import { POST as finalize } from "./[id]/finalize/route";
 import { POST as cancel } from "./[id]/cancel/route";
 import { POST as refund } from "./[id]/refund/route";
@@ -231,7 +236,7 @@ beforeEach(() => {
     contractId: "CCONTRACT",
     entryFee: 10n,
     distributionBps: [10000],
-    settlementDeadline: new Date(Date.now() - 1000),
+    settlementDeadline: new Date(Date.now() + 60 * 60 * 1000),
     deadlineConfirmedAt: new Date(),
     tokenAddr: "CTOKEN",
     deployTxHash: null,
@@ -260,6 +265,9 @@ beforeEach(() => {
     contractId: "CCONTRACT",
   }));
 });
+
+// Refund and expiry paths need a deadline that has already passed.
+const PAST_DEADLINE = () => new Date(Date.now() - 1000);
 
 describe("SDK-backed tournament routes", () => {
   it("identifies duplicate wallet entries separately from other join conflicts", async () => {
@@ -515,6 +523,110 @@ describe("SDK-backed tournament routes", () => {
     expect(mocks.forgetPrepared).toHaveBeenCalledWith("hash");
   });
 
+  describe("join-time eligibility recheck (#442)", () => {
+    const joinBody = {
+      playerAddress: players[0],
+      name: "Player 1",
+      contactNumber: "+1234567890",
+      email: "player@gmail.com",
+    };
+    const eligibilityRequest = () =>
+      new Request(
+        `http://localhost:3000/api/tournaments/${tournamentId}/join/eligibility`,
+      ) as never;
+
+    it.each([
+      ["FULL", { maxParticipants: 2 }, 2, "full"],
+      ["DEADLINE_PASSED", { settlementDeadline: new Date(Date.now() - 1000) }, 0, "deadline"],
+      ["CANCELLED", { status: "CANCELLED" }, 0, "cancelled"],
+      ["FINISHED", { status: "FINISHED" }, 0, "finished"],
+    ])(
+      "blocks a %s join before the email proof is used or a transaction is built",
+      async (_reason, patch, confirmed, text) => {
+        Object.assign(mocks.row!, patch);
+        vi.mocked(prisma.participant.count).mockResolvedValueOnce(confirmed);
+        const response = await join(request(`/${tournamentId}/join`, joinBody), ctx);
+        expect(response.status).toBe(409);
+        const body = await response.json();
+        expect(body).toMatchObject({ ok: false, error: { code: "JOIN_INELIGIBLE" } });
+        expect(body.error.message.toLowerCase()).toContain(text);
+        expect(requireEmailVerification).not.toHaveBeenCalled();
+        expect(mocks.built().buildJoin).not.toHaveBeenCalled();
+        expect(prisma.emailVerification.updateMany).not.toHaveBeenCalled();
+        expect(prisma.joinSubmission.upsert).not.toHaveBeenCalled();
+      },
+    );
+
+    it("rechecks under the join lock, so a tournament that filled while preparing is not recorded", async () => {
+      mocks.row!.maxParticipants = 1;
+      vi.mocked(prisma.participant.count).mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+      const response = await join(request(`/${tournamentId}/join`, joinBody), ctx);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: "JOIN_INELIGIBLE" } });
+      expect(prisma.joinSubmission.upsert).not.toHaveBeenCalled();
+    });
+
+    it("lets an Unlisted tournament be joined through its direct link", async () => {
+      mocks.row!.visibility = "UNLISTED";
+      const response = await join(request(`/${tournamentId}/join`, joinBody), ctx);
+      expect(response.status).toBe(200);
+    });
+
+    it("refuses the first broadcast of a signed join that went stale", async () => {
+      mocks.row!.maxParticipants = 1;
+      vi.mocked(prisma.participant.count).mockResolvedValueOnce(1);
+      const response = await deployOrSubmit(
+        request(`/${tournamentId}/submit`, { ...signed, intent: "join" }),
+        ctx,
+      );
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ error: { code: "JOIN_INELIGIBLE" } });
+      expect(mocks.submit).not.toHaveBeenCalled();
+      expect(mocks.participantUpsert).not.toHaveBeenCalled();
+      expect(prisma.joinSubmission.update).not.toHaveBeenCalled();
+    });
+
+    it("still reconciles a join that was already broadcast, even after the deadline", async () => {
+      mocks.row!.settlementDeadline = PAST_DEADLINE();
+      vi.mocked(prisma.joinSubmission.findUnique).mockResolvedValueOnce({
+        tournamentId,
+        playerAddr: players[0],
+        email: "player@gmail.com",
+        emailVerifiedAt: new Date(),
+        submittedAt: new Date(),
+        submissionStartedAt: new Date(),
+      } as never);
+      mocks.lookup.mockResolvedValueOnce({ hash: "hash", status: "SUCCESS" });
+      const response = await deployOrSubmit(
+        request(`/${tournamentId}/submit`, { ...signed, intent: "join" }),
+        ctx,
+      );
+      expect(response.status).toBe(200);
+      expect(mocks.submit).not.toHaveBeenCalled();
+    });
+
+    it("reports eligibility read-only for the join card", async () => {
+      const open = await joinEligibility(eligibilityRequest(), ctx);
+      expect(await open.json()).toEqual({ ok: true, data: { eligible: true } });
+
+      mocks.row!.maxParticipants = 1;
+      vi.mocked(prisma.participant.count).mockResolvedValueOnce(1);
+      const full = await joinEligibility(eligibilityRequest(), ctx);
+      expect(await full.json()).toMatchObject({
+        ok: true,
+        data: { eligible: false, reason: "FULL" },
+      });
+      expect(mocks.built().buildJoin).not.toHaveBeenCalled();
+    });
+
+    it("returns 404 for an unknown tournament and 429 when rate limited", async () => {
+      mocks.row = null;
+      expect((await joinEligibility(eligibilityRequest(), ctx)).status).toBe(404);
+      vi.mocked(rateLimit).mockResolvedValueOnce({ ok: false } as never);
+      expect((await joinEligibility(eligibilityRequest(), ctx)).status).toBe(429);
+    });
+  });
+
   it("builds a join and records a participant only after confirmation", async () => {
     expect(
       (
@@ -713,6 +825,7 @@ describe("SDK-backed tournament routes", () => {
   });
 
   it("rejects an expired unsubmitted deployment", async () => {
+    mocks.row!.settlementDeadline = PAST_DEADLINE();
     Object.assign(mocks.row!, { status: "DRAFT", contractId: null });
     const response = await deployOrSubmit(request(`/${tournamentId}/submit`, signed), ctx);
     expect(response.status).toBe(409);
@@ -822,6 +935,7 @@ describe("SDK-backed tournament routes", () => {
   });
 
   it("builds cancel and a deadline refund for the contract-selected recipient", async () => {
+    mocks.row!.settlementDeadline = PAST_DEADLINE();
     expect((await cancel(request(`/${tournamentId}/cancel`, {}), ctx)).status).toBe(200);
     expect(
       (
@@ -838,6 +952,7 @@ describe("SDK-backed tournament routes", () => {
   });
 
   it("does not misreport a generic refund simulation failure as an asset mismatch", async () => {
+    mocks.row!.settlementDeadline = PAST_DEADLINE();
     const diagnostic = vi.spyOn(console, "error").mockImplementation(() => undefined);
     mocks
       .built()
@@ -866,6 +981,7 @@ describe("SDK-backed tournament routes", () => {
   });
 
   it("reports an already paid refund as a conflict rather than a wrong asset", async () => {
+    mocks.row!.settlementDeadline = PAST_DEADLINE();
     mocks
       .built()
       .buildClaimRefund.mockRejectedValueOnce(
@@ -883,6 +999,7 @@ describe("SDK-backed tournament routes", () => {
   });
 
   it("reconciles missed refund events from a known older escrow without blocking remaining claims", async () => {
+    mocks.row!.settlementDeadline = PAST_DEADLINE();
     const { escrowVersion } = await import("@/lib/stellar/escrow-sdk");
     vi.mocked(escrowVersion).mockResolvedValueOnce("UNSUPPORTED");
     mocks.built().readRefundClaimedPlayers.mockResolvedValueOnce([players[0], players[2]]);

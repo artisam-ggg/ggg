@@ -20,6 +20,8 @@ export const RATE_LIMITS = {
   readinessIp: { limit: 60, windowSec: 60 },
   // Month 2 #440: anonymous public tournament directory (read-only).
   publicDirectoryIp: { limit: 120, windowSec: 60 },
+  // Month 2 #442: read-only join eligibility recheck, per tournament.
+  joinEligibility: { limit: 60, windowSec: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** Minimum seconds between two verification emails to the same inbox. */
