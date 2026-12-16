@@ -23,6 +23,9 @@ interface JoinParticipantModalProps {
   onConnectWallet?: (transport: WalletTransport) => Promise<JoinConnectResult>;
   /** Bumped by the parent when a proof has been sent to the server (single use). */
   verificationEpoch?: number;
+  /** Shown on the Verify step: after verification Varial opens to approve this entry. */
+  entryLabel?: string;
+  networkLabel?: string;
   onSubmit: (data: {
     name: string;
     contactNumber: string;
@@ -48,6 +51,8 @@ export function JoinParticipantModal({
   onClose,
   onConnectWallet,
   verificationEpoch = 0,
+  entryLabel,
+  networkLabel,
   onSubmit,
   isSubmitting = false,
 }: JoinParticipantModalProps) {
@@ -246,6 +251,13 @@ export function JoinParticipantModal({
               Verify <span className="font-semibold">{emailValidation.data}</span> for this
               tournament and wallet <span className="data-mono">{truncatedAddress}</span>.
             </p>
+            {entryLabel && (
+              <p className="rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm text-on-surface">
+                Entry fee: {entryLabel}
+                {networkLabel ? ` · Network: ${networkLabel}` : ""}. Stellar network fees also
+                apply. Once your Gmail is verified, Varial opens so you can approve this entry.
+              </p>
+            )}
             {proofMismatch && (
               <p role="alert" className="text-sm text-error">
                 Your wallet changed after you verified your email. Verify your Gmail again for this

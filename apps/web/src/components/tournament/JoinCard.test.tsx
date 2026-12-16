@@ -112,8 +112,6 @@ async function triggerJoinAndFillModal(name = "TestPlayer", contact = "+1 555-01
   const verify = screen.queryByRole("button", { name: "Verify test Gmail" });
   if (!verify) return;
   fireEvent.click(verify);
-  const continueEntry = screen.queryByRole("button", { name: "Continue to tournament entry" });
-  if (continueEntry) fireEvent.click(continueEntry);
 }
 
 describe("JoinCard", () => {
@@ -157,7 +155,6 @@ describe("JoinCard", () => {
       expect(requests.mock.calls.some(([url]) => String(url).endsWith("/join"))).toBe(false);
       expect(mockedSignAndSubmit).not.toHaveBeenCalled();
       fireEvent.click(verify);
-      fireEvent.click(await screen.findByRole("button", { name: "Continue to tournament entry" }));
       await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
       const joinRequest = requests.mock.calls.find(([url]) => String(url).endsWith("/join"));
       expect(JSON.parse(joinRequest?.[1]?.body as string)).toMatchObject({
@@ -193,12 +190,40 @@ describe("JoinCard", () => {
     const verify = await screen.findByRole("button", { name: "Verify test Gmail" });
     expect(verify).toHaveAttribute("data-wallet", OTHER_PLAYER);
     fireEvent.click(verify);
-    fireEvent.click(await screen.findByRole("button", { name: "Continue to tournament entry" }));
     await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
     const joinRequest = requests.mock.calls.find(([url]) => String(url).endsWith("/join"));
     expect(JSON.parse(joinRequest?.[1]?.body as string)).toMatchObject({
       playerAddress: OTHER_PLAYER,
     });
+  });
+
+  it("goes straight from Gmail verification to the Varial approval, with no extra click", async () => {
+    mockJoinFetch();
+    render(<JoinCard {...baseProps} />);
+    fireEvent.click(screen.getByRole("button", { name: /join tournament/i }));
+    fireEvent.change(screen.getByLabelText(/participant name/i), { target: { value: "P1" } });
+    fireEvent.change(screen.getByLabelText(/contact number/i), {
+      target: { value: "+1 555-0199" },
+    });
+    fireEvent.change(screen.getByLabelText(/email address/i), {
+      target: { value: "player@gmail.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /continue to wallet/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Connect Varial" }));
+    });
+    // What the player will approve is shown before verifying, not on a separate screen.
+    expect(await screen.findByText(/Entry fee: 1\.0000000 XLM · Network: /)).toBeInTheDocument();
+    expect(mockedSignAndSubmit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
+    await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
+    expect(
+      screen.queryByRole("dialog", { name: "Email verified for this wallet" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Continue to tournament entry" }),
+    ).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /registration confirmed/i })).toBeVisible();
   });
 
   it("asks for a fresh verification after a prepare attempt consumed the proof", async () => {
@@ -253,7 +278,6 @@ describe("JoinCard", () => {
       fireEvent.click(screen.getByRole("button", { name: "Connect wallet on phone" }));
     });
     fireEvent.click(await screen.findByRole("button", { name: "Verify test Gmail" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Continue to tournament entry" }));
     await waitFor(() => expect(mockedSignAndSubmit).toHaveBeenCalledOnce());
     expect(mockedEnsureWallet).toHaveBeenCalledExactlyOnceWith("P", "mobile");
     expect(mockedSignAndSubmit.mock.calls[0]?.[5]).toBe("mobile");
@@ -379,9 +403,6 @@ describe("JoinCard", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       /This wallet address has already joined this tournament/,
     );
-    expect(
-      screen.queryByRole("button", { name: "Continue to tournament entry" }),
-    ).not.toBeInTheDocument();
     expect(requests.mock.calls.some(([url]) => String(url).endsWith("/join"))).toBe(false);
     expect(mockedSignAndSubmit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "View registration" }));
@@ -586,9 +607,6 @@ describe("JoinCard", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Hide progress" }));
     fireEvent.click(screen.getByRole("button", { name: "View join status" }));
-    expect(
-      screen.queryByRole("button", { name: "Continue to tournament entry" }),
-    ).not.toBeInTheDocument();
     expect(mockedSignAndSubmit).toHaveBeenCalledOnce();
   });
 
@@ -624,9 +642,6 @@ describe("JoinCard", () => {
     await triggerJoinAndFillModal();
 
     expect(await screen.findByText(/submitted and awaiting confirmation/i)).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Continue to tournament entry" }),
-    ).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /view submitted transaction/i })).toHaveAttribute(
       "href",
       "https://stellar.expert/explorer/testnet/tx/TX_PENDING",

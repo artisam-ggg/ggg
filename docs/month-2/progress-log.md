@@ -610,3 +610,24 @@ Worked together on one branch from `staging`, one commit per issue.
 - From the stack above: the `/discover` screenshots owed since #441.
 
 **Blockers:** none.
+
+### W3 · follow-up (Wed Dec 16) — Join flow: one click fewer
+
+Not a sprint issue; requested after #442 to make joining faster.
+
+- Removed the "Email verified for this wallet → **Continue to tournament
+  entry**" screen. It was added on Oct 27 to separate connecting the wallet
+  from approving the entry; since #431 the Gmail verification step does that.
+  Verifying the code now prepares the entry and opens Varial for approval
+  straight away.
+- The entry fee and network now show on the Verify Email step and while
+  Varial is preparing and asking for approval, so the player still sees what
+  they approve.
+- Unchanged: Gmail proof bound to wallet and tournament, join-time eligibility
+  recheck (#442), duplicate checks, pending/failed states, the phone
+  review-link fallback, and resuming progress with **View join progress**.
+- Tests: new "no extra click" test; desktop and phone join tests updated.
+  Web unit 1645/1645, integration 125/125. `docs/freighter-mobile.md` updated.
+
+**Blockers:** none.
+
