@@ -147,7 +147,7 @@ describe("mobile player wallet handoff", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue to Wallet" }));
     fireEvent.click(screen.getByRole("button", { name: "Connect Varial" }));
     fireEvent.click(await screen.findByRole("button", { name: "Verify test Gmail" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Continue to tournament entry" }));
+    // Verification goes straight to the Varial approval: no extra click.
     await screen.findByRole("dialog", { name: "Approve transaction in Varial" });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/Signing cancelled/);
@@ -161,8 +161,8 @@ describe("mobile player wallet handoff", () => {
     // The first proof was consumed by the prepare attempt: verify again.
     fireEvent.click(await screen.findByRole("button", { name: "Verify test Gmail" }));
     expect(
-      await screen.findByRole("button", { name: "Continue to tournament entry" }),
-    ).toBeEnabled();
+      await screen.findByRole("dialog", { name: "Approve transaction in Varial" }),
+    ).toBeInTheDocument();
   });
 
   it.each([
@@ -286,24 +286,14 @@ describe("mobile player wallet handoff", () => {
       expect(await screen.findByRole("dialog", { name: "Verify Email" })).toBeInTheDocument();
       expect(mocks.client.request).not.toHaveBeenCalled();
       expect(built).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
-      const connectedStep = await screen.findByRole("dialog", {
-        name: "Email verified for this wallet",
-      });
-      expect(mocks.client.request).not.toHaveBeenCalled();
-      expect(built).not.toHaveBeenCalled();
       const card = screen.getByTestId("join-actions").closest(".kinetic-glass");
-      expect(card).not.toContainElement(connectedStep);
-      visibility = "visible";
-      fireEvent(document, new Event("visibilitychange"));
-      fireEvent.click(screen.getByRole("button", { name: "Hide progress" }));
-      expect(screen.getByRole("button", { name: "Continue joining" })).toBeEnabled();
-      fireEvent.click(screen.getByRole("button", { name: "Continue joining" }));
-      expect(
-        screen.getByRole("dialog", { name: "Email verified for this wallet" }),
-      ).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Continue to tournament entry" }));
+      fireEvent.click(screen.getByRole("button", { name: "Verify test Gmail" }));
+      // Verification goes straight to preparing the entry and the Varial approval:
+      // there is no separate "Continue to tournament entry" screen any more.
       await waitFor(() => expect(mocks.client.request).toHaveBeenCalledOnce());
+      expect(
+        screen.queryByRole("dialog", { name: "Email verified for this wallet" }),
+      ).not.toBeInTheDocument();
       expect(built).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           playerAddress: ADDRESS,

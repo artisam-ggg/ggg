@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog } from "radix-ui";
-import { AlertTriangle, LoaderCircle, ShieldCheck } from "lucide-react";
+import { AlertTriangle, LoaderCircle } from "lucide-react";
 import { JoinSteps } from "./JoinSteps";
 
 export const ALREADY_JOINED_WARNING =
@@ -11,7 +11,6 @@ export type JoinPhase =
   | "idle"
   | "connecting"
   | "checking"
-  | "ready"
   | "preparing"
   | "signing"
   | "submitting"
@@ -30,10 +29,6 @@ const copy = {
   checking: [
     "Wallet connected",
     "Checking whether this wallet already has a tournament entry. Keep this tab open.",
-  ],
-  ready: [
-    "Email verified for this wallet",
-    "Your Gmail is verified for this tournament and wallet. Continue to review and approve your tournament entry in a separate transaction.",
   ],
   preparing: [
     "Preparing tournament entry",
@@ -68,7 +63,6 @@ export function JoinProgressModal({
   error,
   errorStep,
   transactionUrl,
-  onContinue,
   onRetry,
   onHide,
 }: {
@@ -79,7 +73,6 @@ export function JoinProgressModal({
   error: string | null;
   errorStep: 2 | 4 | 5;
   transactionUrl: string | null;
-  onContinue: () => void;
   onRetry: () => void;
   onHide: () => void;
 }) {
@@ -121,16 +114,10 @@ export function JoinProgressModal({
               {ALREADY_JOINED_WARNING}
             </p>
           )}
-          {phase === "ready" && (
-            <div className="mt-4 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
-              <p className="flex items-center gap-2 font-medium text-primary">
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Wallet connection complete
-              </p>
-              <p className="mt-2">Entry fee: {entryLabel}</p>
-              <p className="mt-1 text-on-surface-variant">
-                Network: {networkLabel}. Stellar network fees also apply.
-              </p>
-            </div>
+          {(phase === "preparing" || phase === "signing") && (
+            <p className="mt-4 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
+              Entry fee: {entryLabel} · Network: {networkLabel}. Stellar network fees also apply.
+            </p>
           )}
           {busy && (
             <p role="status" className="mt-4 flex items-center gap-2 text-sm text-primary">
@@ -145,15 +132,6 @@ export function JoinProgressModal({
             <p role="alert" className="mt-4 text-sm text-error">
               {error}
             </p>
-          )}
-          {phase === "ready" && (
-            <button
-              type="button"
-              onClick={onContinue}
-              className="mt-5 min-h-12 w-full rounded-lg bg-primary px-4 py-3 font-semibold text-on-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              Continue to tournament entry
-            </button>
           )}
           {phase === "error" && (
             <button

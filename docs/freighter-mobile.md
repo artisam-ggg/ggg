@@ -84,16 +84,17 @@ opening the app is never counted as an approved connection.
   SDK callback. Approve the connection in Freighter. Organizer/referee wallet
   controls reach this same flow; player registration reaches it after the form.
 - **Install Freighter** links to the official download page.
-- The join UI shows four steps: **Details & email**, **Connect wallet**,
-  **Approve entry**, and **Confirmation**. After connection approval, return to
-  the browser. **Wallet connected** shows the entry fee and network, followed by
-  **Continue to tournament entry**. No registration is built or signed until that
-  button is pressed. Connection approval and tournament entry approval are
-  distinct actions.
+- The join UI shows five steps: **Details**, **Connect wallet**, **Verify
+  email**, **Approve entry**, and **Confirmation**. After connection approval,
+  return to the browser. The **Verify Email** step shows the entry fee and
+  network. Verifying the Gmail code prepares the entry and sends the signing
+  request to Varial straight away; there is no separate "Continue to tournament
+  entry" click. No registration is built or signed before the Gmail code is
+  verified for that wallet. Connection approval and tournament entry approval
+  are distinct actions, separated by the email step.
 - Progress renders in a portal outside the tournament card, so the card's
   backdrop filter cannot clip or trap it. **Hide progress** preserves the current
-  operation. Use **Continue joining**, **View join progress**, or **View join
-  status** on the tournament page to reopen it without starting another entry.
+  operation. Use **View join progress** or **View join status** on the tournament page to reopen it without starting another entry.
   Checking prior submissions and preparing an unsigned entry time out after 30
   seconds with a retry action. Cancelled signatures preserve the participant
   details and verification while it remains valid.
@@ -139,9 +140,8 @@ Use an HTTPS deployment with a valid project ID and real Freighter installations
    wallet launches; verify the QR-scanner paste fallback as well.
 2. Connect from Freighter's Discover browser and verify the injected API still works.
 3. Test both a free and paid Testnet join: approve the wallet connection, return
-   to the browser, and confirm **Wallet connected** and the entry fee are visible.
-   Hide progress and use **Continue joining** to reopen that same step. Press
-   **Continue to tournament entry** and confirm the published signing request
+   to the browser, and confirm the **Verify Email** step shows the entry fee and
+   network. Verify the Gmail code and confirm the published signing request
    opens Freighter automatically, or use the review-link fallback if the browser
    blocks the switch. Approve the transaction and return; confirm **Confirming
    your entry** remains visible until confirmation. Hide and reopen progress
