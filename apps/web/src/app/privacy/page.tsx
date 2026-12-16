@@ -11,7 +11,7 @@ const list = "mt-3 list-disc space-y-2 pl-6 text-on-surface-variant";
 
 export default function PrivacyPage() {
   return (
-    <main className="min-h-screen bg-background px-5 py-12">
+    <main className="flex-1 bg-background px-5 py-12">
       <article className="mx-auto w-full max-w-[800px] text-on-surface-variant">
         <Link href="/" className="text-sm font-semibold text-primary hover:underline">
           ← Back to GGG

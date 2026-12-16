@@ -132,7 +132,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="flex min-h-screen w-full items-center justify-center bg-background px-4">
+    <main className="flex w-full flex-1 items-center justify-center bg-background px-4 py-12">
       <div className="kinetic-glass block w-full max-w-[384px] rounded-xl p-8 shadow-2xl">
         <h1 className="text-2xl font-extrabold tracking-tight text-on-surface">Create account</h1>
         <p className="label-caps mt-1 text-on-surface-variant">Good Game Guild</p>

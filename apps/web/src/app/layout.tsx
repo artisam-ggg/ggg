@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 import { AnalyticsConsent } from "@/components/analytics/AnalyticsConsent";
 import { MobileWalletPrompt } from "@/components/tournament/MobileWalletPrompt";
 import { AuthFeedbackProvider } from "@/components/auth/AuthFeedbackProvider";
+import { SiteHeader } from "@/components/layout/SiteHeader";
+import { SiteFooter } from "@/components/layout/SiteFooter";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
@@ -16,8 +18,13 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={cn("dark", "font-sans", geist.variable)}>
-      <body className="bg-background text-on-surface antialiased">
-        <AuthFeedbackProvider>{children}</AuthFeedbackProvider>
+      {/* A column so each page fills the space between the header and footer. */}
+      <body className="flex min-h-svh flex-col bg-background text-on-surface antialiased">
+        <AuthFeedbackProvider>
+          <SiteHeader />
+          <div className="flex flex-1 flex-col">{children}</div>
+          <SiteFooter />
+        </AuthFeedbackProvider>
         <AnalyticsConsent />
         <MobileWalletPrompt />
       </body>
