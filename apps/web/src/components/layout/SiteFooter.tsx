@@ -10,10 +10,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-(--spacing-container-max) flex-col gap-4 px-4 py-6 text-sm sm:flex-row sm:items-center sm:justify-between md:px-(--spacing-margin-desktop)">
         <div className="flex items-center gap-3">
           <GggLogo className="h-4 w-auto" />
-          <p className="text-on-surface-variant">
-            <span className="font-semibold text-on-surface">Good Game Guild</span> runs on Stellar
-            Testnet; amounts are Testnet tokens.
-          </p>
+          <p className="font-semibold text-on-surface">Good Game Guild</p>
         </div>
         <div className="flex flex-wrap items-center gap-x-6">
           <nav aria-label="Footer" className="flex gap-x-6">
