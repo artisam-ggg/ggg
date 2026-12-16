@@ -88,7 +88,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen w-full items-center justify-center bg-background px-4">
+    <main className="flex w-full flex-1 items-center justify-center bg-background px-4 py-12">
       {/* FIX: Swapped 'max-w-sm' to 'max-w-[384px]' to avoid the Tailwind v4 token clash.
         You can also safely use your beautiful custom '.kinetic-glass' class here again!
       */}

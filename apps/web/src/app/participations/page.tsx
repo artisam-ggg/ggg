@@ -4,7 +4,7 @@ import { env } from "@/lib/env";
 
 export default function ParticipationsPage() {
   return (
-    <main className="mx-auto min-h-screen max-w-(--spacing-container-max) px-4 py-12 md:px-(--spacing-margin-desktop)">
+    <main className="mx-auto w-full flex-1 max-w-(--spacing-container-max) px-4 py-12 md:px-(--spacing-margin-desktop)">
       <Link
         href="/"
         className="label-caps text-sm text-on-surface-variant underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"

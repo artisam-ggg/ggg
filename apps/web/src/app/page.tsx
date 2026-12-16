@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export default function Page() {
   return (
-    <main className="relative isolate min-h-screen overflow-hidden py-24">
+    <main className="relative isolate flex-1 overflow-hidden py-24">
       <div
         aria-hidden="true"
         className="absolute inset-0 -z-10 bg-center bg-cover bg-no-repeat"

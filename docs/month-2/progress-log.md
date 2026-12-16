@@ -695,3 +695,22 @@ label and link is unchanged, and it still works without JavaScript.
 - Tests: 3 new page tests; dashboard suites 73/73; `tsc`, ESLint, Prettier clean.
 
 **Blockers:** none.
+
+### Follow-up (Wed Dec 16) — Site header and footer
+
+Not a sprint issue. Every page now has a simple header and footer (root
+layout).
+
+- Header: the GGG podium mark (`homepage/LOGO.md`, drawn as an SVG in the
+  brand bronze) with the GGG wordmark, linking home, plus Discover, My
+  tournaments and Organize. On phones only the mark shows; the link keeps the
+  name "GGG home". Links wrap on very narrow screens instead of overflowing.
+- Footer: the mark, "Good Game Guild runs on Stellar Testnet; amounts are
+  Testnet tokens.", Discover and Privacy links, and the year.
+- Pages that filled the screen (`min-h-screen`) now fill the space between
+  header and footer, so the home and sign-in pages still fit one screen.
+- The dashboard's own bar (Tournaments, Account, Logout) stays below the header.
+- Tests: 3 new component tests; web unit 1665/1665 (seeded DB); `tsc`,
+  ESLint, Prettier clean. Checked at 1280px, 375px and 320px.
+
+**Blockers:** none.
