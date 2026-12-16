@@ -69,22 +69,25 @@ export default function RegisterPage() {
       });
 
       if (!res) {
-        setFormError("Could not create account. Please try a different username.");
+        setFormError("Could not create account. Please try again.");
         return;
       }
 
       const response = registrationResponseSchema.safeParse(await res.json().catch(() => null));
-      if (
-        response.success &&
-        !response.data.ok &&
-        response.data.error.code === "EMAIL_VERIFICATION_REQUIRED"
-      ) {
-        setVerifiedEmail(null);
-        setFormError(response.data.error.message);
+      if (response.success && !response.data.ok) {
+        const { code, message } = response.data.error;
+        if (code === "USERNAME_TAKEN") {
+          // Point at the field to change; the Gmail verification stays valid.
+          setFieldErrors({ username: message });
+          return;
+        }
+        if (code === "EMAIL_VERIFICATION_REQUIRED" || code === "EMAIL_ALREADY_REGISTERED")
+          setVerifiedEmail(null);
+        setFormError(message || "Could not create account. Please try again.");
         return;
       }
       if (!res.ok || !response.success || !response.data.ok) {
-        setFormError("Could not create account. Please try a different username.");
+        setFormError("Could not create account. Please try again.");
         return;
       }
       const json = response.data;

@@ -37,10 +37,14 @@ export function CancelButton({
       const built = (await res.json()) as {
         ok: boolean;
         data?: { unsignedXdr: string; network: string };
-        error?: string;
+        error?: string | { code?: string; message?: string };
       };
       if (!built.ok) {
-        throw new Error(built.error ?? "Cancel request failed");
+        // The API sends { code, message }; never show "[object Object]".
+        throw new Error(
+          (typeof built.error === "string" ? built.error : built.error?.message) ||
+            "Cancel request failed",
+        );
       }
 
       setPhase("signing");

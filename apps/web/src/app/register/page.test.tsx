@@ -235,6 +235,61 @@ describe("/register page", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  it("tells the user their Gmail already has an account and asks to verify a different one", async () => {
+    const message =
+      "This Gmail address is already used by another account. Sign in instead, or use a different Gmail address.";
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ ok: false, error: { code: "EMAIL_ALREADY_REGISTERED", message } }),
+    });
+
+    renderVerifiedPage();
+    await userEvent.type(screen.getByLabelText(/username/i), "alice");
+    await userEvent.type(screen.getByLabelText(/password/i), "securepassword");
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(message));
+    expect(screen.queryByText(/different username/i)).not.toBeInTheDocument();
+    // The proof is dropped: submitting again asks for a (different) verified Gmail.
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(/verify your gmail address/i),
+    );
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockSignIn).not.toHaveBeenCalled();
+  });
+
+  it("shows a taken username under the username field and keeps the Gmail verification", async () => {
+    const message = "That username is already taken. Choose a different username.";
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ ok: false, error: { code: "USERNAME_TAKEN", message } }),
+    });
+
+    renderVerifiedPage();
+    await userEvent.type(screen.getByLabelText(/username/i), "alice");
+    await userEvent.type(screen.getByLabelText(/password/i), "securepassword");
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+
+    expect(await screen.findByText(message)).toHaveAttribute("id", "username-error");
+    expect(screen.getByLabelText(/username/i)).toHaveAttribute(
+      "aria-describedby",
+      "username-error",
+    );
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ ok: true, data: { id: "u1", username: "alice2" } }),
+    });
+    mockSignIn.mockResolvedValueOnce({ ok: true });
+    await userEvent.type(screen.getByLabelText(/username/i), "2");
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(mockFetch.mock.calls[1]![1].body as string)).toMatchObject({
+      username: "alice2",
+      emailVerificationToken: "a".repeat(64),
+    });
+  });
+
   it("redirects to /tournaments on successful register + auto-login", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,

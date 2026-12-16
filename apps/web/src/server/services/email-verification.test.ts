@@ -10,9 +10,11 @@ const mocks = vi.hoisted(() => ({
   del: vi.fn(),
   limit: vi.fn(),
   send: vi.fn(),
+  accounts: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({
   prisma: {
+    $queryRaw: mocks.accounts,
     emailVerification: {
       create: mocks.create,
       findUnique: mocks.find,
@@ -50,6 +52,7 @@ function record() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.accounts.mockResolvedValue([]);
   mocks.set.mockResolvedValue("OK");
   mocks.del.mockResolvedValue(1);
   mocks.limit.mockResolvedValue({ ok: true });
@@ -204,6 +207,44 @@ describe("email ownership verification", () => {
         data: { verifiedAt: expect.any(Date), tokenHash: verificationTokenHash(result.token) },
       }),
     );
+  });
+
+  it("says a signup Gmail already has an account only after a correct code, and issues no proof", async () => {
+    mocks.accounts.mockResolvedValue([{ id: "existing" }]);
+    const error = await confirmEmailVerification(id, "123456").catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "EMAIL_ALREADY_REGISTERED", status: 409 });
+    expect((error as Error).message).toMatch(/already used by another account.*Sign in/);
+    expect(mocks.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ tokenHash: expect.anything() }) }),
+    );
+  });
+
+  it("never reveals an existing account to a wrong code", async () => {
+    mocks.accounts.mockResolvedValue([{ id: "existing" }]);
+    await expect(confirmEmailVerification(id, "999999")).rejects.toMatchObject({
+      code: "INVALID_VERIFICATION_CODE",
+    });
+    expect(mocks.accounts).not.toHaveBeenCalled();
+  });
+
+  it("checks enrollment against other accounts only, excluding the signed-in organizer", async () => {
+    mocks.find.mockResolvedValue({ ...record(), context: "organizer-enrollment:u1" });
+    mocks.accounts.mockResolvedValue([{ id: "someone-else" }]);
+    await expect(confirmEmailVerification(id, "123456")).rejects.toMatchObject({
+      code: "EMAIL_ALREADY_REGISTERED",
+      message: expect.stringMatching(/Use a different Gmail address\.$/),
+    });
+    const sql = mocks.accounts.mock.calls[0]![0] as { values: unknown[] };
+    expect(sql.values).toContain("u1");
+  });
+
+  it("does not check accounts for a tournament join verification", async () => {
+    mocks.find.mockResolvedValue({ ...record(), context: "join:t1:GABC" });
+    mocks.accounts.mockResolvedValue([{ id: "existing" }]);
+    await expect(confirmEmailVerification(id, "123456")).resolves.toMatchObject({
+      email: "player@gmail.com",
+    });
+    expect(mocks.accounts).not.toHaveBeenCalled();
   });
 
   it("counts an incorrect guess atomically and returns no proof", async () => {

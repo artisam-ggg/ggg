@@ -2,8 +2,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/db", () => {
   const db = {
-    user: { create: vi.fn() },
+    user: { create: vi.fn(), findUnique: vi.fn(async () => null) },
     emailVerification: { updateMany: vi.fn(async () => ({ count: 1 })) },
+    $queryRaw: vi.fn(async () => [] as { id: string }[]),
   };
   return {
     prisma: {
@@ -103,13 +104,55 @@ describe("POST /api/auth/register", () => {
     expect(JSON.stringify(json)).not.toContain("password");
   });
 
-  it("returns a GENERIC error on duplicate username (no enumeration)", async () => {
-    create.mockRejectedValue({ code: "P2002" }); // Prisma unique violation
+  it("says the username is taken (usernames are public handles)", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ id: "u1" } as never);
     const res = await POST(makeReq({ username: "taken", password: "a-good-enough-password" }));
     const json = await res.json();
     expect(res.status).toBe(409);
-    expect(json.ok).toBe(false);
-    expect(json.error.message).toBe("Could not create account");
+    expect(json.error).toEqual({
+      code: "USERNAME_TAKEN",
+      message: "That username is already taken. Choose a different username.",
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("says the verified Gmail (or a dot/+tag variant) already has an account", async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ id: "u1" }] as never);
+    const res = await POST(
+      makeReq({
+        username: "newname",
+        password: "a-good-enough-password",
+        email: "or.g+x@gmail.com",
+      }),
+    );
+    const json = await res.json();
+    expect(res.status).toBe(409);
+    expect(json.error).toEqual({
+      code: "EMAIL_ALREADY_REGISTERED",
+      message:
+        "This Gmail address is already used by another account. Sign in instead, or use a different Gmail address.",
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [["username"], "USERNAME_TAKEN"],
+    [["email"], "EMAIL_ALREADY_REGISTERED"],
+    [undefined, "USERNAME_TAKEN"],
+  ])("maps a unique-constraint race on %j to %s", async (target, code) => {
+    create.mockRejectedValue({ code: "P2002", ...(target ? { meta: { target } } : {}) });
+    const res = await POST(makeReq({ username: "racer", password: "a-good-enough-password" }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe(code);
+  });
+
+  it("checks the Gmail only after the verification proof is accepted", async () => {
+    vi.mocked(requireEmailVerification).mockRejectedValueOnce(
+      new EmailVerificationError("EMAIL_VERIFICATION_REQUIRED", "Verify your Gmail", 403),
+    );
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ id: "u1" }] as never);
+    const res = await POST(makeReq({ username: "x_user", password: "a-good-enough-password" }));
+    expect((await res.json()).error.code).toBe("EMAIL_VERIFICATION_REQUIRED");
   });
 
   it("blocks when rate-limited", async () => {

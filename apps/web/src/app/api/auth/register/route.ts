@@ -8,6 +8,17 @@ import {
 import { hashPassword } from "@/lib/password";
 import { rateLimit } from "@/lib/rate-limit";
 import { assertSameOrigin, CsrfError } from "@/lib/csrf";
+import { emailAlreadyRegistered, gmailAccountExists } from "@/server/services/account-email";
+
+const USERNAME_TAKEN = () =>
+  err("USERNAME_TAKEN", "That username is already taken. Choose a different username.", 409);
+
+/** Which unique field a Prisma P2002 error hit, if it says. */
+function uniqueTarget(error: unknown): string {
+  const meta = (error as { meta?: { target?: unknown } }).meta;
+  const target = meta?.target;
+  return Array.isArray(target) ? target.join(",") : String(target ?? "");
+}
 
 function clientIp(req: Request): string {
   return (
@@ -62,9 +73,14 @@ export async function POST(req: Request): Promise<Response> {
     return err("TOO_MANY_REQUESTS", "Too many attempts. Try again later.", 429);
   }
 
-  // 4. Create the ORGANIZER. Rely on the unique constraint for dedupe → generic error.
+  // 4. Create the ORGANIZER. Usernames are public handles, so a taken one is
+  // named. A taken Gmail is named only after the verification proof shows the
+  // requester owns that inbox. The unique constraints still catch races.
   try {
     await requireEmailVerification(email, emailVerificationToken, "signup");
+    if (await prisma.user.findUnique({ where: { username }, select: { id: true } }))
+      return USERNAME_TAKEN();
+    if (await gmailAccountExists(email)) throw emailAlreadyRegistered();
     const passwordHash = await hashPassword(password);
     const user = await prisma.$transaction(async (tx) => {
       const proof = await requireEmailVerification(email, emailVerificationToken, "signup", tx);
@@ -93,7 +109,11 @@ export async function POST(req: Request): Promise<Response> {
   } catch (e) {
     if (e instanceof EmailVerificationError) return err(e.code, e.message, e.status);
     if ((e as { code?: string }).code === "P2002") {
-      return err("CONFLICT", "Could not create account", 409); // no enumeration
+      if (uniqueTarget(e).includes("email")) {
+        const taken = emailAlreadyRegistered();
+        return err(taken.code, taken.message, taken.status);
+      }
+      return USERNAME_TAKEN();
     }
     return err("INTERNAL_ERROR", "Could not create account", 500);
   }

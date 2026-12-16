@@ -188,4 +188,27 @@ describe("CancelButton", () => {
       }),
     );
   });
+
+  it("shows the server's reason when cancel cannot be prepared, never [object Object]", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: false,
+              error: { code: "CONFLICT", message: "Tournament is not cancellable" },
+            }),
+            { status: 409, headers: { "content-type": "application/json" } },
+          ),
+      ),
+    );
+    render(<CancelButton tournamentId="t_1" passphrase="P" />);
+    fireEvent.click(screen.getByRole("button", { name: /cancel & refund/i }));
+    fireEvent.click(screen.getByRole("button", { name: /confirm cancel/i }));
+    expect(await screen.findByText(/Tournament is not cancellable/)).toBeInTheDocument();
+    expect(screen.queryByText(/object Object/)).not.toBeInTheDocument();
+    expect(mockedSignAndSubmit).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
 });

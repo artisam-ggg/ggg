@@ -631,3 +631,29 @@ Not a sprint issue; requested after #442 to make joining faster.
 
 **Blockers:** none.
 
+### Follow-up (Wed Dec 16) — Clear form error messages
+
+Not a sprint issue; reported during testing: creating an account with a Gmail
+that is already registered showed "Could not create account. Please try a
+different username.", which never mentioned the Gmail.
+
+- Signup: a Gmail already on an account (including dot and `+tag` variants of
+  the same inbox) now gets "This Gmail address is already used by another
+  account. Sign in instead, or use a different Gmail address." It is shown when
+  the verification code is confirmed, and again on Create account (races).
+  It is only shown after the code proves the person owns the inbox, so it
+  reveals nothing to anyone else.
+- A taken username gets "That username is already taken. Choose a different
+  username." under the username field, and the Gmail verification is kept.
+- Organizer email enrollment uses the same check and wording (was a vague
+  "can't be added").
+- Form audit: the organizer **Cancel & Refund** button showed "[object Object]"
+  when the server refused a cancel; it now shows the server's reason. Creating
+  a tournament no longer reports every 403 as "Your session has ended"; a
+  blocked request or a non-organizer account gets its own message. Login keeps
+  its deliberate generic "Invalid username or password"; the other forms
+  already showed the server's message.
+- Tests: unit 1659/1659, integration 132/132; `tsc`, ESLint, Prettier clean.
+
+**Blockers:** none.
+
