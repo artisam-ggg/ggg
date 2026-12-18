@@ -13,6 +13,8 @@
     "test:integration": "vitest run -c vitest.integration.config.ts",
     "test:watch": "vitest",
     "email:check": "tsx scripts/check-email.ts",
+    "notices:send": "tsx scripts/send-lifecycle-notices.ts",
+    "report:samples": "tsx --conditions=react-server scripts/generate-report-samples.ts",
     "e2e": "playwright test",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",

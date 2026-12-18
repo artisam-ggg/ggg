@@ -88,6 +88,7 @@ Switching providers would add risk and is not in scope.
 | Connectivity check             | `pnpm --filter web email:check` (authenticates, sends nothing)                                                                               |
 | Gmail sending limits           | Within Gmail's per-day limits for Testnet volume. Recheck before Week 4 bulk notices.                                                        |
 | Controlled test inboxes        | Use at least 3 Gmail inboxes the team owns (player A, player B, organizer). List them in the private evidence log, never in this public doc. |
+| Lifecycle notice allowlist     | `NOTICE_ALLOWLIST` (server-only, comma-separated): the only inboxes `pnpm --filter web notices:send` emails during Testnet validation. Empty sends nothing (#443). |
 
 Secrets live only in `apps/web/.env` (git-ignored) and Railway variables.
 
@@ -129,6 +130,8 @@ All email and recovery limits live in `apps/web/src/lib/rate-limit-policies.ts`
 | `passwordResetRequestAccount` | 3 / 1h         | Forgot Password requests, per account/email (#433)                 |
 | `passwordResetConfirmIp`      | 30 / 1h        | reset-token submissions, per IP (#433)                             |
 | `readinessIp`                 | 60 / 1min      | read-only Testnet readiness probe `/api/readiness`, per IP (#430)  |
+| `joinEligibility`             | 60 / 1min      | read-only join eligibility recheck, per tournament (#442)          |
+| `tournamentReport`            | 10 / 1min      | owner-only tournament report PDF/.xlsx download, per organizer (#443) |
 
 A rate-limited response must be generic and must not reveal whether an account
 or email exists. If Redis is down, these endpoints fail closed. The exception is

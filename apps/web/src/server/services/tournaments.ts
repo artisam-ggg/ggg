@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { requireEmailVerification, EmailVerificationError } from "./email-verification";
 import { joinVerificationContext } from "@/lib/validation/email-verification";
 import { assertJoinIdentityAvailable, withJoinIdentityLock } from "./join-identity";
+import { assertJoinEligible } from "./join-eligibility";
 import { env } from "@/lib/env";
 import { EscrowSdkError, type ConfirmedEscrowTransaction } from "@goodgameguild/escrow-sdk";
 import {
@@ -140,6 +141,8 @@ export async function createTournament(
       settlementDeadline: new Date(input.settlementDeadline * 1000),
       tokenAddr,
       coverImageKey: input.coverImageKey ?? null,
+      visibility: input.visibility,
+      organizerPublicName: input.organizerPublicName ?? null,
       status: "DRAFT",
     },
   });
@@ -278,7 +281,7 @@ export async function submitTournamentTx(
   let recoveredJoin: ConfirmedEscrowTransaction | null = null;
   if (input.intent === "join") {
     if (tournament.status !== "ACTIVE" || !tournament.contractId) {
-      throw Object.assign(new Error("Tournament is not open for joining"), { status: 409 });
+      await assertJoinEligible(prisma, id, tournament);
     }
     joinPlayer = built.source;
     joinTxHash = built.hash;
@@ -303,6 +306,13 @@ export async function submitTournamentTx(
         submission.email,
         built.hash,
       );
+      // Month 2 #442: a signed join that went stale (full, past deadline,
+      // cancelled) is refused before its first broadcast. A retry of a join
+      // that was already broadcast skips this, so it can still be reconciled.
+      if (submission.submissionStartedAt == null) {
+        const latest = (await tx.tournament.findUnique({ where: { id } })) ?? tournament;
+        await assertJoinEligible(tx, id, latest);
+      }
       await tx.joinSubmission.update({
         where: { txHash: built.hash },
         data: { submissionStartedAt: submission.submissionStartedAt ?? new Date() },
@@ -665,20 +675,41 @@ export async function listOrganizerGames(userId: string): Promise<string[]> {
 
 type OrganizerListRow = Prisma.TournamentGetPayload<{ include: typeof LIST_INCLUDE }>;
 
-function toOrganizerListItem(t: OrganizerListRow) {
-  const participantAddresses = (t.participants ?? []).map((participant) => participant.playerAddr);
+/**
+ * Latest confirmed pool from persisted, subscriber-confirmed data (#435, #440):
+ * confirmed participants' entry fees plus confirmed sponsorship, less confirmed
+ * payouts, refunds and returned sponsorship. Never negative.
+ */
+export function confirmedLedgerTotals(t: {
+  entryFee: bigint;
+  participantCount: number;
+  payouts: { amount: bigint }[];
+  events: { type?: string; payload: unknown }[];
+}) {
   const refundClaims = parseRefundClaims(
-    (t.events ?? []).filter((e) => !e.type || e.type === "REFUND_CLAIMED"),
+    t.events.filter((e) => !e.type || e.type === "REFUND_CLAIMED"),
   );
-  const sponsorship = sponsorshipTotals(t.events ?? []);
-  const refundClaimedPlayers = [...new Set(refundClaims.map((claim) => claim.player))];
-  const participants = new Set(participantAddresses);
-  const totalCollected = t.entryFee * BigInt(t._count.participants);
-  const totalPaidOut = (t.payouts ?? []).reduce((total, payout) => total + payout.amount, 0n);
+  const sponsorship = sponsorshipTotals(t.events);
+  const totalCollected = t.entryFee * BigInt(t.participantCount);
+  const totalPaidOut = t.payouts.reduce((total, payout) => total + payout.amount, 0n);
   const totalRefunded = sumRefundClaims(refundClaims);
   const distributed = totalPaidOut + totalRefunded + sponsorship.returned;
   const collected = totalCollected + sponsorship.funded;
   const pool = collected > distributed ? collected - distributed : 0n;
+  return { refundClaims, sponsorship, totalCollected, totalPaidOut, totalRefunded, pool };
+}
+
+function toOrganizerListItem(t: OrganizerListRow) {
+  const participantAddresses = (t.participants ?? []).map((participant) => participant.playerAddr);
+  const { refundClaims, sponsorship, totalCollected, totalPaidOut, totalRefunded, pool } =
+    confirmedLedgerTotals({
+      entryFee: t.entryFee,
+      participantCount: t._count.participants,
+      payouts: t.payouts ?? [],
+      events: t.events ?? [],
+    });
+  const refundClaimedPlayers = [...new Set(refundClaims.map((claim) => claim.player))];
+  const participants = new Set(participantAddresses);
 
   return {
     id: t.id,
@@ -809,9 +840,9 @@ export async function buildJoin(
   if (!t) {
     throw Object.assign(new Error("Tournament not found"), { status: 404 });
   }
-  if (t.status !== "ACTIVE" || !t.contractId) {
-    throw Object.assign(new Error("Tournament is not open for joining"), { status: 409 });
-  }
+  // Month 2 #442: re-read eligibility now, not from the page the player opened.
+  await assertJoinEligible(prisma, id, t);
+  const contractId = t.contractId!;
   const participant = await prisma.participant.findUnique({
     where: { tournamentId_playerAddr: { tournamentId: id, playerAddr: playerAddress } },
   });
@@ -830,7 +861,7 @@ export async function buildJoin(
   // never reaches the escrow SDK.
   await requireEmailVerification(normalizedEmail, token, context);
   await assertJoinIdentityAvailable(prisma, id, playerAddress, normalizedEmail);
-  const sdk = await requireCurrentEscrow(t.contractId);
+  const sdk = await requireCurrentEscrow(contractId);
   const prepared = await sdk.buildJoin(playerAddress);
   const saved = await savePrepared(id, prepared);
 
@@ -850,6 +881,10 @@ export async function buildJoin(
         403,
       );
     await assertJoinIdentityAvailable(tx, id, playerAddress, normalizedEmail);
+    // Recheck under the join lock: the tournament may have filled, closed or
+    // been cancelled while the transaction was being built.
+    const latest = (await tx.tournament.findUnique({ where: { id } })) ?? t;
+    await assertJoinEligible(tx, id, latest);
     await tx.joinSubmission.upsert({
       where: { txHash: prepared.hash },
       create: {
@@ -1096,6 +1131,9 @@ export async function getTournamentDetail(id: string) {
     tokenAddr: t.tokenAddr,
     organizerId: t.organizerId,
     organizerAddr: t.organizerAddr,
+    // Public host name only; the organizer's username and email are never returned.
+    organizerPublicName: t.organizerPublicName,
+    visibility: t.visibility,
     refereeAddr: t.refereeAddr,
     pool,
     totalSponsored,

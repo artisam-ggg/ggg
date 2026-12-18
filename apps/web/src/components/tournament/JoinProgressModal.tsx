@@ -18,6 +18,7 @@ export type JoinPhase =
   | "awaitingConfirmation"
   | "success"
   | "alreadyJoined"
+  | "ineligible"
   | "error";
 
 const copy = {
@@ -52,6 +53,10 @@ const copy = {
   ],
   success: ["You're in!", "Your tournament entry is confirmed."],
   alreadyJoined: ["Wallet already joined", "Your existing tournament registration is still valid."],
+  ineligible: [
+    "Registration closed",
+    "This tournament changed after you opened it. Nothing was signed and no entry fee was sent.",
+  ],
   error: ["Entry not completed", "Review the message below before trying again."],
 } as const;
 
@@ -80,7 +85,7 @@ export function JoinProgressModal({
 }) {
   const [title, description] = copy[phase];
   const current =
-    phase === "error"
+    phase === "error" || phase === "ineligible"
       ? errorStep
       : ["connecting", "checking"].includes(phase)
         ? 2
@@ -136,7 +141,7 @@ export function JoinProgressModal({
               {phase === "signing" ? "Waiting for transaction approval" : "In progress…"}
             </p>
           )}
-          {phase === "error" && (
+          {(phase === "error" || phase === "ineligible") && (
             <p role="alert" className="mt-4 text-sm text-error">
               {error}
             </p>
@@ -179,15 +184,18 @@ export function JoinProgressModal({
           <Dialog.Close className="mt-4 min-h-11 w-full rounded-lg border border-outline-variant px-4 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
             {phase === "alreadyJoined"
               ? "View registration"
-              : phase === "error" || phase === "success"
+              : phase === "error" || phase === "success" || phase === "ineligible"
                 ? "Close"
                 : "Hide progress"}
           </Dialog.Close>
-          {phase !== "error" && phase !== "success" && phase !== "alreadyJoined" && (
-            <p className="mt-2 text-center text-xs text-on-surface-variant">
-              Reopen this step from the tournament page at any time.
-            </p>
-          )}
+          {phase !== "error" &&
+            phase !== "success" &&
+            phase !== "alreadyJoined" &&
+            phase !== "ineligible" && (
+              <p className="mt-2 text-center text-xs text-on-surface-variant">
+                Reopen this step from the tournament page at any time.
+              </p>
+            )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

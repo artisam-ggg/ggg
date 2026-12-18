@@ -54,6 +54,16 @@ const joinResponseSchema = z.object({
     .optional(),
 });
 
+const joinEligibilityResponseSchema = apiResponseSchema(
+  z.union([
+    z.object({ eligible: z.literal(true) }),
+    z.object({ eligible: z.literal(false), reason: z.string(), message: z.string() }),
+  ]),
+);
+
+const DEADLINE_PASSED_MESSAGE =
+  "Registration closed: this tournament's settlement deadline has passed.";
+
 const joinStatusResponseSchema = apiResponseSchema(
   z.object({
     pendingJoinSubmissions: z.array(
@@ -104,6 +114,9 @@ export function JoinCard(props: JoinCardProps) {
   const [joinStatus, setJoinStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [pendingSubmission, setPendingSubmission] = useState<{ txHash: string } | null>(null);
   const [duplicateWallet, setDuplicateWallet] = useState<string | null>(null);
+  // Month 2 #442: set when a recheck finds the tournament no longer joinable
+  // (full, past its deadline, cancelled) since the page was rendered.
+  const [closedReason, setClosedReason] = useState<string | null>(null);
   const statusRequest = useRef<AbortController | null>(null);
   const joining = useRef(false);
   const joinAttempt = useRef(0);
@@ -115,11 +128,12 @@ export function JoinCard(props: JoinCardProps) {
   const submitting = ["connecting", "checking", "preparing", "signing", "submitting"].includes(
     phase,
   );
-  const full =
+  const capacityFull =
     props.maxParticipants != null &&
     (props.confirmedParticipantCount ??
       new Set(props.confirmedParticipants.map((p) => p.playerAddress)).size) >=
       props.maxParticipants;
+  const full = capacityFull || closedReason !== null;
   const confirmedParticipant = player
     ? props.confirmedParticipants.find((participant) => participant.playerAddress === player)
     : undefined;
@@ -226,6 +240,48 @@ export function JoinCard(props: JoinCardProps) {
       setJoinStatus("error");
       return "error";
     }
+  }
+
+  function closeRegistration(message: string) {
+    setClosedReason(message);
+    setErrorMsg(message);
+    setPhase("ineligible");
+    setShowJoinModal(false);
+    setShowProgress(true);
+    router.refresh();
+  }
+
+  /**
+   * Month 2 #442: recheck eligibility as a join starts, so a stale page (full,
+   * past its deadline, cancelled) closes before a verification email is sent
+   * or the wallet is asked to sign. The modal opens at once; the check runs
+   * beside it. A failed check does not block: prepare and submit recheck on
+   * the server, and a join already being prepared is left to that recheck.
+   */
+  async function recheckEligibility() {
+    try {
+      const response = await fetchWithTimeout(
+        `/api/tournaments/${props.tournamentId}/join/eligibility`,
+        {
+          cache: "no-store",
+        },
+      );
+      const parsed = joinEligibilityResponseSchema.safeParse(await response.json());
+      if (parsed.success && parsed.data.ok && !parsed.data.data.eligible && !joining.current) {
+        closeRegistration(parsed.data.data.message);
+      }
+    } catch {
+      // Network or parse failure: the server-side recheck still applies.
+    }
+  }
+
+  function startJoin() {
+    if (props.settlementDeadline * 1000 <= Date.now()) {
+      closeRegistration(DEADLINE_PASSED_MESSAGE);
+      return;
+    }
+    setShowJoinModal(true);
+    void recheckEligibility();
   }
 
   /**
@@ -336,6 +392,10 @@ export function JoinCard(props: JoinCardProps) {
           router.refresh();
           return;
         }
+        if (typeof built.data.error === "object" && built.data.error?.code === "JOIN_INELIGIBLE") {
+          closeRegistration(built.data.error.message ?? "Registration is closed.");
+          return;
+        }
         throw new Error(
           typeof built.data.error === "string"
             ? built.data.error
@@ -376,6 +436,10 @@ export function JoinCard(props: JoinCardProps) {
       router.refresh();
     } catch (e: unknown) {
       if (attempt !== joinAttempt.current) return;
+      if (e instanceof SubmissionError && e.details.code === "JOIN_INELIGIBLE") {
+        closeRegistration(e.message);
+        return;
+      }
       if (
         e instanceof SubmissionError &&
         e.details.retryable === true &&
@@ -497,7 +561,7 @@ export function JoinCard(props: JoinCardProps) {
               type="button"
               onClick={() => {
                 if (submitting || phase === "ready" || awaitingConfirmation) setShowProgress(true);
-                else setShowJoinModal(true);
+                else startJoin();
               }}
               disabled={full && !submitting && phase !== "ready" && !awaitingConfirmation}
               className="brutalist-border label-caps bg-electric-violet-strong px-6 py-3 italic text-background transition-transform hover:-translate-y-0.5 active:translate-y-0.5 disabled:opacity-20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-acid-yellow"
@@ -508,33 +572,37 @@ export function JoinCard(props: JoinCardProps) {
                   ? "View join progress"
                   : phase === "ready"
                     ? "Continue joining"
-                    : full
-                      ? "Full — registration closed"
-                      : "Join Tournament"}
+                    : closedReason
+                      ? "Registration closed"
+                      : full
+                        ? "Full — registration closed"
+                        : "Join Tournament"}
             </button>
           )}
         </div>
         {!registered && (
           <p aria-live="polite" className="text-sm text-on-surface-variant">
-            {full
-              ? "Full — registration closed. Results and receipts remain available."
-              : !player
-                ? "Enter your player details, connect your wallet, then verify Gmail for that wallet before approving your entry."
-                : joinStatus === "loading"
-                  ? "Checking this wallet for an earlier join submission."
-                  : joinStatus === "error"
-                    ? "Prior join status could not be verified. Re-check the wallet before joining."
-                    : awaitingConfirmation
-                      ? refreshExhausted
-                        ? "Join submitted and still processing. Refresh the status; do not submit another transaction."
-                        : "Join submitted and awaiting confirmation. Do not submit another transaction."
-                      : submitting
-                        ? "Join transaction is waiting for wallet or network confirmation."
-                        : phase === "ready"
-                          ? "Wallet connected. Continue joining to approve your tournament entry."
-                          : props.entryFee === "0"
-                            ? "Wallet connected. Join Tournament will request your free registration signature."
-                            : "Wallet connected. Join Tournament will request the entry-fee transaction."}
+            {closedReason
+              ? `${closedReason} Nothing was signed and no entry fee was sent.`
+              : full
+                ? "Full — registration closed. Results and receipts remain available."
+                : !player
+                  ? "Enter your player details, connect your wallet, then verify Gmail for that wallet before approving your entry."
+                  : joinStatus === "loading"
+                    ? "Checking this wallet for an earlier join submission."
+                    : joinStatus === "error"
+                      ? "Prior join status could not be verified. Re-check the wallet before joining."
+                      : awaitingConfirmation
+                        ? refreshExhausted
+                          ? "Join submitted and still processing. Refresh the status; do not submit another transaction."
+                          : "Join submitted and awaiting confirmation. Do not submit another transaction."
+                        : submitting
+                          ? "Join transaction is waiting for wallet or network confirmation."
+                          : phase === "ready"
+                            ? "Wallet connected. Continue joining to approve your tournament entry."
+                            : props.entryFee === "0"
+                              ? "Wallet connected. Join Tournament will request your free registration signature."
+                              : "Wallet connected. Join Tournament will request the entry-fee transaction."}
           </p>
         )}
         {awaitingConfirmation && refreshExhausted && (

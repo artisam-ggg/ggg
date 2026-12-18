@@ -18,6 +18,12 @@ export const RATE_LIMITS = {
   passwordResetConfirmIp: { limit: 30, windowSec: 3600 },
   // Month 2 Deliverable 1 Day 2: read-only Testnet readiness probe (RPC + balance).
   readinessIp: { limit: 60, windowSec: 60 },
+  // Month 2 #440: anonymous public tournament directory (read-only).
+  publicDirectoryIp: { limit: 120, windowSec: 60 },
+  // Month 2 #442: read-only join eligibility recheck, per tournament.
+  joinEligibility: { limit: 60, windowSec: 60 },
+  // Month 2 #443: owner-only tournament report downloads, per organizer.
+  tournamentReport: { limit: 10, windowSec: 60 },
 } as const satisfies Record<string, RateLimitOptions>;
 
 /** Minimum seconds between two verification emails to the same inbox. */

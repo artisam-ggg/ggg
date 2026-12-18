@@ -44,15 +44,18 @@ Full index against SOW §4.3: [d2-evidence.md](./d2-evidence.md) (#438).
 
 ## Deliverable 3: Public tournament discovery (#439–#443)
 
-- ☐ Public browse URL
-- ☐ Search / filter / sort / pagination / reset / empty / error examples
-- ☐ Organizer public-name examples
-- ☐ Eligibility: only listed + confirmed + active + unexpired + not full appear (UI **and** API)
-- ☐ Privacy check: no contact fields in public responses
-- ☐ Unlisted excluded from discovery but works by direct link
-- ☐ Negative checks: expired, full, ineligible join attempt
-- ☐ Browse → verified email → wallet approval → confirmed Testnet join tx reference
-- ☐ PR links and CI output
+Index against SOW §4.3: [d3-evidence.md](./d3-evidence.md) (started in #440/#441, completed in #443).
+
+- ◐ Public browse URL — `/discover` (#441); Testnet URL capture still owed
+- ◐ Search / filter / sort / pagination / reset / empty / error examples — page, service and schema tests (#440, #441); screenshots still owed
+- ◐ Organizer public-name examples — field, creation validation (no email/link/phone) and "Hosted by" on the public page (#439); discovery cards show it (#441)
+- ☑ Eligibility: only listed + confirmed + active + unexpired + not full appear (UI **and** API) — one service behind both; Postgres fixture per excluded state, incl. direct API requests with widening parameters (#440)
+- ☑ Privacy check: no contact fields in public responses — explicit select and allowlist serializer; response-shape test on real data (#440); [sample](./d3-evidence.md#1-public-directory-api-440)
+- ◐ Unlisted excluded from discovery but works by direct link — `UNLISTED` default (migration + creation), direct-link page and detail tests (#439); excluded from discovery, including API requests (#440)
+- ☑ Negative checks: expired, full, ineligible join attempt — expired and full excluded from discovery (#440); full, past-deadline, cancelled and finished joins refused before signing and before broadcast, Unlisted still joinable by link (#442, [d3-evidence §3](./d3-evidence.md#3-join-time-eligibility-recheck-442))
+- ◐ Browse → verified email → wallet approval → confirmed Testnet join tx reference — flow states and server rechecks tested (#442); the Testnet join tx reference and demo recording still need a person with a funded Testnet wallet
+- ◐ First lifecycle notice to a controlled inbox and first owner-only PDF/.xlsx samples — sender limited to `NOTICE_ALLOWLIST`, owner-only report route, [synthetic samples](./samples/) (#443); the inbox receipt (redacted screenshot) still to capture
+- ◐ PR links and CI output — #465 (#439), #466 (#440, #441); #467 (#442, #443) in [progress log](./progress-log.md#w3--d4d5--442-443-both-delivered-wed-dec-16-ahead-of-the-thufri-schedule)
 
 ## Deliverable 4: Email notices and reports (#444–#448)
 

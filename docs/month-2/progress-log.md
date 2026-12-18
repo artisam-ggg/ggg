@@ -22,6 +22,11 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W2 · D3    | Wed Dec 9   | #436  | Standard 60/30/10 payout preset alongside Winner takes all and Custom | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
 | W2 · D4    | Wed Dec 9   | #437  | Ordered pre-signing payout review from the SDK payout vector  | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
 | W2 · D5    | Wed Dec 9   | #438  | Lifecycle-notice queue, Testnet references, D2 evidence       | ☑ Closed  | `436-438-payout-review-lifecycle-notices` |
+| W3 · D1    | Mon Dec 14  | #439  | Listed/Unlisted choice at creation and organizer public name  | ☑ Closed  | `439-listed-unlisted-public-name`   |
+| W3 · D2    | Tue Dec 15  | #440  | Public directory API: allowlisted fields, eligibility rules   | ☑ Closed  | `440-441-public-directory`          |
+| W3 · D3    | Tue Dec 15  | #441  | Public directory page: search, filters, sorting, reset, states | ☑ Closed  | `440-441-public-directory`          |
+| W3 · D4    | Wed Dec 16  | #442  | Join-time eligibility recheck; browse-to-join states          | ☑ Closed  | `442-443-join-recheck-reports`      |
+| W3 · D5    | Wed Dec 16  | #443  | First lifecycle notice sends, PDF/.xlsx samples, D3 evidence  | ☑ Closed  | `442-443-join-recheck-reports`      |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
 
@@ -389,5 +394,219 @@ issue. PR into `staging`; public mirror PR into `artisam-ggg/ggg` `develop`.
   deployment per payout mode from the new review screen; dashboard walk-through.
 - Run the [user testing guide](./user-testing-guide-w1-w2.docx) with testers and
   collect the feedback answers.
+
+**Blockers:** none.
+
+## Week 3 — Deliverable 3: Public tournament discovery
+
+### W3 · D1 — #439 Listed/Unlisted choice at creation and organizer public name
+
+Worked Mon Dec 14, as scheduled.
+
+**Done**
+
+- Schema: enum `TournamentVisibility { LISTED, UNLISTED }`, a
+  `Tournament.visibility` column (default `UNLISTED`) and a nullable
+  `Tournament.organizerPublicName`. Migration
+  `20261214000000_tournament_visibility`: every existing tournament becomes
+  `UNLISTED`, so nothing is discoverable unless its organizer opted in.
+- Reversible: `down.sql` in the same folder drops both columns and the enum.
+  Prisma never runs it automatically. To roll back, run it with
+  `prisma db execute --file` and then
+  `prisma migrate resolve --rolled-back 20261214000000_tournament_visibility`.
+- Public organizer name: kept per tournament and fixed at creation, like the
+  other tournament terms. It is separate from the account username and email,
+  which stay private. Required for Listed tournaments and optional for Unlisted
+  ones. 2–50 characters, trimmed. Emails, links, phone-like digit runs and
+  profanity are rejected, so it cannot carry private contact details.
+- `createTournamentSchema` takes `visibility` (default `UNLISTED`) and
+  `organizerPublicName`. A blank name means no name. The API and the form use
+  the same schema.
+- Create form: a **Public discovery** radio group (Unlisted is preselected) with
+  this copy: listing is a limited discovery feature, not a privacy setting.
+  Unlisted tournaments still open for anyone with the direct link, and
+  contract, entries and payouts are public on Stellar either way. The
+  public-name field shows an inline, accessible error. The choice is saved in
+  the browser draft, and older drafts restore as Unlisted. The pre-deployment
+  preview shows Discovery and Hosted by.
+- Public tournament page: shows "Hosted by …" when a public name is set. The
+  organizer also sees a Listed / Unlisted chip there. Visibility never gates
+  `/tournaments/[id]`: Unlisted tournaments open by direct link for anyone.
+  `getTournamentDetail` returns the public name and never the username or email.
+- No contract, ABI, signing, escrow or refund change. No tournament editing.
+  Discovery browsing and filtering are #440–#443.
+
+**Tests / evidence**
+
+- 27 new tests. Schema: default Unlisted, Listed requires a name, trimming, and
+  rejection of email, link, phone, length and profanity. Form: default,
+  privacy copy, the native required check plus the inline schema error, the
+  submitted payload, and draft restore/clear. Page: anonymous direct-link access
+  to an Unlisted tournament, Hosted by, and the organizer-only chip.
+- Integration (Postgres 17 and Redis on throwaway containers): the migration
+  runs down then up inside a rolled-back transaction (columns and enum removed,
+  rows kept, old row restored as `UNLISTED`/`NULL`). `POST /api/tournaments`
+  persists both choices, rejects Listed without a name and stores nothing, and
+  an Unlisted detail is served by ID without the organizer's username.
+  `prisma migrate diff` shows no Tournament drift after `migrate deploy`.
+- Web unit 1534/1534 (seeded DB) · web integration 98/98 · `tsc`, ESLint and
+  Prettier clean.
+- Branched from `staging`; PR #465 into `staging` (commit `dc6dc8f`). Public
+  mirror: artisam #15 into `develop`, carrying only this commit (the #464
+  rate-limit hotfix is not mirrored).
+
+**Evidence still to capture**
+
+- Screenshots of the creation form (Unlisted default, Listed with a public
+  name, missing-name error) and of an Unlisted tournament opened by direct link
+  in a private window, on the Testnet URL.
+
+**Blockers:** none.
+
+### W3 · D2–D3 — #440, #441 (both delivered Tue Dec 15; #441 a day ahead of its Wed slot)
+
+Worked together on one branch from `staging`, one commit per issue. Design and
+plan: [spec](../superpowers/specs/2026-12-15-public-tournament-directory-design.md),
+[plan](../superpowers/plans/2026-12-15-public-tournament-directory.md).
+
+**#440 — Public tournament directory API** (commit `a316641`)
+
+- `GET /api/tournaments/public`: anonymous and read-only. Rate-limited per
+  hashed IP (`publicDirectoryIp`, 120 a minute); a rate-limit store outage does
+  not hide the directory. Other methods return 405.
+- Eligibility is fixed in the database query and no query parameter can relax
+  it: Listed, active, confirmed deployment (`contractId` and
+  `deadlineConfirmedAt` set), settlement deadline still in the future, and a
+  public host name. Full tournaments (confirmed participants at the cap) are
+  dropped. Unknown parameters such as `status=CANCELLED` or
+  `visibility=UNLISTED` are ignored.
+- Fields: `id` (for the link), `name`, `gameTitle`, `organizerPublicName`,
+  `asset`, `entryFee`, `prizePool` (latest confirmed pool, including confirmed
+  sponsorship), `settlementDeadline` (ISO 8601, UTC), `participantCount`,
+  `maxParticipants`. The query selects only these columns, and the serializer
+  copies each field by name, so contact and account fields are never read.
+- Query: search (name, game or organizer public name), game, organizer,
+  currency, deadline dates as whole days in a timezone, prize and fee ranges
+  (currency required, both ends included; free entry works in any currency),
+  ten sorts with fixed tiebreakers, numbered pages of 10/20/50. The response
+  also lists the games and organizers of all open listed tournaments, for the
+  filter menus.
+- The dashboard's confirmed-pool formula moved into `confirmedLedgerTotals()`,
+  so both lists compute the pool the same way.
+- Sample public response and tests: [d3-evidence.md §1](./d3-evidence.md#1-public-directory-api-440).
+
+**#441 — Public directory page** (commit `2983d4e`)
+
+- `/discover`: anonymous, server-rendered GET form, so it works without
+  JavaScript and every result page has a shareable URL. Testnet-only note; no
+  account or wallet needed to browse.
+- Search, then filters for game, organizer, currency, free entry only, entry
+  fee and prize pool ranges, and settlement-deadline dates in the viewer's
+  timezone. Ten sorts, 10/20/50 per page, Previous/Next with "Page X of Y".
+  Clear filters keeps sort, page size and timezone; Reset to defaults clears
+  everything.
+- States: filters that can't be applied (with the reason), load failure with
+  Try again, no matches vs no open tournaments, and a page past the end.
+- Cards: tournament name (the link), game, "Hosted by" public name, entry fee
+  or Free entry, confirmed prize pool, players / cap, and the settlement
+  deadline in the chosen timezone with the zone named. Labelled native
+  controls, 44px targets, visible focus, single column on phones.
+- The home page links to Browse Tournaments. A tournament page's Back button
+  now goes to `/discover` for everyone except that tournament's organizer, who
+  still returns to the dashboard; it used to send signed-out visitors to the
+  login screen.
+
+**Tests / evidence**
+
+- 78 new tests and 1 changed (the Back-button target): schema (defaults,
+  currency rules, free entry, bounds, ignored parameters), service (eligibility
+  query, never-selected fields, full dropped, allowlisted keys, every filter
+  and boundary, all sorts and tiebreakers, pages past the end, facets), route
+  (anonymous, 400, 429 with hashed IP, store outage, 500, 405), card, page
+  (every control labelled, states, paging links) and navigation.
+- Postgres integration: one eligible tournament beside one each of Unlisted,
+  draft, pending deploy, unconfirmed deadline, full, expired, finished and
+  cancelled; only the eligible one returns, through the service and through
+  `GET` with widening parameters. A response-shape test proves no participant
+  email or contact number, organizer username or email, wallet address or
+  contract ID is present. Checked by mutation: removing the Listed rule fails
+  3 of these tests.
+- Web unit 1601/1601 (seeded DB) · web integration 109/109 (Postgres 17 and
+  Redis on throwaway containers) · `tsc`, ESLint and Prettier clean.
+- Branched from `staging`; PR #466 into `staging` (commits `a316641`,
+  `2983d4e`). Public mirror: artisam #16 into `develop`, carrying only these
+  commits (the #464 rate-limit hotfix is still not mirrored). Issues #440 and
+  #441 closed.
+
+**Evidence still to capture**
+
+- On the Testnet URL: `/discover` screenshots (results, filters applied, free
+  entry, empty, invalid filter, page 2) at phone and desktop widths, and a
+  keyboard walkthrough.
+
+**Blockers:** none.
+
+### W3 · D4–D5 — #442, #443 (both delivered Wed Dec 16, ahead of the Thu/Fri schedule)
+
+Worked together on one branch from `staging`, one commit per issue.
+
+**#442 — Join-time eligibility recheck** (commit `c8edb8f`)
+
+- New `join-eligibility` rule: active, deployed, settlement deadline in the
+  future, confirmed participants below the cap. It mirrors the escrow
+  contract's own join checks, so a stale listing fails before the player signs
+  rather than on-chain. Unlisted tournaments stay joinable by direct link.
+- Rechecked at three points: a read-only `GET /api/tournaments/[id]/join/eligibility`
+  when the player presses Join (`joinEligibility`, 60 a minute per
+  tournament); `POST /join` before the email proof is used and again under the
+  join lock; `POST /submit` before a signed join's first broadcast (a join
+  already broadcast is still reconciled). Refusals are `409 JOIN_INELIGIBLE`.
+- Join card: new "Registration closed" state that says nothing was signed or
+  sent and refreshes the page; disconnected, wrong-network, pending and failed
+  states never show "Registration confirmed" early.
+- Evidence: [d3-evidence.md §3](./d3-evidence.md#3-join-time-eligibility-recheck-442).
+
+**#443 — First notices, report samples, D3 evidence** (commit `4f8d1ae`)
+
+- Lifecycle notices: wording for every confirmed event and role
+  (`lifecycle-notice-content.ts`), and a sender (`pnpm --filter web
+  notices:send`) limited to `NOTICE_ALLOWLIST` controlled inboxes. Empty
+  allowlist sends nothing; each notice is claimed before sending (never twice);
+  failures are marked `FAILED`; deliveries are recorded as `EmailDelivery`
+  `NOTICE` rows. Other recipients stay `PENDING` for Week 4.
+- Owner-only report: `GET /api/tournaments/[id]/report?format=pdf|xlsx`
+  (`tournamentReport`, 10 a minute per organizer), with download links on the
+  tournament page for its organizer. Confirmed records only. The admin
+  activity export's PDF/Excel code moved to `report-kit.ts` and both reports
+  use it.
+- Samples from a synthetic Testnet-shaped tournament in
+  [samples/](./samples/) (PDF, .xlsx, redacted notice preview);
+  regenerate with `pnpm --filter web report:samples`.
+- D3 evidence index completed: [d3-evidence.md](./d3-evidence.md) §3–§4 and
+  the SOW §4.3 table.
+
+**Tests / evidence**
+
+- New: eligibility rule, route (prepare, lock, submit, GET), JoinCard (closed
+  from recheck, deadline, prepare, submit; wrong network; recheck outage),
+  notice wording and allowlist, report workbook and PDF, report links, page
+  (organizer-only links). Postgres integration for eligibility (incl. a place
+  taken after page load), notice sending, and the owner-only report route
+  (owner 200 PDF/.xlsx, other organizer 403, signed out 401, 404, 400).
+- Web unit 1644/1644 (seeded DB) · web integration 125/125 (Postgres 17 and
+  Redis on throwaway containers) · `tsc`, ESLint and Prettier clean.
+- Branched from `staging`; PR #467 into `staging` (commits `c8edb8f`,
+  `4f8d1ae`, docs `470795a`). Public mirror: artisam #17 into `develop`,
+  carrying only these commits (the #464 rate-limit hotfix is still not
+  mirrored). Issues #442 and #443 closed.
+
+**Evidence still to capture**
+
+- On the Testnet URL: filtered discovery → verified Gmail → Varial approval →
+  confirmed join; record the join tx reference and a demo recording. Then a
+  "Registration closed" attempt on a full tournament.
+- Run `notices:send` with the controlled inboxes; store a redacted screenshot
+  of the received notice.
+- From the stack above: the `/discover` screenshots owed since #441.
 
 **Blockers:** none.

@@ -10,6 +10,7 @@ import { submitSchema } from "@/lib/validation/tournament";
 import { submitTournamentTx } from "@/server/services/tournaments";
 import { withIdempotency } from "@/server/services/idempotency";
 import { EmailVerificationError } from "@/server/services/email-verification";
+import { JoinEligibilityError } from "@/server/services/join-eligibility";
 
 type Ctx = { params: Promise<{ id: string }> };
 const MAX_SUBMIT_BODY_BYTES = 16_384;
@@ -111,6 +112,7 @@ export async function POST(req: NextRequest, ctx: Ctx): Promise<Response> {
     return ok(data);
   } catch (e) {
     if (e instanceof EmailVerificationError) return err(e.code, e.message, e.status);
+    if (e instanceof JoinEligibilityError) return err(e.code, e.message, e.status);
     if (e instanceof EscrowSdkError) {
       const status =
         e.code === "TX_TIMEOUT"

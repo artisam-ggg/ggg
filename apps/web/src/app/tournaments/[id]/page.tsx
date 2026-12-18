@@ -11,6 +11,7 @@ import { PrizePoolCounter } from "@/components/tournament/PrizePoolCounter";
 import { JoinCard } from "@/components/tournament/JoinCard";
 import { LiveParticipantList } from "@/components/tournament/LiveParticipantList";
 import { OrganizerParticipantRoster } from "@/components/tournament/OrganizerParticipantRoster";
+import { TournamentReportLinks } from "@/components/tournament/TournamentReportLinks";
 import { LiveFeed } from "@/components/tournament/LiveFeed";
 import { TournamentEventsProvider } from "@/components/tournament/TournamentEventsProvider";
 import { RefereePanel } from "@/components/tournament/RefereePanel";
@@ -71,7 +72,8 @@ export default async function TournamentDetailPage({
       className="mx-auto max-w-(--spacing-container-max) px-4 py-12 md:px-(--spacing-margin-desktop)"
     >
       <div className="mb-6">
-        <BackButton href="/tournaments" />
+        {/* Only the organizer has a dashboard; everyone else browses discovery (#441). */}
+        <BackButton href={isOrganiser ? "/tournaments" : "/discover"} />
       </div>
 
       <header className="flex flex-wrap items-start justify-between gap-6">
@@ -80,10 +82,28 @@ export default async function TournamentDetailPage({
           <h1 className="text-[40px] md:text-[48px] font-extrabold -tracking-[0.04em] text-on-surface">
             {t.name}
           </h1>
+          {t.organizerPublicName && (
+            <p className="mt-2 text-sm text-on-surface-variant" data-testid="organizer-public-name">
+              Hosted by <span className="text-on-surface">{t.organizerPublicName}</span>
+            </p>
+          )}
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <span className="data-mono text-xs rounded-lg bg-surface-container-high px-2.5 py-1 text-on-surface-variant border border-outline-variant/40">
               ID {t.id}
             </span>
+            {isOrganiser && (
+              <span
+                data-testid="visibility-chip"
+                title={
+                  t.visibility === "LISTED"
+                    ? "Shown in public discovery. Anyone with the link can also open it."
+                    : "Not shown in public discovery. Anyone with the link can still open it."
+                }
+                className="label-caps rounded-lg bg-surface-container-high px-2.5 py-1 text-xs text-on-surface-variant border border-outline-variant/40"
+              >
+                {t.visibility === "LISTED" ? "Listed" : "Unlisted · direct link"}
+              </span>
+            )}
             {t.contractId && <CopyTournamentLink url={joinUrl} />}
             {t.contractId && <ContractAddress value={t.contractId} />}
             {t.contractUrl && t.contractId && (
@@ -276,6 +296,12 @@ export default async function TournamentDetailPage({
           {isOrganiser && organizerParticipants && (
             <div className="lg:col-span-12">
               <OrganizerParticipantRoster participants={organizerParticipants} />
+            </div>
+          )}
+
+          {isOrganiser && (
+            <div className="lg:col-span-12">
+              <TournamentReportLinks tournamentId={t.id} />
             </div>
           )}
 
