@@ -755,6 +755,8 @@ and the year. Footer test updated.
 **Tests:** web unit 1709/1709 (seeded DB), web integration 150/150, subscriber
 40/40, SDK 131/131; `tsc`, ESLint and Prettier clean.
 
+**PRs:** #474 into `staging`; public mirror artisam #25 into `develop`.
+
 **Evidence still to capture:** [d4-evidence.md §4](./d4-evidence.md#4-to-capture)
 (Railway subscriber email variables, then redacted inbox screenshots).
 
