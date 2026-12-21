@@ -88,7 +88,8 @@ Switching providers would add risk and is not in scope.
 | Connectivity check             | `pnpm --filter web email:check` (authenticates, sends nothing)                                                                               |
 | Gmail sending limits           | Within Gmail's per-day limits for Testnet volume. Recheck before Week 4 bulk notices.                                                        |
 | Controlled test inboxes        | Use at least 3 Gmail inboxes the team owns (player A, player B, organizer). List them in the private evidence log, never in this public doc. |
-| Lifecycle notice allowlist     | `NOTICE_ALLOWLIST` (server-only, comma-separated): the only inboxes `pnpm --filter web notices:send` emails during Testnet validation. Empty sends nothing (#443). |
+| Lifecycle notice allowlist     | `NOTICE_ALLOWLIST` (server-only, comma-separated): the only inboxes that receive notices during Testnet validation. Empty sends nothing (#443); `*` sends to every verified recipient (#445). |
+| Notice sender (subscriber)     | The subscriber sends notices (#445), so its Railway service also needs `APP_URL`, `STELLAR_NETWORK`, `GMAIL_USER`, `GMAIL_APP_PASSWORD` and `NOTICE_ALLOWLIST`. If any is missing, sending is off and ledger polling continues. |
 
 Secrets live only in `apps/web/.env` (git-ignored) and Railway variables.
 
@@ -103,14 +104,14 @@ Each outbound email creates an `EmailDelivery` row through
 | `status`     | `PENDING` → `ACCEPTED` (provider accepted) or `FAILED`                                                             |
 | `acceptedAt` | When the provider accepted the message (SMTP `accepted`)                                                           |
 | `receivedAt` | When the message was **observed** in the inbox. Only `recordEmailReceipt()` sets this, and only for accepted rows. |
-| `errorCode`  | Fixed internal code (`SEND_ERROR`, `NOT_ACCEPTED`). Provider error text is never stored.                           |
+| `errorCode`  | Fixed internal code (`SEND_ERROR`, `NOT_ACCEPTED`, `RECIPIENT_REJECTED`, `AUTH_FAILED`, `CONNECTION_FAILED`). Provider error text is never stored. |
 
 SOW §4.3 requires recording provider acceptance separately from actual
 receipt, and the model does that. Rules:
 
 - The pending row is written **before** the send. If it can't be written, nothing is sent.
 - If the status write fails after the provider accepts, the send is not reported as failed.
-- Week 2 adds dedup keys to the record for notices, and Week 4 adds retry/failure review.
+- Notices add deduplication, bounded retry and failure review: [d4-evidence.md §2](./d4-evidence.md#2-delivery-deduplication-retry-and-review-445).
 - `recipient` is personal data. Redact it in any public evidence.
 
 ## 6. Rate-limit settings
