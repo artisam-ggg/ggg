@@ -124,11 +124,12 @@ describe("who is emailed (#443, #444)", () => {
     await verifyOrganizer();
     const event = await confirmed("REGISTERED", { player: PLAYER_A });
     await confirmed("REGISTERED", { player: PLAYER_B });
+    await confirmed("PRIZE_FUNDED", {});
     const mailer = accepted();
 
-    expect(await send(mailer)).toMatchObject({ sent: 4, retrying: 0, failed: 0 });
+    expect(await send(mailer)).toMatchObject({ sent: 3, retrying: 0, failed: 0 });
     expect(mailer.mock.calls.map(([{ to }]) => to).sort()).toEqual(
-      [CONTROLLED, OUTSIDER, ORGANIZER, ORGANIZER].sort(),
+      [CONTROLLED, OUTSIDER, ORGANIZER].sort(),
     );
     const message = mailer.mock.calls.find(([{ to }]) => to === CONTROLLED)![0];
     expect(message.subject).toContain("Registration confirmed");

@@ -762,7 +762,8 @@ and the year. Footer test updated.
 
 **Follow-up — allowlist removed (requested).** `NOTICE_ALLOWLIST` no longer
 exists: notices go to every verified participant and verified organizer.
-Sending stays off until the subscriber has its Gmail settings. Notices already
-queued are sent on the first run.
+Sending stays off until the subscriber has its Gmail settings. Organizers
+are no longer emailed for each player who joins, to protect the Gmail sending
+limit. Notices queued before the release are skipped by a migration, not sent.
 
 **Blockers:** none.

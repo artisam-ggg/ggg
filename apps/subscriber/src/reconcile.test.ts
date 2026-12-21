@@ -388,7 +388,7 @@ describe("lifecycle notice queue (#438)", () => {
       data: { player, poolAfter: "10000000" },
     });
 
-  it("queues PENDING notices keyed by (event, recipient) for a confirmed registration", async () => {
+  it("tells only the player who joined about a confirmed registration, not the organizer", async () => {
     joinSubmissions.push({
       txHash: "tx-join-1",
       tournamentId: "t1",
@@ -402,12 +402,6 @@ describe("lifecycle notice queue (#438)", () => {
       expect.objectContaining({
         contractEventId: "ce-1",
         eventType: "REGISTERED",
-        recipient: "org@example.com",
-        recipientRole: "ORGANIZER",
-        status: "PENDING",
-      }),
-      expect.objectContaining({
-        contractEventId: "ce-1",
         recipient: "alice@example.com",
         recipientRole: "PLAYER",
         status: "PENDING",
@@ -416,6 +410,14 @@ describe("lifecycle notice queue (#438)", () => {
   });
 
   it("does not queue a second notice when the same confirmed event is replayed", async () => {
+    joinSubmissions.push({
+      txHash: "tx-join-1",
+      tournamentId: "t1",
+      playerAddr: PLAYER_A,
+      submittedAt: new Date(1),
+      email: "alice@example.com",
+      emailVerifiedAt: new Date(1),
+    });
     await join(PLAYER_A, 1);
     await join(PLAYER_A, 1);
     expect(events).toHaveLength(1);

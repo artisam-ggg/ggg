@@ -82,12 +82,12 @@ describe("lifecycle notice queue (integration)", () => {
 
   it("creates PENDING notices for a confirmed event, keyed by (event, recipient)", async () => {
     const { organizer, tournament } = await fixture();
-    const event = await confirmedEvent(tournament.id, "REGISTERED");
+    const event = await confirmedEvent(tournament.id, "CANCELLED");
     const created = await enqueueLifecycleNotices(prisma, {
       tournamentId: tournament.id,
       contractEventId: event.id,
-      type: "REGISTERED",
-      data: { player: PLAYER_A },
+      type: "CANCELLED",
+      data: {},
     });
     expect(created).toBe(2);
     const rows = await prisma.lifecycleNotice.findMany({
@@ -95,10 +95,23 @@ describe("lifecycle notice queue (integration)", () => {
       orderBy: { recipientRole: "asc" },
     });
     expect(rows.map((r) => [r.recipient, r.recipientRole, r.status, r.eventType])).toEqual([
-      [organizer.email!.toLowerCase(), "ORGANIZER", "PENDING", "REGISTERED"],
-      ["a@example.com", "PLAYER", "PENDING", "REGISTERED"],
+      [organizer.email!.toLowerCase(), "ORGANIZER", "PENDING", "CANCELLED"],
+      ["a@example.com", "PLAYER", "PENDING", "CANCELLED"],
     ]);
     expect(rows.every((r) => r.emailDeliveryId === null)).toBe(true);
+  });
+
+  it("emails only the player about a join, never the organizer", async () => {
+    const { tournament } = await fixture();
+    const event = await confirmedEvent(tournament.id, "REGISTERED");
+    await enqueueLifecycleNotices(prisma, {
+      tournamentId: tournament.id,
+      contractEventId: event.id,
+      type: "REGISTERED",
+      data: { player: PLAYER_A },
+    });
+    const rows = await prisma.lifecycleNotice.findMany({ where: { contractEventId: event.id } });
+    expect(rows.map((r) => [r.recipient, r.recipientRole])).toEqual([["a@example.com", "PLAYER"]]);
   });
 
   it("is idempotent: a replay adds no rows and the unique key rejects a duplicate", async () => {
@@ -129,12 +142,12 @@ describe("lifecycle notice queue (integration)", () => {
   it("has no notices without a confirmed event, and skips an unverified organizer", async () => {
     const { tournament } = await fixture(false);
     expect(await prisma.lifecycleNotice.count({ where: { tournamentId: tournament.id } })).toBe(0);
-    const event = await confirmedEvent(tournament.id, "REGISTERED");
+    const event = await confirmedEvent(tournament.id, "PRIZE_FUNDED");
     await enqueueLifecycleNotices(prisma, {
       tournamentId: tournament.id,
       contractEventId: event.id,
-      type: "REGISTERED",
-      data: { player: PLAYER_B },
+      type: "PRIZE_FUNDED",
+      data: {},
     });
     expect(await prisma.lifecycleNotice.count({ where: { tournamentId: tournament.id } })).toBe(0);
   });

@@ -40,7 +40,6 @@ await writeFile(
 const samples = (
   [
     ["Player · registration confirmed", "REGISTERED", "PLAYER", false],
-    ["Organizer · registration confirmed", "REGISTERED", "ORGANIZER", false],
     ["Player · cancelled, refund available", "CANCELLED", "PLAYER", false],
     ["Organizer · cancelled", "CANCELLED", "ORGANIZER", false],
     ["Player · refund confirmed", "REFUND_CLAIMED", "PLAYER", false],
