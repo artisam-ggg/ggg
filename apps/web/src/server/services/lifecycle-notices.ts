@@ -24,9 +24,13 @@ export type NoticeTx = Pick<
 
 type PlayerAudience = "event-player" | "all-participants" | "none";
 
-/** Who hears about each confirmed event. */
+/**
+ * Who hears about each confirmed event. Organizers are not emailed for each join:
+ * one email per player would use up the shared Gmail sending limit, and the roster
+ * already shows every entry.
+ */
 export const NOTICE_AUDIENCE: Record<EventType, { organizer: boolean; players: PlayerAudience }> = {
-  REGISTERED: { organizer: true, players: "event-player" },
+  REGISTERED: { organizer: false, players: "event-player" },
   FINALIZED: { organizer: true, players: "all-participants" },
   CANCELLED: { organizer: true, players: "all-participants" },
   REFUND_CLAIMED: { organizer: false, players: "event-player" },

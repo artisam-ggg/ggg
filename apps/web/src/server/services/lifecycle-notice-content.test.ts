@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseNoticeAllowlist, renderLifecycleNotice } from "./lifecycle-notice-content";
+import { renderLifecycleNotice } from "./lifecycle-notice-content";
 
 const base = {
   tournament: {
@@ -126,25 +126,5 @@ describe("renderLifecycleNotice (#443)", () => {
     expect(notice.subject).toBe("Registration confirmed: Friday Night Fights");
     expect(notice.text).not.toContain("Transaction receipt");
     expect(notice.text).not.toContain("Testnet");
-  });
-});
-
-describe("parseNoticeAllowlist", () => {
-  it("normalizes comma- and space-separated inboxes", () => {
-    expect([...parseNoticeAllowlist(" A@Gmail.com, b@gmail.com\nc@gmail.com ,,")]).toEqual([
-      "a@gmail.com",
-      "b@gmail.com",
-      "c@gmail.com",
-    ]);
-  });
-
-  it("covers every verified recipient only for an explicit *", () => {
-    expect(parseNoticeAllowlist(" * ")).toBe("all");
-    expect(parseNoticeAllowlist("a@gmail.com, *")).toBe("all");
-  });
-
-  it("is empty when unset", () => {
-    expect(parseNoticeAllowlist(undefined)).toEqual(new Set());
-    expect(parseNoticeAllowlist("  ")).toEqual(new Set());
   });
 });

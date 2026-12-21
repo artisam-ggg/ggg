@@ -1,10 +1,6 @@
 import { z } from "zod";
 import { createGmailTransport } from "web/src/server/services/gmail-transport";
 import {
-  parseNoticeAllowlist,
-  type NoticeAllowlist,
-} from "web/src/server/services/lifecycle-notice-content";
-import {
   sendDueLifecycleNotices,
   type SendSummary,
 } from "web/src/server/services/lifecycle-notice-sender";
@@ -33,15 +29,12 @@ export interface NoticeConfig {
   network: string;
   user: string;
   pass: string;
-  allowlist: NoticeAllowlist;
   intervalMs: number;
 }
 
 export function readNoticeConfig(
   source: Record<string, string | undefined>,
 ): NoticeConfig | { disabled: string } {
-  const allowlist = parseNoticeAllowlist(source.NOTICE_ALLOWLIST);
-  if (allowlist !== "all" && allowlist.size === 0) return { disabled: "NOTICE_ALLOWLIST is empty" };
   const parsed = noticeEnvSchema.safeParse(source);
   if (!parsed.success) {
     const names = new Set(parsed.error.issues.map((issue) => issue.path.join(".")));
@@ -52,7 +45,6 @@ export function readNoticeConfig(
     network: parsed.data.STELLAR_NETWORK,
     user: parsed.data.GMAIL_USER,
     pass: parsed.data.GMAIL_APP_PASSWORD,
-    allowlist,
     intervalMs: parsed.data.NOTICE_INTERVAL_MS,
   };
 }

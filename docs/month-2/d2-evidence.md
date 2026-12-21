@@ -118,7 +118,8 @@ event amounts here.
 - Audience: organizer (verified email only) for registered / finalized /
   cancelled / prize funded / sponsor refunded; the registering or refunded
   player; winners with an email on finalization; every participant with an
-  email on cancellation. One notice per address per event.
+  email on cancellation. One notice per address per event. (Changed in Week
+  4: see [d4-evidence.md §1](./d4-evidence.md#1-transactional-notices-444).)
 - Tests:
   - `apps/subscriber/src/reconcile.test.ts` ("lifecycle notice queue"):
     confirmed events create PENDING notices; a replay adds none; a pending

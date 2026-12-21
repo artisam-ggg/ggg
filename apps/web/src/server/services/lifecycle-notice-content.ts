@@ -99,15 +99,3 @@ export function renderLifecycleNotice(input: RenderInput): NoticeContent {
     ),
   };
 }
-
-/** Inboxes that may be emailed. "all" means every verified recipient. */
-export type NoticeAllowlist = Set<string> | "all";
-
-/** Comma- or whitespace-separated list, normalized like notice recipients. `*` means all. */
-export function parseNoticeAllowlist(value: string | undefined): NoticeAllowlist {
-  const entries = (value ?? "")
-    .toLowerCase()
-    .split(/[\s,]+/)
-    .filter(Boolean);
-  return entries.includes("*") ? "all" : new Set(entries);
-}

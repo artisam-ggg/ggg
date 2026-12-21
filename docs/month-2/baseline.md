@@ -88,8 +88,8 @@ Switching providers would add risk and is not in scope.
 | Connectivity check             | `pnpm --filter web email:check` (authenticates, sends nothing)                                                                               |
 | Gmail sending limits           | Within Gmail's per-day limits for Testnet volume. Recheck before Week 4 bulk notices.                                                        |
 | Controlled test inboxes        | Use at least 3 Gmail inboxes the team owns (player A, player B, organizer). List them in the private evidence log, never in this public doc. |
-| Lifecycle notice allowlist     | `NOTICE_ALLOWLIST` (server-only, comma-separated): the only inboxes that receive notices during Testnet validation. Empty sends nothing (#443); `*` sends to every verified recipient (#445). |
-| Notice sender (subscriber)     | The subscriber sends notices (#445), so its Railway service also needs `APP_URL`, `STELLAR_NETWORK`, `GMAIL_USER`, `GMAIL_APP_PASSWORD` and `NOTICE_ALLOWLIST`. If any is missing, sending is off and ledger polling continues. |
+| Lifecycle notice recipients    | Every verified, confirmed participant and verified organizer. The `NOTICE_ALLOWLIST` limit used for first Testnet sends (#443) was removed on Dec 21, 2026; the variable is ignored. |
+| Notice sender (subscriber)     | The subscriber sends notices (#445), so its Railway service also needs `APP_URL`, `STELLAR_NETWORK`, `GMAIL_USER` and `GMAIL_APP_PASSWORD`. If any is missing, sending is off and ledger polling continues. Removing `GMAIL_USER` from the subscriber turns notices off. |
 
 Secrets live only in `apps/web/.env` (git-ignored) and Railway variables.
 

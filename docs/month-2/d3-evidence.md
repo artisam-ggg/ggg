@@ -172,7 +172,8 @@ Early previews for Deliverable 4. Testnet only.
 for each confirmed on-chain event (#438). `pnpm --filter web notices:send`
 now sends them, but only to the inboxes listed in `NOTICE_ALLOWLIST`
 (controlled team inboxes; empty sends nothing). Everyone else stays `PENDING`
-for the Week 4 rollout. Each notice is claimed before sending so it is never
+for the Week 4 rollout. (Update, Dec 21: the allowlist was removed in Week 4, so
+every verified recipient is now emailed.) Each notice is claimed before sending so it is never
 sent twice; a rejected send is marked `FAILED`; an accepted one links its
 `EmailDelivery` row (`kind: NOTICE`). The wording names the tournament and
 links the receipt, and contains no other person's wallet, email or contact.

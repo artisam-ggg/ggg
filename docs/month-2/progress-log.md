@@ -760,4 +760,10 @@ and the year. Footer test updated.
 **Evidence still to capture:** [d4-evidence.md §4](./d4-evidence.md#4-to-capture)
 (Railway subscriber email variables, then redacted inbox screenshots).
 
+**Follow-up — allowlist removed (requested).** `NOTICE_ALLOWLIST` no longer
+exists: notices go to every verified participant and verified organizer.
+Sending stays off until the subscriber has its Gmail settings. Organizers
+are no longer emailed for each player who joins, to protect the Gmail sending
+limit. Notices queued before the release are skipped by a migration, not sent.
+
 **Blockers:** none.

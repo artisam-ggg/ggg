@@ -16,7 +16,7 @@ tournament page and the transaction receipt. No tokens or private data.
 
 | Confirmed event                      | Players told                                           | Organizer told |
 | ------------------------------------ | ------------------------------------------------------ | -------------- |
-| `REGISTERED`                         | The player who joined                                  | Yes            |
+| `REGISTERED`                         | The player who joined                                  | No             |
 | `CANCELLED`                          | Every verified participant: a refund can be claimed    | Yes            |
 | `REFUND_CLAIMED`                     | The player who claimed                                 | No             |
 | `FINALIZED`                          | Every verified participant; winners get payout wording | Yes            |
@@ -28,6 +28,10 @@ tournament page and the transaction receipt. No tokens or private data.
   qualifies is marked `SKIPPED` (`RECIPIENT_NOT_VERIFIED`).
 - **Existing participants.** Rows created before this release have no recorded
   proof, so those players receive no notices.
+- **No organizer email per join.** One email for every player would use up the
+  shared Gmail sending limit. Organizers see entries on the participant roster.
+- **Notices from before launch.** Notices still waiting when the release is
+  deployed are marked `SKIPPED` (`QUEUED_BEFORE_LAUNCH`) by a migration.
 - **Refund availability.** Notices follow confirmed on-chain events. A refund
   that opens only because the settlement deadline passed has no on-chain event,
   so no email is sent for it. A timed email would be a scheduled reminder, which
@@ -47,7 +51,7 @@ polling. `pnpm --filter web notices:send` does one manual run.
 | `PENDING` | Waiting for its first attempt or its next retry (`attempts`, `nextAttemptAt`)              |
 | `SENT`    | Gmail accepted it (`EmailDelivery.acceptedAt`). This is not proof that it arrived          |
 | `FAILED`  | Terminal. Listed in `/admin/notices` with a fixed error code                               |
-| `SKIPPED` | The recipient is no longer a verified participant or organizer                             |
+| `SKIPPED` | The recipient is no longer verified, or the notice was queued before sending was switched on                             |
 
 - **Receipt** is separate: `EmailDelivery.receivedAt` is set only when an admin
   presses **Mark received** after seeing the email in the inbox.
@@ -84,8 +88,8 @@ polling. `pnpm --filter web notices:send` does one manual run.
 ## 4. To capture
 
 - Set the variables in [baseline.md §4](./baseline.md#4-email-provider-and-sender)
-  on the Railway **subscriber** service, with controlled inboxes in
-  `NOTICE_ALLOWLIST`.
+  on the Railway **subscriber** service. Every verified participant and organizer
+  is emailed for events confirmed from then on.
 - Redacted inbox screenshots, one per notice type.
 - Press **Mark received** for those emails, then capture the "Accepted by Gmail"
   list showing both times.

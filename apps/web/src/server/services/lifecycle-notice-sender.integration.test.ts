@@ -54,18 +54,18 @@ const down = () =>
     throw Object.assign(new Error("connect failed for sender@gmail.com"), { code: "ECONNECTION" });
   });
 
-const send = (
-  mailer: NoticeMailer,
-  options: { allowlist?: Set<string> | "all"; now?: Date } = {},
-) =>
+const send = (mailer: NoticeMailer, options: { now?: Date } = {}) =>
   sendDueLifecycleNotices({
     db: prisma,
     appUrl: "https://ggg.example",
     network: "testnet",
-    allowlist: options.allowlist ?? new Set([CONTROLLED]),
     mailer,
     ...(options.now ? { now: () => options.now! } : {}),
   });
+
+/** The organizer starts unverified, so a test counts player notices unless it calls this. */
+const verifyOrganizer = () =>
+  prisma.user.update({ where: { id: organizerId }, data: { emailVerifiedAt: new Date() } });
 
 const noticeFor = (recipient: string) =>
   prisma.lifecycleNotice.findFirstOrThrow({ where: { tournamentId, recipient } });
@@ -89,7 +89,7 @@ beforeEach(async () => {
   await prisma.tournament.deleteMany({ where: { organizerId } });
   await prisma.user.update({
     where: { id: organizerId },
-    data: { email: ORGANIZER, emailVerifiedAt: new Date() },
+    data: { email: ORGANIZER, emailVerifiedAt: null },
   });
   tournamentId = (
     await prisma.tournament.create({
@@ -120,15 +120,18 @@ afterAll(async () => {
 });
 
 describe("who is emailed (#443, #444)", () => {
-  it("emails only allowlisted inboxes and records provider acceptance", async () => {
+  it("emails every verified player and organizer and records provider acceptance", async () => {
+    await verifyOrganizer();
     const event = await confirmed("REGISTERED", { player: PLAYER_A });
     await confirmed("REGISTERED", { player: PLAYER_B });
+    await confirmed("PRIZE_FUNDED", {});
     const mailer = accepted();
 
-    expect(await send(mailer)).toMatchObject({ sent: 1, retrying: 0, failed: 0 });
-    expect(mailer).toHaveBeenCalledTimes(1);
-    const message = mailer.mock.calls[0]![0];
-    expect(message.to).toBe(CONTROLLED);
+    expect(await send(mailer)).toMatchObject({ sent: 3, retrying: 0, failed: 0 });
+    expect(mailer.mock.calls.map(([{ to }]) => to).sort()).toEqual(
+      [CONTROLLED, OUTSIDER, ORGANIZER].sort(),
+    );
+    const message = mailer.mock.calls.find(([{ to }]) => to === CONTROLLED)![0];
     expect(message.subject).toContain("Registration confirmed");
     expect(message.text).toContain(event.txHash!);
 
@@ -137,15 +140,17 @@ describe("who is emailed (#443, #444)", () => {
     expect(
       await prisma.emailDelivery.findUniqueOrThrow({ where: { id: notice.emailDeliveryId! } }),
     ).toMatchObject({ kind: "NOTICE", status: "ACCEPTED", recipient: CONTROLLED });
-    expect(await noticeFor(OUTSIDER)).toMatchObject({ status: "PENDING", attempts: 0 });
-    expect(await noticeFor(ORGANIZER)).toMatchObject({ status: "PENDING", attempts: 0 });
   });
 
-  it("sends nothing when no inbox is configured", async () => {
-    await confirmed("REGISTERED", { player: PLAYER_A });
+  it("never emails a player or organizer whose address is not verified", async () => {
+    await prisma.participant.updateMany({
+      where: { tournamentId, playerAddr: PLAYER_A },
+      data: { emailVerifiedAt: null },
+    });
+    await confirmed("CANCELLED", {});
     const mailer = accepted();
-    expect(await send(mailer, { allowlist: new Set() })).toMatchObject({ sent: 0 });
-    expect(mailer).not.toHaveBeenCalled();
+    expect(await send(mailer)).toMatchObject({ sent: 1 });
+    expect(mailer.mock.calls.map(([{ to }]) => to)).toEqual([OUTSIDER]);
   });
 
   it("sends each recipient their own email for every supported notice type", async () => {
@@ -154,7 +159,7 @@ describe("who is emailed (#443, #444)", () => {
     await confirmed("CANCELLED", {});
     await confirmed("REFUND_CLAIMED", { player: PLAYER_A, amount: "1" });
     const mailer = accepted();
-    await send(mailer, { allowlist: new Set([CONTROLLED, OUTSIDER]) });
+    await send(mailer);
 
     const messages = mailer.mock.calls.map(([message]) => message);
     const subjects = (to: string) =>
@@ -182,6 +187,7 @@ describe("who is emailed (#443, #444)", () => {
   });
 
   it("skips queued recipients who are not verified when the notice is sent", async () => {
+    await verifyOrganizer();
     await confirmed("CANCELLED", {});
     await prisma.participant.updateMany({
       where: { tournamentId, playerAddr: PLAYER_A },
@@ -192,9 +198,7 @@ describe("who is emailed (#443, #444)", () => {
       data: { email: `${PREFIX}moved@gmail.com` },
     });
     const mailer = accepted();
-    expect(
-      await send(mailer, { allowlist: new Set([CONTROLLED, OUTSIDER, ORGANIZER]) }),
-    ).toMatchObject({ sent: 1, skipped: 2 });
+    expect(await send(mailer)).toMatchObject({ sent: 1, skipped: 2 });
     expect(mailer.mock.calls.map(([message]) => message.to)).toEqual([OUTSIDER]);
     expect(await noticeFor(CONTROLLED)).toMatchObject({
       status: "SKIPPED",
@@ -338,6 +342,7 @@ describe("acceptance, receipt and the ledger (#445)", () => {
   });
 
   it("leaves a confirmed settlement intact when every email fails", async () => {
+    await verifyOrganizer();
     const event = {
       eventId: `${PREFIX}fin`,
       type: "FINALIZED" as const,
@@ -360,7 +365,7 @@ describe("acceptance, receipt and the ledger (#445)", () => {
 
     let now = new Date();
     for (let attempt = 0; attempt < MAX_NOTICE_ATTEMPTS; attempt += 1) {
-      await send(down(), { allowlist: new Set([CONTROLLED, OUTSIDER, ORGANIZER]), now });
+      await send(down(), { now });
       now = new Date(now.getTime() + 24 * HOUR);
     }
     expect(await prisma.lifecycleNotice.count({ where: { tournamentId, status: "FAILED" } })).toBe(
