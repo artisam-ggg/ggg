@@ -18,6 +18,7 @@ const participants: {
   name?: string | null;
   contactNumber?: string | null;
   email?: string | null;
+  emailVerifiedAt?: Date | null;
 }[] = [];
 const joinSubmissions: {
   txHash: string;
@@ -27,6 +28,7 @@ const joinSubmissions: {
   name?: string | null;
   contactNumber?: string | null;
   email?: string | null;
+  emailVerifiedAt?: Date | null;
 }[] = [];
 const payouts: { rank: number; playerAddr: string; amount: bigint; txHash: string }[] = [];
 interface NoticeRow {
@@ -84,6 +86,7 @@ const txClient = {
           (p) =>
             p.tournamentId === where.tournamentId &&
             p.email &&
+            p.emailVerifiedAt &&
             (!where.playerAddr || where.playerAddr.in.includes(p.playerAddr)),
         ),
     ),
@@ -194,6 +197,7 @@ describe("applyEvent", () => {
       name: "PlayerOne",
       contactNumber: "+1234567890",
       email: "player@example.com",
+      emailVerifiedAt: new Date("2026-09-17T13:59:00.000Z"),
       submittedAt: new Date("2026-09-17T14:00:00.000Z"),
     });
 
@@ -209,6 +213,8 @@ describe("applyEvent", () => {
     expect(participants[0]?.name).toBe("PlayerOne");
     expect(participants[0]?.contactNumber).toBe("+1234567890");
     expect(participants[0]?.email).toBe("player@example.com");
+    // The join proof travels with the address, so only proven emails get notices (#444).
+    expect(participants[0]?.emailVerifiedAt).toEqual(new Date("2026-09-17T13:59:00.000Z"));
     expect(joinSubmissions).toHaveLength(0);
   });
 
@@ -389,6 +395,7 @@ describe("lifecycle notice queue (#438)", () => {
       playerAddr: PLAYER_A,
       submittedAt: new Date(1),
       email: "Alice@Example.com",
+      emailVerifiedAt: new Date(1),
     });
     await join(PLAYER_A, 1);
     expect(notices).toEqual([
@@ -453,11 +460,23 @@ describe("lifecycle notice queue (#438)", () => {
     expect(notices).toHaveLength(0);
   });
 
-  it("notifies the organizer and only winners with an email on finalization", async () => {
+  it("notifies the organizer and every verified participant on finalization (#444)", async () => {
     participants.push(
-      { tournamentId: "t1", playerAddr: PLAYER_A, joinTxHash: "a", email: "a@example.com" },
-      { tournamentId: "t1", playerAddr: PLAYER_B, joinTxHash: "b", email: null },
-      { tournamentId: "t1", playerAddr: PLAYER_C, joinTxHash: "c", email: "c@example.com" },
+      {
+        tournamentId: "t1",
+        playerAddr: PLAYER_A,
+        joinTxHash: "a",
+        email: "a@example.com",
+        emailVerifiedAt: new Date(1),
+      },
+      { tournamentId: "t1", playerAddr: PLAYER_B, joinTxHash: "b", email: "unproven@example.com" },
+      {
+        tournamentId: "t1",
+        playerAddr: PLAYER_C,
+        joinTxHash: "c",
+        email: "c@example.com",
+        emailVerifiedAt: new Date(1),
+      },
     );
     await applyEvent(t, {
       type: "FINALIZED",
@@ -468,15 +487,34 @@ describe("lifecycle notice queue (#438)", () => {
     });
     expect(notices.map((n) => [n.recipient, n.recipientRole, n.eventType])).toEqual([
       ["org@example.com", "ORGANIZER", "FINALIZED"],
+      ["a@example.com", "PLAYER", "FINALIZED"],
       ["c@example.com", "PLAYER", "FINALIZED"],
     ]);
   });
 
   it("notifies every participant with an email on cancellation, once per address", async () => {
     participants.push(
-      { tournamentId: "t1", playerAddr: PLAYER_A, joinTxHash: "a", email: "a@example.com" },
-      { tournamentId: "t1", playerAddr: PLAYER_B, joinTxHash: "b", email: "ORG@example.com" },
-      { tournamentId: "t1", playerAddr: PLAYER_C, joinTxHash: "c", email: "c@example.com" },
+      {
+        tournamentId: "t1",
+        playerAddr: PLAYER_A,
+        joinTxHash: "a",
+        email: "a@example.com",
+        emailVerifiedAt: new Date(1),
+      },
+      {
+        tournamentId: "t1",
+        playerAddr: PLAYER_B,
+        joinTxHash: "b",
+        email: "ORG@example.com",
+        emailVerifiedAt: new Date(1),
+      },
+      {
+        tournamentId: "t1",
+        playerAddr: PLAYER_C,
+        joinTxHash: "c",
+        email: "c@example.com",
+        emailVerifiedAt: new Date(1),
+      },
     );
     await applyEvent(t, {
       type: "CANCELLED",

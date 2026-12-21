@@ -1,6 +1,7 @@
 // Month 2 #438: lifecycle notice queue against a real Postgres.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
+import type { EventType } from "@/generated/prisma/client";
 import { enqueueLifecycleNotices } from "./lifecycle-notices";
 
 const PREFIX = "it_notice_";
@@ -31,14 +32,19 @@ async function fixture(verified = true) {
   });
   await prisma.participant.createMany({
     data: [
-      { tournamentId: tournament.id, playerAddr: PLAYER_A, email: "a@example.com" },
+      {
+        tournamentId: tournament.id,
+        playerAddr: PLAYER_A,
+        email: "a@example.com",
+        emailVerifiedAt: new Date(),
+      },
       { tournamentId: tournament.id, playerAddr: PLAYER_B, email: null },
     ],
   });
   return { organizer, tournament };
 }
 
-async function confirmedEvent(tournamentId: string, type: "REGISTERED" | "FINALIZED") {
+async function confirmedEvent(tournamentId: string, type: EventType) {
   return prisma.contractEvent.create({
     data: {
       tournamentId,
@@ -131,6 +137,55 @@ describe("lifecycle notice queue (integration)", () => {
       data: { player: PLAYER_B },
     });
     expect(await prisma.lifecycleNotice.count({ where: { tournamentId: tournament.id } })).toBe(0);
+  });
+
+  it("never queues a notice for a participant whose email was not verified (#444)", async () => {
+    const { organizer, tournament } = await fixture();
+    await prisma.participant.updateMany({
+      where: { tournamentId: tournament.id, playerAddr: PLAYER_B },
+      data: { email: "unverified@example.com", emailVerifiedAt: null },
+    });
+    for (const [type, data] of [
+      ["REGISTERED", { player: PLAYER_B }],
+      ["FINALIZED", { winners: [PLAYER_B] }],
+      ["CANCELLED", {}],
+      ["REFUND_CLAIMED", { player: PLAYER_B }],
+    ] as const) {
+      const event = await confirmedEvent(tournament.id, type);
+      await enqueueLifecycleNotices(prisma, {
+        tournamentId: tournament.id,
+        contractEventId: event.id,
+        type,
+        data,
+      });
+    }
+    const recipients = await prisma.lifecycleNotice.findMany({
+      where: { tournamentId: tournament.id },
+      select: { recipient: true },
+    });
+    expect(new Set(recipients.map((r) => r.recipient))).toEqual(
+      new Set([organizer.email!.toLowerCase(), "a@example.com"]),
+    );
+  });
+
+  it("tells every verified participant the confirmed results, not only winners (#444)", async () => {
+    const { tournament } = await fixture();
+    await prisma.participant.updateMany({
+      where: { tournamentId: tournament.id, playerAddr: PLAYER_B },
+      data: { email: "b@example.com", emailVerifiedAt: new Date() },
+    });
+    const event = await confirmedEvent(tournament.id, "FINALIZED");
+    await enqueueLifecycleNotices(prisma, {
+      tournamentId: tournament.id,
+      contractEventId: event.id,
+      type: "FINALIZED",
+      data: { winners: [PLAYER_A] },
+    });
+    const players = await prisma.lifecycleNotice.findMany({
+      where: { contractEventId: event.id, recipientRole: "PLAYER" },
+      orderBy: { recipient: "asc" },
+    });
+    expect(players.map((p) => p.recipient)).toEqual(["a@example.com", "b@example.com"]);
   });
 
   it("rolls notices back with their confirmed event in one transaction", async () => {

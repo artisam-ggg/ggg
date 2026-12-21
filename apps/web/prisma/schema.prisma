@@ -127,6 +127,9 @@ model Participant {
   playerAddr    String
   name          String?
   email         String?
+  // Copied from the join proof (Month 2 #444). Null means the address was never
+  // proven, so the participant receives no notices.
+  emailVerifiedAt DateTime?
   contactNumber String?
   joinTxHash    String?
   joinedAt      DateTime   @default(now())
@@ -247,18 +250,24 @@ enum NoticeRecipientRole {
   PLAYER
 }
 
+// SENT means the provider accepted the email; inbox receipt is recorded only on
+// EmailDelivery.receivedAt. FAILED is terminal and listed for review. SKIPPED
+// means the recipient was no longer a verified participant or organizer.
 enum LifecycleNoticeStatus {
   PENDING
   SENT
   FAILED
+  SKIPPED
 }
 
 // A notice job for one confirmed on-chain lifecycle event and one recipient.
 // Only the subscriber creates rows, in the same transaction that records the
 // confirmed ContractEvent, so optimistic UI states never queue a notice.
 // (contractEventId, recipient) is unique, so replays cannot duplicate a job.
-// Sending is a later, separate step: emailDeliveryId points at the
-// EmailDelivery row once one exists; email never gates ledger confirmation.
+// Sending is a later, separate step: emailDeliveryId points at the latest
+// attempt's EmailDelivery row; email never gates ledger confirmation. A PENDING
+// notice is due once nextAttemptAt has passed; claiming it for an attempt moves
+// that time forward, so two workers cannot send it at once (#445).
 model LifecycleNotice {
   id              String                @id @default(cuid())
   contractEvent   ContractEvent         @relation(fields: [contractEventId], references: [id], onDelete: Cascade)
@@ -270,11 +279,19 @@ model LifecycleNotice {
   recipientRole   NoticeRecipientRole
   status          LifecycleNoticeStatus @default(PENDING)
   emailDeliveryId String?               @unique
+  attempts        Int                   @default(0)
+  nextAttemptAt   DateTime              @default(now())
+  // Fixed internal code, never provider error text.
+  lastErrorCode   String?
+  // Failure review: when, and by which admin username.
+  reviewedAt      DateTime?
+  reviewedBy      String?
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 
   @@unique([contractEventId, recipient], name: "contractEventId_recipient")
   @@index([status, createdAt])
+  @@index([status, nextAttemptAt])
   @@index([tournamentId, createdAt])
 }
 

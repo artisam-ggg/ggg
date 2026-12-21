@@ -10,8 +10,8 @@ import type { EventType, NoticeRecipientRole, Prisma } from "../../generated/pri
  *
  * Rows are keyed by (contractEventId, recipient) and inserted with
  * `skipDuplicates`, so a subscriber replay cannot queue a second job. Sending
- * is a later step that links an EmailDelivery row; a send failure never
- * affects ledger reconciliation.
+ * is a later step (`lifecycle-notice-sender.ts`) outside this transaction; a
+ * send failure never affects ledger reconciliation.
  *
  * This module uses relative, type-only Prisma imports so the subscriber can
  * import it without the web app's path aliases.
@@ -22,12 +22,12 @@ export type NoticeTx = Pick<
   "tournament" | "participant" | "lifecycleNotice"
 >;
 
-type PlayerAudience = "event-player" | "winners" | "all-participants" | "none";
+type PlayerAudience = "event-player" | "all-participants" | "none";
 
 /** Who hears about each confirmed event. */
 export const NOTICE_AUDIENCE: Record<EventType, { organizer: boolean; players: PlayerAudience }> = {
   REGISTERED: { organizer: true, players: "event-player" },
-  FINALIZED: { organizer: true, players: "winners" },
+  FINALIZED: { organizer: true, players: "all-participants" },
   CANCELLED: { organizer: true, players: "all-participants" },
   REFUND_CLAIMED: { organizer: false, players: "event-player" },
   PRIZE_FUNDED: { organizer: true, players: "none" },
@@ -56,11 +56,6 @@ function eventPlayerAddresses(type: EventType, data: Record<string, unknown>): s
   const audience = NOTICE_AUDIENCE[type].players;
   if (audience === "event-player") {
     return typeof data.player === "string" ? [data.player] : [];
-  }
-  if (audience === "winners") {
-    return Array.isArray(data.winners)
-      ? data.winners.filter((value): value is string => typeof value === "string")
-      : [];
   }
   return audience === "all-participants" ? null : [];
 }
@@ -95,6 +90,8 @@ export async function resolveNoticeRecipients(
       where: {
         tournamentId: event.tournamentId,
         email: { not: null },
+        // Only an address proven by the join verification code (#444).
+        emailVerifiedAt: { not: null },
         ...(addresses === null ? {} : { playerAddr: { in: addresses } }),
       },
       select: { playerAddr: true, email: true },
