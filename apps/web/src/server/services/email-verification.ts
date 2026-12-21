@@ -71,6 +71,17 @@ export async function verificationRateLimit(ip: string, purpose: "send" | "confi
   }
 }
 
+/** A new account needs a Gmail that exists and that no other account uses. */
+async function assertSignupGmail(email: string) {
+  if (await gmailAccountExists(email)) throw emailAlreadyRegistered();
+  if ((await checkGmailMailbox(email)) === "missing")
+    throw new EmailVerificationError(
+      "GMAIL_NOT_FOUND",
+      "We couldn't find that Gmail address. Check the spelling or use a different Gmail address.",
+      422,
+    );
+}
+
 /**
  * Sends a verification code. Send throttling is layered: per IP (HTTP handler),
  * per inbox (Gmail aliases share a key), per wallet for player joins, per account
@@ -104,15 +115,17 @@ export async function requestEmailVerification(input: EmailVerificationRequest, 
     if (error instanceof EmailVerificationError) throw error;
     unavailable();
   }
-  // Signup only: catch a mistyped Gmail before a code is created or emailed.
-  // Runs after the limits above, so it cannot be used to probe addresses freely.
-  if (input.purpose === "signup" && (await checkGmailMailbox(input.email)) === "missing") {
-    await redis.del(cooldown).catch(() => {});
-    throw new EmailVerificationError(
-      "GMAIL_NOT_FOUND",
-      "We couldn't find that Gmail address. Check the spelling or use a different Gmail address.",
-      422,
-    );
+  // Signup only: refuse a used or mistyped Gmail before a code is created or
+  // emailed. Runs after the limits above, so it cannot be used to probe
+  // addresses freely. No email went out, so the resend cooldown is released.
+  if (input.purpose === "signup") {
+    try {
+      await assertSignupGmail(input.email);
+    } catch (error) {
+      await redis.del(cooldown).catch(() => {});
+      if (error instanceof EmailVerificationError) throw error;
+      unavailable();
+    }
   }
   const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
   try {
@@ -171,9 +184,10 @@ export async function confirmEmailVerification(challengeId: string, code: string
     !timingSafeEqual(expected, actual)
   )
     invalidCode();
-  // The code is correct, so the requester can read this inbox. Only now say
-  // that the Gmail already belongs to an account, instead of issuing a proof
-  // that signup or enrollment would later reject with a vaguer error.
+  // The code is correct, so the requester can read this inbox. Say if the Gmail
+  // already belongs to an account, instead of issuing a proof that would later be
+  // rejected with a vaguer error. Signup also checks this before sending a code;
+  // this catches an account created since then.
   const ENROLLMENT = "organizer-enrollment:";
   if (record.context === "signup" && (await gmailAccountExists(record.email)))
     throw emailAlreadyRegistered();

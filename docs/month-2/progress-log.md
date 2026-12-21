@@ -752,6 +752,13 @@ and the year. Footer test updated.
 - Needs outbound port 25 on the web host. See
   [email-verification.md](../email-verification.md#signup-mailbox-check).
 
+**Signup: used Gmail refused before sending (requested, not a sprint issue)**
+
+- A Gmail that already has an account (including dot and `+tag` variants) gets the
+  "already used by another account" warning right away, and no code is sent. Before,
+  the warning appeared only after the code was entered. See
+  [email-verification.md](../email-verification.md#signup-gmail-already-used).
+
 **Tests:** web unit 1709/1709 (seeded DB), web integration 150/150, subscriber
 40/40, SDK 131/131; `tsc`, ESLint and Prettier clean.
 

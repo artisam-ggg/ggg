@@ -39,6 +39,20 @@ existing users, verified join metadata, and verification challenges. Existing
 accounts can continue signing in with their existing username/password. New
 registrations must verify Gmail; login remains username/password based.
 
+## Signup: Gmail already used
+
+Before a signup code is created or sent, the server checks whether the Gmail
+already belongs to an account. If it does, signup shows "This Gmail address is
+already used by another account. Sign in instead, or use a different Gmail
+address." and sends nothing. Dots, `+tags` and case are ignored, so variants of
+one inbox count as the same address.
+
+This lets a visitor learn that a Gmail has an account. That is a deliberate
+trade-off for a clearer signup; the per-IP and per-inbox send limits run first and
+bound how many addresses can be tried. The check runs again after a correct code
+and when the account is created. Tournament join does not use it: a player may
+use the Gmail of an existing account.
+
 ## Signup mailbox check
 
 Before a signup code is created or sent, the server asks Gmail's public mail

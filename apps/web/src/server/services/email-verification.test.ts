@@ -202,18 +202,55 @@ describe("email ownership verification", () => {
     expect(mocks.del).toHaveBeenCalledWith(mocks.set.mock.calls[0]![0]);
   });
 
+  it("refuses a signup code for a Gmail that already has an account, before creating or sending one", async () => {
+    mocks.accounts.mockResolvedValue([{ id: "existing" }]);
+    await expect(
+      requestEmailVerification({ purpose: "signup", email: "player@gmail.com" }),
+    ).rejects.toMatchObject({
+      code: "EMAIL_ALREADY_REGISTERED",
+      status: 409,
+      message: expect.stringMatching(/already used by another account.*Sign in/),
+    });
+    expect(mocks.mailbox).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+    // No email went out, so the resend cooldown must not block a retry.
+    expect(mocks.del).toHaveBeenCalledWith(mocks.set.mock.calls[0]![0]);
+  });
+
+  it("sends no signup code when the account check fails, and hides the reason", async () => {
+    mocks.accounts.mockRejectedValue(new Error("private database error"));
+    await expect(
+      requestEmailVerification({ purpose: "signup", email: "player@gmail.com" }),
+    ).rejects.toMatchObject({ code: "VERIFICATION_UNAVAILABLE", status: 503 });
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.del).toHaveBeenCalledWith(mocks.set.mock.calls[0]![0]);
+  });
+
+  it("still lets a Gmail with an account receive a tournament join code", async () => {
+    mocks.accounts.mockResolvedValue([{ id: "existing" }]);
+    await requestEmailVerification({
+      purpose: "join",
+      email: "player@gmail.com",
+      tournamentId: "t1",
+      playerAddress: "GPLAYER",
+    });
+    expect(mocks.send).toHaveBeenCalledOnce();
+  });
+
   it("still sends the signup code when Gmail gives no clear answer", async () => {
     mocks.mailbox.mockResolvedValue("unknown");
     await requestEmailVerification({ purpose: "signup", email: "player@gmail.com" });
     expect(mocks.send).toHaveBeenCalledOnce();
   });
 
-  it("applies send limits before looking up a mailbox, so it cannot be used to probe addresses", async () => {
+  it("applies send limits before looking up a mailbox or account, so it cannot be used to probe addresses", async () => {
     mocks.limit.mockResolvedValue({ ok: false });
     await expect(
       requestEmailVerification({ purpose: "signup", email: "player@gmail.com" }),
     ).rejects.toMatchObject({ status: 429 });
     expect(mocks.mailbox).not.toHaveBeenCalled();
+    expect(mocks.accounts).not.toHaveBeenCalled();
   });
 
   it("looks up the mailbox for signup only", async () => {
@@ -253,7 +290,7 @@ describe("email ownership verification", () => {
     );
   });
 
-  it("says a signup Gmail already has an account only after a correct code, and issues no proof", async () => {
+  it("checks again after a correct code, in case the Gmail was registered since, and issues no proof", async () => {
     mocks.accounts.mockResolvedValue([{ id: "existing" }]);
     const error = await confirmEmailVerification(id, "123456").catch((e: unknown) => e);
     expect(error).toMatchObject({ code: "EMAIL_ALREADY_REGISTERED", status: 409 });

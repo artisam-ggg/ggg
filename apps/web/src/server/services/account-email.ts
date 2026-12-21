@@ -27,9 +27,9 @@ export async function gmailAccountExists(
 }
 
 /**
- * Shown only to someone who has just proven they can read the inbox (a correct
- * verification code, or a consumed verification token), so it tells a stranger
- * nothing about who has an account.
+ * Signup shows this before sending a code, so it does reveal that a Gmail has an
+ * account; the send limits bound how many addresses anyone can try. Organizer
+ * enrollment shows it only after a correct code.
  */
 export const emailAlreadyRegistered = (signedIn = false) =>
   new EmailVerificationError(
