@@ -1,7 +1,7 @@
 import type { EventType, NoticeRecipientRole } from "../../generated/prisma/client";
 
 /**
- * Lifecycle notice wording (Month 2 #443). Pure: no database, env or network,
+ * Lifecycle notice wording (Month 2 #443, #444). Pure: no database, env or network,
  * so the sender, its tests and the D3 sample generator share one rendering.
  */
 
@@ -13,7 +13,9 @@ export interface NoticeContent {
 export interface RenderInput {
   eventType: EventType;
   recipientRole: NoticeRecipientRole;
-  tournament: { id: string; name: string };
+  /** FINALIZED only: whether this player is in a paid place. */
+  isWinner?: boolean;
+  tournament: { id: string; name: string; organizerPublicName: string | null };
   txHash: string | null;
   appUrl: string;
   network: string;
@@ -22,10 +24,16 @@ export interface RenderInput {
 const lines = (...parts: (string | false | null | undefined)[]) =>
   parts.filter((part): part is string => typeof part === "string").join("\n");
 
+/** Names are typed by organizers: a line break must not add a line or a header. */
+const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
+
 /** Plain-text notice. Contains no wallet, email, contact or amount of another person. */
 export function renderLifecycleNotice(input: RenderInput): NoticeContent {
   const { tournament, recipientRole } = input;
-  const name = tournament.name;
+  const name = oneLine(tournament.name);
+  const organizer = tournament.organizerPublicName
+    ? oneLine(tournament.organizerPublicName)
+    : "not provided";
   const page = `${input.appUrl.replace(/\/$/, "")}/tournaments/${tournament.id}`;
   const explorer = `https://stellar.expert/explorer/${input.network === "public" ? "public" : "testnet"}`;
   const receipt = input.txHash ? `Transaction receipt: ${explorer}/tx/${input.txHash}` : null;
@@ -43,7 +51,9 @@ export function renderLifecycleNotice(input: RenderInput): NoticeContent {
     FINALIZED: player
       ? [
           `Results confirmed: ${name}`,
-          `The results of ${name} are confirmed on the network and you are listed as a winner. Your payout receipt is on the tournament page.`,
+          input.isWinner
+            ? `The results of ${name} are confirmed on the network and you are listed as a winner. The escrow contract sent your payout to the wallet you joined with; the receipt is on the tournament page.`
+            : `The results of ${name} are confirmed on the network. You are not in a paid place this time. The full results are on the tournament page.`,
         ]
       : [
           `Results confirmed: ${name}`,
@@ -78,6 +88,8 @@ export function renderLifecycleNotice(input: RenderInput): NoticeContent {
     text: lines(
       summary,
       "",
+      `Event: ${name}`,
+      `Organizer: ${organizer}`,
       receipt,
       `Tournament page: ${page}`,
       "",
@@ -88,12 +100,14 @@ export function renderLifecycleNotice(input: RenderInput): NoticeContent {
   };
 }
 
-/** Comma- or whitespace-separated list, normalized like notice recipients. */
-export function parseNoticeAllowlist(value: string | undefined): Set<string> {
-  return new Set(
-    (value ?? "")
-      .split(/[\s,]+/)
-      .map((entry) => entry.trim().toLowerCase())
-      .filter(Boolean),
-  );
+/** Inboxes that may be emailed. "all" means every verified recipient. */
+export type NoticeAllowlist = Set<string> | "all";
+
+/** Comma- or whitespace-separated list, normalized like notice recipients. `*` means all. */
+export function parseNoticeAllowlist(value: string | undefined): NoticeAllowlist {
+  const entries = (value ?? "")
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  return entries.includes("*") ? "all" : new Set(entries);
 }

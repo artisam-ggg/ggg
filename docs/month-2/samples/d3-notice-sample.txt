@@ -3,6 +3,8 @@ Subject: [Testnet] Registration confirmed: Friday Night Fights (sample)
 
 Your entry to Friday Night Fights (sample) is confirmed on the network. You do not need to submit another transaction.
 
+Event: Friday Night Fights (sample)
+Organizer: Sample Esports
 Transaction receipt: https://stellar.expert/explorer/testnet/tx/1111111111111111111111111111111111111111111111111111111111111111
 Tournament page: https://<testnet-app-url>/tournaments/cmsample0000000000000d3rpt
 

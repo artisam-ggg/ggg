@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   limit: vi.fn(),
   send: vi.fn(),
   accounts: vi.fn(),
+  mailbox: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({
   prisma: {
@@ -27,6 +28,7 @@ vi.mock("@/lib/redis", () => ({ redis: { set: mocks.set, del: mocks.del } }));
 vi.mock("@/lib/rate-limit", () => ({ rateLimit: mocks.limit }));
 vi.mock("@/lib/env", () => ({ env: { CSRF_SECRET: "verification-test-secret" } }));
 vi.mock("./verification-email", () => ({ sendVerificationEmail: mocks.send }));
+vi.mock("./gmail-mailbox", () => ({ checkGmailMailbox: mocks.mailbox }));
 import {
   confirmEmailVerification,
   requestEmailVerification,
@@ -53,6 +55,7 @@ function record() {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.accounts.mockResolvedValue([]);
+  mocks.mailbox.mockResolvedValue("exists");
   mocks.set.mockResolvedValue("OK");
   mocks.del.mockResolvedValue(1);
   mocks.limit.mockResolvedValue({ ok: true });
@@ -181,6 +184,47 @@ describe("email ownership verification", () => {
     await expect(
       requestEmailVerification({ purpose: "organizer-enrollment", email: "org@gmail.com" }),
     ).rejects.toThrow();
+  });
+
+  it("refuses a signup code for a Gmail address that does not exist, before creating or sending one", async () => {
+    mocks.mailbox.mockResolvedValue("missing");
+    await expect(
+      requestEmailVerification({ purpose: "signup", email: "typo@gmail.com" }),
+    ).rejects.toMatchObject({
+      code: "GMAIL_NOT_FOUND",
+      status: 422,
+      message: expect.stringMatching(/couldn't find that Gmail address/i),
+    });
+    expect(mocks.mailbox).toHaveBeenCalledWith("typo@gmail.com");
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+    // No email went out, so the resend cooldown must not block a retry.
+    expect(mocks.del).toHaveBeenCalledWith(mocks.set.mock.calls[0]![0]);
+  });
+
+  it("still sends the signup code when Gmail gives no clear answer", async () => {
+    mocks.mailbox.mockResolvedValue("unknown");
+    await requestEmailVerification({ purpose: "signup", email: "player@gmail.com" });
+    expect(mocks.send).toHaveBeenCalledOnce();
+  });
+
+  it("applies send limits before looking up a mailbox, so it cannot be used to probe addresses", async () => {
+    mocks.limit.mockResolvedValue({ ok: false });
+    await expect(
+      requestEmailVerification({ purpose: "signup", email: "player@gmail.com" }),
+    ).rejects.toMatchObject({ status: 429 });
+    expect(mocks.mailbox).not.toHaveBeenCalled();
+  });
+
+  it("looks up the mailbox for signup only", async () => {
+    await requestEmailVerification({
+      purpose: "join",
+      email: "player@gmail.com",
+      tournamentId: "t1",
+      playerAddress: "GPLAYER",
+    });
+    await requestEmailVerification({ purpose: "organizer-enrollment", email: "o@gmail.com" }, "u1");
+    expect(mocks.mailbox).not.toHaveBeenCalled();
   });
 
   it("fails closed when Redis is unavailable", async () => {

@@ -277,6 +277,7 @@ export async function submitTournamentTx(
   let joinName: string | null = null;
   let joinContactNumber: string | null = null;
   let joinEmail: string | null = null;
+  let joinEmailVerifiedAt: Date | null = null;
   let joinWasStarted = false;
   let recoveredJoin: ConfirmedEscrowTransaction | null = null;
   if (input.intent === "join") {
@@ -318,6 +319,7 @@ export async function submitTournamentTx(
         data: { submissionStartedAt: submission.submissionStartedAt ?? new Date() },
       });
       joinEmail = submission.email;
+      joinEmailVerifiedAt = submission.emailVerifiedAt;
       joinSubmittedAt = submission.submittedAt;
       joinName = submission.name ?? null;
       joinContactNumber = submission.contactNumber ?? null;
@@ -463,6 +465,7 @@ export async function submitTournamentTx(
           name: joinName,
           contactNumber: joinContactNumber,
           email: joinEmail,
+          emailVerifiedAt: joinEmailVerifiedAt,
           joinTxHash: result.hash,
           joinedAt: joinSubmittedAt,
         },
@@ -471,7 +474,7 @@ export async function submitTournamentTx(
           joinedAt: joinSubmittedAt,
           ...(joinName ? { name: joinName } : {}),
           ...(joinContactNumber ? { contactNumber: joinContactNumber } : {}),
-          ...(joinEmail ? { email: joinEmail } : {}),
+          ...(joinEmail ? { email: joinEmail, emailVerifiedAt: joinEmailVerifiedAt } : {}),
         },
       });
       await prisma.joinSubmission.deleteMany({ where: { txHash: joinTxHash } });

@@ -21,16 +21,43 @@ await writeFile(
   path.join(out, "d3-tournament-report-sample.xlsx"),
   await createTournamentReportXlsx(report),
 );
-const notice = renderLifecycleNotice({
-  eventType: "REGISTERED",
-  recipientRole: "PLAYER",
-  tournament: { id: report.tournament.id, name: report.tournament.name },
+const shared = {
+  tournament: report.tournament,
   txHash: report.participants[0]!.joinTxHash,
   appUrl: "https://<testnet-app-url>",
   network: "testnet",
+};
+const notice = renderLifecycleNotice({
+  ...shared,
+  eventType: "REGISTERED",
+  recipientRole: "PLAYER",
 });
 await writeFile(
   path.join(out, "d3-notice-sample.txt"),
   `To: <redacted controlled inbox>\nSubject: ${notice.subject}\n\n${notice.text}\n`,
 );
-console.log(`Wrote D3 samples to ${out}`);
+// Month 2 #444: wording of every supported notice type.
+const samples = (
+  [
+    ["Player · registration confirmed", "REGISTERED", "PLAYER", false],
+    ["Organizer · registration confirmed", "REGISTERED", "ORGANIZER", false],
+    ["Player · cancelled, refund available", "CANCELLED", "PLAYER", false],
+    ["Organizer · cancelled", "CANCELLED", "ORGANIZER", false],
+    ["Player · refund confirmed", "REFUND_CLAIMED", "PLAYER", false],
+    ["Winner · results and payout", "FINALIZED", "PLAYER", true],
+    ["Other participant · results", "FINALIZED", "PLAYER", false],
+    ["Organizer · results", "FINALIZED", "ORGANIZER", false],
+    ["Organizer · sponsorship confirmed", "PRIZE_FUNDED", "ORGANIZER", false],
+    ["Organizer · sponsorship returned", "SPONSOR_REFUNDED", "ORGANIZER", false],
+  ] as const
+).map(([title, eventType, recipientRole, isWinner]) => {
+  const { subject, text } = renderLifecycleNotice({
+    ...shared,
+    eventType,
+    recipientRole,
+    isWinner,
+  });
+  return `=== ${title} ===\nTo: <redacted controlled inbox>\nSubject: ${subject}\n\n${text}\n`;
+});
+await writeFile(path.join(out, "d4-notice-samples.txt"), samples.join("\n"));
+console.log(`Wrote samples to ${out}`);

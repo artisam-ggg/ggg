@@ -7,6 +7,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 import { deliverEmail, recordEmailReceipt } from "./email-delivery";
+import { emailErrorCode } from "./email-delivery-core";
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -90,6 +91,20 @@ describe("deliverEmail", () => {
     expect(result.providerMessageId).toBe("<m2>");
   });
 
+  it("links the delivery to its owner before the provider is called", async () => {
+    const order: string[] = [];
+    await deliverEmail({
+      kind: "NOTICE",
+      recipient: "player@gmail.com",
+      onRecorded: async (id) => void order.push(`linked ${id}`),
+      send: async () => {
+        order.push("sent");
+        return { accepted: ["player@gmail.com"] };
+      },
+    });
+    expect(order).toEqual(["linked delivery-1", "sent"]);
+  });
+
   it("does not send when the pending record cannot be written", async () => {
     mocks.create.mockRejectedValue(new Error("database unavailable"));
     const send = vi.fn();
@@ -97,6 +112,21 @@ describe("deliverEmail", () => {
       deliverEmail({ kind: "VERIFICATION", recipient: "player@gmail.com", send }),
     ).rejects.toThrow();
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("emailErrorCode", () => {
+  const smtp = (fields: object) => Object.assign(new Error("550 private@gmail.com"), fields);
+  it.each([
+    [{ code: "EENVELOPE", command: "RCPT TO", responseCode: 550 }, "RECIPIENT_REJECTED"],
+    [{ code: "EENVELOPE", command: "RCPT TO", responseCode: 451 }, "SEND_ERROR"],
+    [{ code: "EENVELOPE", command: "MAIL FROM", responseCode: 550 }, "SEND_ERROR"],
+    [{ code: "EAUTH", responseCode: 535 }, "AUTH_FAILED"],
+    [{ code: "ETIMEDOUT" }, "CONNECTION_FAILED"],
+    [{ code: "ECONNECTION" }, "CONNECTION_FAILED"],
+    [{}, "SEND_ERROR"],
+  ])("maps %j to the fixed code %s", (fields, code) => {
+    expect(emailErrorCode(smtp(fields))).toBe(code);
   });
 });
 

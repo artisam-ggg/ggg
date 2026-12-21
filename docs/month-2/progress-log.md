@@ -27,6 +27,8 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W3 · D3    | Tue Dec 15  | #441  | Public directory page: search, filters, sorting, reset, states | ☑ Closed  | `440-441-public-directory`          |
 | W3 · D4    | Wed Dec 16  | #442  | Join-time eligibility recheck; browse-to-join states          | ☑ Closed  | `442-443-join-recheck-reports`      |
 | W3 · D5    | Wed Dec 16  | #443  | First lifecycle notice sends, PDF/.xlsx samples, D3 evidence  | ☑ Closed  | `442-443-join-recheck-reports`      |
+| W4 · D1    | Mon Dec 21  | #444  | Transactional notices for registration, lifecycle, refunds, results | ☑ Closed  | `444-445-email-notices-delivery`    |
+| W4 · D2    | Mon Dec 21  | #445  | Notice send-status, dedup, bounded retry, failure review      | ☑ Closed  | `444-445-email-notices-delivery`    |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
 
@@ -720,3 +722,42 @@ layout).
 Removed "runs on Stellar Testnet; amounts are Testnet tokens." from the site
 footer; it now shows the logo, "Good Game Guild", Discover and Privacy links,
 and the year. Footer test updated.
+
+## Week 4 — Deliverable 4: Email notices and reports
+
+### W4 · D1–D2 — #444, #445 (both delivered Mon Dec 21; #445 a day ahead of its Tue slot)
+
+**#444 — Transactional notices**
+
+- Every notice now names the event and its organizer and gives a short status
+  with a safe link. Results go to every verified participant, with payout wording
+  for winners only.
+- `Participant.emailVerifiedAt` records the join proof. Only verified, confirmed
+  participants are queued, and they are checked again before sending.
+
+**#445 — Delivery**
+
+- The subscriber sends due notices in its own loop, separate from ledger polling.
+- Five attempts with growing waits, then a terminal failure listed in the new
+  admin page `/admin/notices` (mark reviewed, send again, mark received).
+- Replays, repeat runs and parallel workers do not send a notice twice.
+- A confirmed settlement stays unchanged when every email fails (tested through
+  the real subscriber code).
+
+**Signup Gmail check (requested, not a sprint issue)**
+
+- Signup asks Gmail whether the address exists before sending a code. A made-up
+  address gets "We couldn't find that Gmail address" and no code.
+- If Gmail gives no clear answer, the code is sent as before.
+- Needs outbound port 25 on the web host. See
+  [email-verification.md](../email-verification.md#signup-mailbox-check).
+
+**Tests:** web unit 1709/1709 (seeded DB), web integration 150/150, subscriber
+40/40, SDK 131/131; `tsc`, ESLint and Prettier clean.
+
+**PRs:** #474 into `staging`; public mirror artisam #25 into `develop`.
+
+**Evidence still to capture:** [d4-evidence.md §4](./d4-evidence.md#4-to-capture)
+(Railway subscriber email variables, then redacted inbox screenshots).
+
+**Blockers:** none.

@@ -59,9 +59,11 @@ Index against SOW §4.3: [d3-evidence.md](./d3-evidence.md) (started in #440/#44
 
 ## Deliverable 4: Email notices and reports (#444–#448)
 
-- ☐ Redacted notices: confirmed registration, lifecycle update, cancellation / refund availability, results / payout
-- ☐ Send-status, dedup, bounded retry and failure-review records
-- ☐ Case: email failure does not block a confirmed ledger action
+Index against SOW §4.3: [d4-evidence.md](./d4-evidence.md) (started in #444/#445).
+
+- ◐ Redacted notices: confirmed registration, lifecycle update, cancellation / refund availability, results / payout — every type implemented and tested, [synthetic wording samples](./samples/d4-notice-samples.txt) (#444); received-inbox screenshots still to capture
+- ◐ Send-status, dedup, bounded retry and failure-review records — Postgres integration tests and the `/admin/notices` review page (#445); records from the Testnet deployment still to capture
+- ☑ Case: email failure does not block a confirmed ledger action — a confirmed settlement stays unchanged after every email fails to the retry ceiling (#445, `lifecycle-notice-sender.integration.test.ts`)
 - ☐ Populated + empty PDF and .xlsx samples (synthetic data)
 - ☐ Owner / non-owner / anonymous export tests
 - ☐ File-open checks; report dates, counts and totals match; amount precision; long identifiers intact; formula-injection handling

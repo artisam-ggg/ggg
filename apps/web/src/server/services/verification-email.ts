@@ -1,22 +1,12 @@
 import type { EmailVerificationPurpose } from "@/lib/validation/email-verification";
-import nodemailer from "nodemailer";
 import { env } from "@/lib/env";
 import { deliverEmail } from "./email-delivery";
+import { createGmailTransport } from "./gmail-transport";
 
 export function gmailTransport() {
   if (!env.GMAIL_USER || !env.GMAIL_APP_PASSWORD)
     throw new Error("Email delivery is not configured");
-  return nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
-    auth: { user: env.GMAIL_USER, pass: env.GMAIL_APP_PASSWORD },
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 20_000,
-    disableFileAccess: true,
-    disableUrlAccess: true,
-  });
+  return createGmailTransport({ user: env.GMAIL_USER, pass: env.GMAIL_APP_PASSWORD });
 }
 
 export async function sendVerificationEmail(

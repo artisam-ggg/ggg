@@ -493,10 +493,12 @@ describe("SDK-backed tournament routes", () => {
       (await deployOrSubmit(request(`/${tournamentId}/submit`, { ...signed, intent: "join" }), ctx))
         .status,
     ).toBe(200);
+    // The proof time is kept with the address: only proven emails get notices (#444).
+    const verified = { email: "player@gmail.com", emailVerifiedAt: expect.any(Date) };
     expect(mocks.participantUpsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        create: expect.objectContaining({ email: "player@gmail.com" }),
-        update: expect.objectContaining({ email: "player@gmail.com" }),
+        create: expect.objectContaining(verified),
+        update: expect.objectContaining(verified),
       }),
     );
   });
