@@ -57,11 +57,6 @@ const envSchema = z.object({
       .optional(),
   ),
 
-  // Month 2 #443: controlled inboxes that may receive lifecycle notices during
-  // Testnet validation (comma-separated). Empty means no notice is sent; `*`
-  // means every verified recipient. The subscriber reads the same variable.
-  NOTICE_ALLOWLIST: optionalNonEmptyString,
-
   // Optional server-only PostHog query access for private admin activity and aggregate homepage metrics.
   POSTHOG_PERSONAL_API_KEY: optionalNonEmptyString,
   POSTHOG_PROJECT_ID: optionalNonEmptyString,

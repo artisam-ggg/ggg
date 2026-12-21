@@ -6,7 +6,6 @@ const configured = {
   STELLAR_NETWORK: "testnet",
   GMAIL_USER: "sender@gmail.com",
   GMAIL_APP_PASSWORD: "abcd efgh ijkl mnop",
-  NOTICE_ALLOWLIST: "a@gmail.com",
 };
 
 describe("readNoticeConfig (#445)", () => {
@@ -16,14 +15,13 @@ describe("readNoticeConfig (#445)", () => {
       network: "testnet",
       user: "sender@gmail.com",
       pass: "abcdefghijklmnop",
-      allowlist: new Set(["a@gmail.com"]),
       intervalMs: 15_000,
     });
   });
 
-  it("turns sending off, without throwing, when no recipient is allowed", () => {
-    expect(readNoticeConfig({ ...configured, NOTICE_ALLOWLIST: "" })).toEqual({
-      disabled: "NOTICE_ALLOWLIST is empty",
+  it("turns sending off, without throwing, when Gmail is not configured", () => {
+    expect(readNoticeConfig({ ...configured, GMAIL_USER: undefined })).toEqual({
+      disabled: "check GMAIL_USER",
     });
   });
 

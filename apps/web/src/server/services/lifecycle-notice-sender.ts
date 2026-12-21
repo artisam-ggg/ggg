@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from "../../generated/prisma/client";
 import { deliverEmailWith, emailErrorCode, type ProviderSendResult } from "./email-delivery-core";
-import { renderLifecycleNotice, type NoticeAllowlist } from "./lifecycle-notice-content";
+import { renderLifecycleNotice } from "./lifecycle-notice-content";
 
 /**
  * Lifecycle notice delivery (Month 2 #443, #444, #445). The subscriber queues
@@ -9,9 +9,8 @@ import { renderLifecycleNotice, type NoticeAllowlist } from "./lifecycle-notice-
  * own loop, and only ever writes LifecycleNotice and EmailDelivery rows, so an
  * email failure cannot block or roll back a ledger action.
  *
- * - Recipients are checked again at send time: only a verified, confirmed
- *   participant or the verified organizer is emailed. Anyone else is SKIPPED.
- * - Only allowlisted inboxes are emailed. Notices for others stay PENDING.
+ * - Every verified, confirmed participant and verified organizer is emailed.
+ *   Recipients are checked again at send time; anyone else is SKIPPED.
  * - Each notice is claimed before the provider call, so parallel workers never
  *   send it twice. If a worker dies mid-send, the linked EmailDelivery decides:
  *   accepted means SENT, no recorded outcome means FAILED for a person to check.
@@ -48,7 +47,6 @@ export interface SendOptions {
   db: PrismaClient;
   appUrl: string;
   network: string;
-  allowlist: NoticeAllowlist;
   mailer: NoticeMailer;
   limit?: number;
   now?: () => Date;
@@ -92,18 +90,11 @@ async function verifiedRecipient(db: PrismaClient, notice: DueNotice) {
 }
 
 export async function sendDueLifecycleNotices(options: SendOptions): Promise<SendSummary> {
-  const { db, allowlist } = options;
+  const { db } = options;
   const now = options.now ?? (() => new Date());
   const summary: SendSummary = { sent: 0, retrying: 0, failed: 0, skipped: 0 };
-  // Fails closed: with no controlled inboxes configured, nothing is sent.
-  if (allowlist !== "all" && allowlist.size === 0) return summary;
-
   const due = await db.lifecycleNotice.findMany({
-    where: {
-      status: "PENDING",
-      nextAttemptAt: { lte: now() },
-      ...(allowlist === "all" ? {} : { recipient: { in: [...allowlist] } }),
-    },
+    where: { status: "PENDING", nextAttemptAt: { lte: now() } },
     orderBy: { nextAttemptAt: "asc" },
     take: options.limit ?? 20,
     include,

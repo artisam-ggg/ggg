@@ -760,4 +760,9 @@ and the year. Footer test updated.
 **Evidence still to capture:** [d4-evidence.md §4](./d4-evidence.md#4-to-capture)
 (Railway subscriber email variables, then redacted inbox screenshots).
 
+**Follow-up — allowlist removed (requested).** `NOTICE_ALLOWLIST` no longer
+exists: notices go to every verified participant and verified organizer.
+Sending stays off until the subscriber has its Gmail settings. Notices already
+queued are sent on the first run.
+
 **Blockers:** none.

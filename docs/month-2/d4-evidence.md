@@ -84,8 +84,8 @@ polling. `pnpm --filter web notices:send` does one manual run.
 ## 4. To capture
 
 - Set the variables in [baseline.md §4](./baseline.md#4-email-provider-and-sender)
-  on the Railway **subscriber** service, with controlled inboxes in
-  `NOTICE_ALLOWLIST`.
+  on the Railway **subscriber** service. Every verified participant and organizer
+  is emailed from then on, including for notices already queued.
 - Redacted inbox screenshots, one per notice type.
 - Press **Mark received** for those emails, then capture the "Accepted by Gmail"
   list showing both times.
