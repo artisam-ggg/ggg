@@ -39,6 +39,25 @@ existing users, verified join metadata, and verification challenges. Existing
 accounts can continue signing in with their existing username/password. New
 registrations must verify Gmail; login remains username/password based.
 
+## Signup mailbox check
+
+Before a signup code is created or sent, the server asks Gmail's public mail
+server (`gmail-smtp-in.l.google.com`, port 25) whether the address exists. It
+disconnects before sending any message (`server/services/gmail-mailbox.ts`).
+
+- Gmail says the address does not exist or is disabled: signup shows "We
+  couldn't find that Gmail address", and no code is created or sent.
+- Any other answer, a timeout (4 seconds) or a blocked port: the code is sent as
+  before. The emailed code is still the only proof of inbox access.
+- Send limits run first, so the check cannot be used to probe many addresses.
+- Only signup uses it. Tournament join and organizer enrollment do not.
+
+The web host must allow **outbound port 25**. This is separate from port 465,
+which sends the codes. If port 25 is blocked, signup still works but mistyped
+addresses are not caught, each code request takes up to 4 seconds longer, and the
+log shows `Gmail mailbox check was inconclusive`. Test it on the deployed service
+by requesting a signup code for a made-up address.
+
 ## Flow
 
 - Signup: enter username, password, and Gmail; send and verify the emailed code;
