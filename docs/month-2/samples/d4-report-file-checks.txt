@@ -1,5 +1,3 @@
-C:\Users\ramon\AppData\Roaming\Python\Python314\site-packages\openpyxl\styles\stylesheet.py:237: UserWarning: Workbook contains no default style, apply openpyxl's default
-  warn("Workbook contains no default style, apply openpyxl's default")
 
 d4-tournament-report-cancelled.pdf + d4-tournament-report-cancelled.xlsx
   PASS  PDF opens: 5 A4 page(s)

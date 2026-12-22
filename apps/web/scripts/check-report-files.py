@@ -20,6 +20,7 @@ Requires: pip install pypdf openpyxl
 
 import re
 import sys
+import warnings
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -46,6 +47,10 @@ FACT_LABELS = [
 ]
 TRIGGER = re.compile(r"^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]")
 PLAIN_NUMBER = re.compile(r"^[+-]?\d[\d ().-]*$")
+# write-excel-file omits a default cell style; openpyxl warns about it (with a
+# local install path) but opens the file correctly. Keep the output path-free.
+warnings.filterwarnings("ignore", message="Workbook contains no default style")
+
 LONG_ID = re.compile(r"\b(?:[0-9a-f]{64}|[GC][A-Z2-7]{55})\b")
 A4 = (595, 842)
 
