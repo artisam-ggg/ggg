@@ -59,14 +59,14 @@ Index against SOW §4.3: [d3-evidence.md](./d3-evidence.md) (started in #440/#44
 
 ## Deliverable 4: Email notices and reports (#444–#448)
 
-Index against SOW §4.3: [d4-evidence.md](./d4-evidence.md) (started in #444/#445).
+Index against SOW §4.3: [d4-evidence.md](./d4-evidence.md) (started in #444/#445, reports in #446/#447).
 
 - ◐ Redacted notices: confirmed registration, lifecycle update, cancellation / refund availability, results / payout — every type implemented and tested, [synthetic wording samples](./samples/d4-notice-samples.txt) (#444); received-inbox screenshots still to capture
 - ◐ Send-status, dedup, bounded retry and failure-review records — Postgres integration tests and the `/admin/notices` review page (#445); records from the Testnet deployment still to capture
 - ☑ Case: email failure does not block a confirmed ledger action — a confirmed settlement stays unchanged after every email fails to the retry ceiling (#445, `lifecycle-notice-sender.integration.test.ts`)
-- ☐ Populated + empty PDF and .xlsx samples (synthetic data)
-- ☐ Owner / non-owner / anonymous export tests
-- ☐ File-open checks; report dates, counts and totals match; amount precision; long identifiers intact; formula-injection handling
+- ☑ Populated + empty PDF and .xlsx samples (synthetic data) — populated, cancelled-with-refunds and empty pairs in [samples/](./samples/) (#446, [d4-evidence §4](./d4-evidence.md#4-owner-only-tournament-reports-446))
+- ☑ Owner / non-owner / anonymous export tests — owner 200 for populated and empty events; anonymous 401; other organizer, player and admin 403 in both formats (#446, `tournament-report.integration.test.ts`, `report/route.test.ts`); Testnet-deployment captures still to do
+- ◐ File-open checks; report dates, counts and totals match; amount precision; long identifiers intact; formula-injection handling — parity, precision, identifier and injection tests plus an independent pypdf/openpyxl check of all sample files ([output](./samples/d4-report-file-checks.txt)) (#447, [d4-evidence §5](./d4-evidence.md#5-report-integrity-447)); viewer / Excel screenshots still to capture
 - ☐ PR links and CI output
 
 ## Structured validation (#448)

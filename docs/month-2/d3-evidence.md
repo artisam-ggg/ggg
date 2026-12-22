@@ -195,6 +195,10 @@ notices. Pending joins are excluded. It reuses the admin export's PDF and
 Excel code (now `report-kit.ts`): embedded Noto fonts with a CJK fallback,
 long hashes wrapped, a lossless `report.json` inside the PDF, and text-only
 spreadsheet cells, so phone numbers and formula-looking names stay as typed.
+(Update, Dec 22: #446 adds escrow details, results, funding, refunds and
+transaction references, and #447 escapes formula-looking text with a leading
+apostrophe. The D3 samples below are kept as delivered; see
+[d4-evidence §4–§5](./d4-evidence.md#4-owner-only-tournament-reports-446).)
 
 - Samples from a synthetic Testnet-shaped tournament (made-up names, emails,
   wallets and hashes): [PDF](./samples/d3-tournament-report-sample.pdf),
