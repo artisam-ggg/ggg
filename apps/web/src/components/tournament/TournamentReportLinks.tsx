@@ -1,4 +1,4 @@
-/** Month 2 #443: owner-only report downloads. Render only for the tournament's organizer. */
+/** Owner-only report downloads (#443, #446). Render only for the tournament's organizer. */
 export function TournamentReportLinks({ tournamentId }: { tournamentId: string }) {
   const href = (format: "pdf" | "xlsx") =>
     `/api/tournaments/${encodeURIComponent(tournamentId)}/report?format=${format}`;
@@ -8,8 +8,9 @@ export function TournamentReportLinks({ tournamentId }: { tournamentId: string }
         Tournament report
       </h2>
       <p className="mt-1 text-sm text-on-surface-variant">
-        Confirmed participants, ledger events, payouts and notices. Only you can download it.
-        Testnet data only.
+        A dated Testnet snapshot: event and escrow details, every confirmed participant, results,
+        funding and prize pool, payouts, refunds and transaction references. Both files show the
+        same totals. Only you can download it.
       </p>
       <div className="mt-3 flex flex-wrap gap-3">
         <a
