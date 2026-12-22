@@ -1,0 +1,136 @@
+C:\Users\ramon\AppData\Roaming\Python\Python314\site-packages\openpyxl\styles\stylesheet.py:237: UserWarning: Workbook contains no default style, apply openpyxl's default
+  warn("Workbook contains no default style, apply openpyxl's default")
+
+d4-tournament-report-cancelled.pdf + d4-tournament-report-cancelled.xlsx
+  PASS  PDF opens: 5 A4 page(s)
+  PASS  PDF: every page has extractable text
+  PASS  PDF: every page has its page footer
+  PASS  PDF: title metadata
+  PASS  Workbook opens: Participants, Results, Payouts, Funding, Refunds, Ledger events, Transactions, Notices, Summary
+  PASS  Workbook: no formula cells
+  PASS  Workbook: every value is text (no number conversion)
+  PASS  Workbook: formula-looking text is escaped with a leading apostrophe
+  PASS  Workbook: Participants: 3 row(s), header, widths, frozen header
+  PASS  Workbook: Results: 1 row(s), header, widths, frozen header
+  PASS  Workbook: Payouts: 1 row(s), header, widths, frozen header
+  PASS  Workbook: Funding: 2 row(s), header, widths, frozen header
+  PASS  Workbook: Refunds: 2 row(s), header, widths, frozen header
+  PASS  Workbook: Ledger events: 4 row(s), header, widths, frozen header
+  PASS  Workbook: Transactions: 5 row(s), header, widths, frozen header
+  PASS  Workbook: Notices: 1 row(s), header, widths, frozen header
+  PASS  Parity: Testnet snapshot (UTC): 2026-12-23T09:00:00.000Z
+  PASS  Parity: Confirmed participants: 3
+  PASS  Parity: Pending joins (not counted): 0
+  PASS  Parity: Results: 0
+  PASS  Parity: Payouts: 0
+  PASS  Parity: Funding records: 2
+  PASS  Parity: Refunds: 2
+  PASS  Parity: Ledger events: 4
+  PASS  Parity: Transaction references: 5
+  PASS  Parity: Lifecycle notices: 0
+  PASS  Parity: Entry fee: 2.5000000 XLM (25000000 stroops)
+  PASS  Parity: Entry fees collected: 7.5000000 XLM (75000000 stroops)
+  PASS  Parity: Sponsorship funded: 1.0000000 XLM (10000000 stroops)
+  PASS  Parity: Sponsorship returned: 1.0000000 XLM (10000000 stroops)
+  PASS  Parity: Paid out: 0.0000000 XLM (0 stroops)
+  PASS  Parity: Refunded: 5.0000000 XLM (50000000 stroops)
+  PASS  Parity: Prize pool (confirmed): 2.5000000 XLM (25000000 stroops)
+  PASS  Count: Participants sheet rows match 'Confirmed participants' (3)
+  PASS  Count: Results sheet rows match 'Results' (0)
+  PASS  Count: Payouts sheet rows match 'Payouts' (0)
+  PASS  Count: Funding sheet rows match 'Funding records' (2)
+  PASS  Count: Refunds sheet rows match 'Refunds' (2)
+  PASS  Count: Ledger events sheet rows match 'Ledger events' (4)
+  PASS  Count: Transactions sheet rows match 'Transaction references' (5)
+  PASS  Count: Notices sheet rows match 'Lifecycle notices' (0)
+  PASS  Identifiers: 16 distinct 64-char hashes / 56-char addresses intact in both files
+
+d4-tournament-report-empty.pdf + d4-tournament-report-empty.xlsx
+  PASS  PDF opens: 2 A4 page(s)
+  PASS  PDF: every page has extractable text
+  PASS  PDF: every page has its page footer
+  PASS  PDF: title metadata
+  PASS  Workbook opens: Participants, Results, Payouts, Funding, Refunds, Ledger events, Transactions, Notices, Summary
+  PASS  Workbook: no formula cells
+  PASS  Workbook: every value is text (no number conversion)
+  PASS  Workbook: formula-looking text is escaped with a leading apostrophe
+  PASS  Workbook: Participants: 1 row(s), header, widths, frozen header
+  PASS  Workbook: Results: 1 row(s), header, widths, frozen header
+  PASS  Workbook: Payouts: 1 row(s), header, widths, frozen header
+  PASS  Workbook: Funding: 1 row(s), header, widths, frozen header
+  PASS  Workbook: Refunds: 1 row(s), header, widths, frozen header
+  PASS  Workbook: Ledger events: 1 row(s), header, widths, frozen header
+  PASS  Workbook: Transactions: 1 row(s), header, widths, frozen header
+  PASS  Workbook: Notices: 1 row(s), header, widths, frozen header
+  PASS  Parity: Testnet snapshot (UTC): 2026-12-23T09:00:00.000Z
+  PASS  Parity: Confirmed participants: 0
+  PASS  Parity: Pending joins (not counted): 1
+  PASS  Parity: Results: 0
+  PASS  Parity: Payouts: 0
+  PASS  Parity: Funding records: 0
+  PASS  Parity: Refunds: 0
+  PASS  Parity: Ledger events: 0
+  PASS  Parity: Transaction references: 1
+  PASS  Parity: Lifecycle notices: 0
+  PASS  Parity: Entry fee: 5.0000000 XLM (50000000 stroops)
+  PASS  Parity: Entry fees collected: 0.0000000 XLM (0 stroops)
+  PASS  Parity: Sponsorship funded: 0.0000000 XLM (0 stroops)
+  PASS  Parity: Sponsorship returned: 0.0000000 XLM (0 stroops)
+  PASS  Parity: Paid out: 0.0000000 XLM (0 stroops)
+  PASS  Parity: Refunded: 0.0000000 XLM (0 stroops)
+  PASS  Parity: Prize pool (confirmed): 0.0000000 XLM (0 stroops)
+  PASS  Count: Participants sheet rows match 'Confirmed participants' (0)
+  PASS  Count: Results sheet rows match 'Results' (0)
+  PASS  Count: Payouts sheet rows match 'Payouts' (0)
+  PASS  Count: Funding sheet rows match 'Funding records' (0)
+  PASS  Count: Refunds sheet rows match 'Refunds' (0)
+  PASS  Count: Ledger events sheet rows match 'Ledger events' (0)
+  PASS  Count: Transactions sheet rows match 'Transaction references' (1)
+  PASS  Count: Notices sheet rows match 'Lifecycle notices' (0)
+  PASS  Identifiers: 5 distinct 64-char hashes / 56-char addresses intact in both files
+
+d4-tournament-report-populated.pdf + d4-tournament-report-populated.xlsx
+  PASS  PDF opens: 8 A4 page(s)
+  PASS  PDF: every page has extractable text
+  PASS  PDF: every page has its page footer
+  PASS  PDF: title metadata
+  PASS  Workbook opens: Participants, Results, Payouts, Funding, Refunds, Ledger events, Transactions, Notices, Summary
+  PASS  Workbook: no formula cells
+  PASS  Workbook: every value is text (no number conversion)
+  PASS  Workbook: formula-looking text is escaped with a leading apostrophe
+  PASS  Workbook: Participants: 4 row(s), header, widths, frozen header
+  PASS  Workbook: Results: 3 row(s), header, widths, frozen header
+  PASS  Workbook: Payouts: 3 row(s), header, widths, frozen header
+  PASS  Workbook: Funding: 2 row(s), header, widths, frozen header
+  PASS  Workbook: Refunds: 1 row(s), header, widths, frozen header
+  PASS  Workbook: Ledger events: 7 row(s), header, widths, frozen header
+  PASS  Workbook: Transactions: 8 row(s), header, widths, frozen header
+  PASS  Workbook: Notices: 2 row(s), header, widths, frozen header
+  PASS  Parity: Testnet snapshot (UTC): 2026-12-23T09:00:00.000Z
+  PASS  Parity: Confirmed participants: 4
+  PASS  Parity: Pending joins (not counted): 1
+  PASS  Parity: Results: 3
+  PASS  Parity: Payouts: 3
+  PASS  Parity: Funding records: 2
+  PASS  Parity: Refunds: 0
+  PASS  Parity: Ledger events: 7
+  PASS  Parity: Transaction references: 8
+  PASS  Parity: Lifecycle notices: 2
+  PASS  Parity: Entry fee: 5.0000000 XLM (50000000 stroops)
+  PASS  Parity: Entry fees collected: 20.0000000 XLM (200000000 stroops)
+  PASS  Parity: Sponsorship funded: 20.0000001 XLM (200000001 stroops)
+  PASS  Parity: Sponsorship returned: 0.0000000 XLM (0 stroops)
+  PASS  Parity: Paid out: 40.0000001 XLM (400000001 stroops)
+  PASS  Parity: Refunded: 0.0000000 XLM (0 stroops)
+  PASS  Parity: Prize pool (confirmed): 0.0000000 XLM (0 stroops)
+  PASS  Count: Participants sheet rows match 'Confirmed participants' (4)
+  PASS  Count: Results sheet rows match 'Results' (3)
+  PASS  Count: Payouts sheet rows match 'Payouts' (3)
+  PASS  Count: Funding sheet rows match 'Funding records' (2)
+  PASS  Count: Refunds sheet rows match 'Refunds' (0)
+  PASS  Count: Ledger events sheet rows match 'Ledger events' (7)
+  PASS  Count: Transactions sheet rows match 'Transaction references' (8)
+  PASS  Count: Notices sheet rows match 'Lifecycle notices' (2)
+  PASS  Identifiers: 16 distinct 64-char hashes / 56-char addresses intact in both files
+
+All checks passed for 3 report pair(s).

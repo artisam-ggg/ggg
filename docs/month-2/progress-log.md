@@ -29,6 +29,8 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W3 · D5    | Wed Dec 16  | #443  | First lifecycle notice sends, PDF/.xlsx samples, D3 evidence  | ☑ Closed  | `442-443-join-recheck-reports`      |
 | W4 · D1    | Mon Dec 21  | #444  | Transactional notices for registration, lifecycle, refunds, results | ☑ Closed  | `444-445-email-notices-delivery`    |
 | W4 · D2    | Mon Dec 21  | #445  | Notice send-status, dedup, bounded retry, failure review      | ☑ Closed  | `444-445-email-notices-delivery`    |
+| W4 · D3    | Tue Dec 22  | #446  | Owner-only per-tournament PDF and Excel (.xlsx) exports       | ☑ Closed  | `446-447-tournament-reports`        |
+| W4 · D4    | Tue Dec 22  | #447  | Report integrity: parity, precision, identifiers, formula-injection safety | ☑ Closed  | `446-447-tournament-reports`        |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
 
@@ -757,7 +759,7 @@ and the year. Footer test updated.
 
 **PRs:** #474 into `staging`; public mirror artisam #25 into `develop`.
 
-**Evidence still to capture:** [d4-evidence.md §4](./d4-evidence.md#4-to-capture)
+**Evidence still to capture:** [d4-evidence.md §4](./d4-evidence.md#6-to-capture)
 (Railway subscriber email variables, then redacted inbox screenshots).
 
 **Follow-up — allowlist removed (requested).** `NOTICE_ALLOWLIST` no longer
@@ -765,5 +767,51 @@ exists: notices go to every verified participant and verified organizer.
 Sending stays off until the subscriber has its Gmail settings. Organizers
 are no longer emailed for each player who joins, to protect the Gmail sending
 limit. Notices queued before the release are skipped by a migration, not sent.
+
+**Blockers:** none.
+
+### W4 · D3–D4 — #446, #447 (both delivered Tue Dec 22, ahead of the Wed/Thu schedule)
+
+Branch `446-447-tournament-reports` from `staging`. Builds on the first
+owner-only report from #443.
+
+**#446 — Owner-only per-tournament PDF and Excel exports**
+
+- Dated Testnet snapshot. The file name carries the snapshot time
+  (`ggg-tournament-<id>-testnet-2026-12-23T090000Z.pdf`).
+- New sections: event and escrow details (contract, token, organizer and
+  referee wallets, payout split, deadline, deploy transaction), results,
+  confirmed funding, refunds, and every transaction reference once.
+- Participants are read in pages of 500 until the last page, inside one
+  repeatable-read transaction, so every section describes the same moment.
+- Names and emails appear only for the tournament's owner, each email with
+  its verified time. Anonymous requests get 401. Other organizers, players and
+  admins get 403, before any data is read.
+- Synthetic samples (populated, cancelled with refunds, empty) in
+  [samples/](./samples/).
+
+**#447 — Report integrity**
+
+- Both formats are built from one list of facts: snapshot time, record counts
+  and exact totals. That list opens the .xlsx Summary and the PDF header, and
+  it is stored as the PDF keywords.
+- Amounts stay exact: computed in stroops and also shown as a stroop count.
+- Every spreadsheet cell is text, so hashes and IDs are never turned into
+  numbers.
+- Values starting with `= + - @`, tab, CR or LF get a leading apostrophe.
+  Phone numbers are left alone. The admin activity export uses the same rule.
+- "Pending (not confirmed)" marks unconfirmed deployments and deadlines.
+  Pending joins are counted separately.
+- An independent pypdf/openpyxl check opens every sample and compares the two
+  formats: [d4-report-file-checks.txt](./samples/d4-report-file-checks.txt),
+  all checks pass.
+
+**Tests:** web unit 1752/1752 (seeded DB), web integration 156/156 (real
+Postgres 17 + Redis 7, including 1,005 participants across pages); `tsc`,
+ESLint and Prettier clean. Details: [d4-evidence §4–§5](./d4-evidence.md#4-owner-only-tournament-reports-446).
+
+**Evidence still to capture:** [d4-evidence.md §6](./d4-evidence.md#6-to-capture)
+(viewer and Excel screenshots of the samples; owner and refusal downloads on
+the Testnet deployment).
 
 **Blockers:** none.
