@@ -18,6 +18,7 @@ import {
 } from "@/lib/validation/email-verification";
 import type { Prisma } from "@/generated/prisma/client";
 import { sendVerificationEmail } from "./verification-email";
+import { checkGmailMailbox } from "./gmail-mailbox";
 import { emailAlreadyRegistered, gmailAccountExists } from "./account-email";
 
 export class EmailVerificationError extends Error {
@@ -102,6 +103,16 @@ export async function requestEmailVerification(input: EmailVerificationRequest, 
   } catch (error) {
     if (error instanceof EmailVerificationError) throw error;
     unavailable();
+  }
+  // Signup only: catch a mistyped Gmail before a code is created or emailed.
+  // Runs after the limits above, so it cannot be used to probe addresses freely.
+  if (input.purpose === "signup" && (await checkGmailMailbox(input.email)) === "missing") {
+    await redis.del(cooldown).catch(() => {});
+    throw new EmailVerificationError(
+      "GMAIL_NOT_FOUND",
+      "We couldn't find that Gmail address. Check the spelling or use a different Gmail address.",
+      422,
+    );
   }
   const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
   try {

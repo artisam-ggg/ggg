@@ -1,0 +1,125 @@
+=== Player · registration confirmed ===
+To: <redacted controlled inbox>
+Subject: [Testnet] Registration confirmed: Friday Night Fights (sample)
+
+Your entry to Friday Night Fights (sample) is confirmed on the network. You do not need to submit another transaction.
+
+Event: Friday Night Fights (sample)
+Organizer: Sample Esports
+Transaction receipt: https://stellar.expert/explorer/testnet/tx/1111111111111111111111111111111111111111111111111111111111111111
+Tournament page: https://<testnet-app-url>/tournaments/cmsample0000000000000d3rpt
+
+This is a Stellar Testnet notice. Test tokens have no monetary value and this is not a production transaction.
+You received this because you are this tournament's participant on Good Game Guild.
+
+=== Player · cancelled, refund available ===
+To: <redacted controlled inbox>
+Subject: [Testnet] Tournament cancelled: Friday Night Fights (sample)
+
+Friday Night Fights (sample) was cancelled. If you paid an entry fee, claim your refund from the tournament page.
+
+Event: Friday Night Fights (sample)
+Organizer: Sample Esports
+Transaction receipt: https://stellar.expert/explorer/testnet/tx/1111111111111111111111111111111111111111111111111111111111111111
+Tournament page: https://<testnet-app-url>/tournaments/cmsample0000000000000d3rpt
+
+This is a Stellar Testnet notice. Test tokens have no monetary value and this is not a production transaction.
+You received this because you are this tournament's participant on Good Game Guild.
+
+=== Organizer · cancelled ===
+To: <redacted controlled inbox>
+Subject: [Testnet] Tournament cancelled: Friday Night Fights (sample)
+
+The cancellation of Friday Night Fights (sample) is confirmed on the network. Players with paid entries can claim refunds.
+
+Event: Friday Night Fights (sample)
+Organizer: Sample Esports
+Transaction receipt: https://stellar.expert/explorer/testnet/tx/1111111111111111111111111111111111111111111111111111111111111111
+Tournament page: https://<testnet-app-url>/tournaments/cmsample0000000000000d3rpt
+
+This is a Stellar Testnet notice. Test tokens have no monetary value and this is not a production transaction.
+You received this because you are this tournament's organizer on Good Game Guild.
+
+=== Player · refund confirmed ===
+To: <redacted controlled inbox>
+Subject: [Testnet] Refund confirmed: Friday Night Fights (sample)
+
+Your entry-fee refund for Friday Night Fights (sample) is confirmed on the network.
+
+Event: Friday Night Fights (sample)
+Organizer: Sample Esports
+Transaction receipt: https://stellar.expert/explorer/testnet/tx/1111111111111111111111111111111111111111111111111111111111111111
+Tournament page: https://<testnet-app-url>/tournaments/cmsample0000000000000d3rpt
+
+This is a Stellar Testnet notice. Test tokens have no monetary value and this is not a production transaction.
+You received this because you are this tournament's participant on Good Game Guild.
+
+=== Winner · results and payout ===
+To: <redacted controlled inbox>
+Subject: [Testnet] Results confirmed: Friday Night Fights (sample)
+
+The results of Friday Night Fights (sample) are confirmed on the network and you are listed as a winner. The escrow contract sent your payout to the wallet you joined with; the receipt is on the tournament page.
+
+Event: Friday Night Fights (sample)
+Organizer: Sample Esports
+Transaction receipt: https://stellar.expert/explorer/testnet/tx/1111111111111111111111111111111111111111111111111111111111111111
+Tournament page: https://<testnet-app-url>/tournaments/cmsample0000000000000d3rpt
+
+This is a Stellar Testnet notice. Test tokens have no monetary value and this is not a production transaction.
+You received this because you are this tournament's participant on Good Game Guild.
+
+=== Other participant · results ===
+To: <redacted controlled inbox>
+Subject: [Testnet] Results confirmed: Friday Night Fights (sample)
+
+The results of Friday Night Fights (sample) are confirmed on the network. You are not in a paid place this time. The full results are on the tournament page.
+
+Event: Friday Night Fights (sample)
+Organizer: Sample Esports
+Transaction receipt: https://stellar.expert/explorer/testnet/tx/1111111111111111111111111111111111111111111111111111111111111111
+Tournament page: https://<testnet-app-url>/tournaments/cmsample0000000000000d3rpt
+
+This is a Stellar Testnet notice. Test tokens have no monetary value and this is not a production transaction.
+You received this because you are this tournament's participant on Good Game Guild.
+
+=== Organizer · results ===
+To: <redacted controlled inbox>
+Subject: [Testnet] Results confirmed: Friday Night Fights (sample)
+
+The results of Friday Night Fights (sample) are confirmed on the network and payouts were made by the escrow contract.
+
+Event: Friday Night Fights (sample)
+Organizer: Sample Esports
+Transaction receipt: https://stellar.expert/explorer/testnet/tx/1111111111111111111111111111111111111111111111111111111111111111
+Tournament page: https://<testnet-app-url>/tournaments/cmsample0000000000000d3rpt
+
+This is a Stellar Testnet notice. Test tokens have no monetary value and this is not a production transaction.
+You received this because you are this tournament's organizer on Good Game Guild.
+
+=== Organizer · sponsorship confirmed ===
+To: <redacted controlled inbox>
+Subject: [Testnet] Sponsorship confirmed: Friday Night Fights (sample)
+
+A sponsorship contribution to the prize pool of Friday Night Fights (sample) is confirmed on the network.
+
+Event: Friday Night Fights (sample)
+Organizer: Sample Esports
+Transaction receipt: https://stellar.expert/explorer/testnet/tx/1111111111111111111111111111111111111111111111111111111111111111
+Tournament page: https://<testnet-app-url>/tournaments/cmsample0000000000000d3rpt
+
+This is a Stellar Testnet notice. Test tokens have no monetary value and this is not a production transaction.
+You received this because you are this tournament's organizer on Good Game Guild.
+
+=== Organizer · sponsorship returned ===
+To: <redacted controlled inbox>
+Subject: [Testnet] Sponsorship returned: Friday Night Fights (sample)
+
+A sponsorship contribution to Friday Night Fights (sample) was returned to its sponsor on the network.
+
+Event: Friday Night Fights (sample)
+Organizer: Sample Esports
+Transaction receipt: https://stellar.expert/explorer/testnet/tx/1111111111111111111111111111111111111111111111111111111111111111
+Tournament page: https://<testnet-app-url>/tournaments/cmsample0000000000000d3rpt
+
+This is a Stellar Testnet notice. Test tokens have no monetary value and this is not a production transaction.
+You received this because you are this tournament's organizer on Good Game Guild.

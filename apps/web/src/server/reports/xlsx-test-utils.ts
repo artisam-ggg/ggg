@@ -1,6 +1,17 @@
 import { expect } from "vitest";
 import { inflateRawSync } from "node:zlib";
 
+// Node-environment tests (PDF and integration tests) have no DOMParser; take
+// jsdom's. The specifier is a variable because jsdom ships no type declarations.
+const jsdomModule = "jsdom";
+const XmlParser: typeof DOMParser =
+  globalThis.DOMParser ??
+  new (
+    (await import(jsdomModule)) as {
+      JSDOM: new () => { window: { DOMParser: typeof DOMParser } };
+    }
+  ).JSDOM().window.DOMParser;
+
 // Inspect the actual XLSX ZIP contents so a valid but empty workbook cannot pass.
 export function readWorkbook(bytes: Uint8Array) {
   const zip = Buffer.from(bytes);
@@ -24,7 +35,7 @@ export function readWorkbook(bytes: Uint8Array) {
   }
   const xml = (name: string) => {
     expect(files.has(name)).toBe(true);
-    const document = new DOMParser().parseFromString(files.get(name)!, "application/xml");
+    const document = new XmlParser().parseFromString(files.get(name)!, "application/xml");
     expect(document.querySelector("parsererror")).toBeNull();
     return document;
   };

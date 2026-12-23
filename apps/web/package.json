@@ -16,6 +16,7 @@
     "notices:send": "tsx scripts/send-lifecycle-notices.ts",
     "report:samples": "tsx --conditions=react-server scripts/generate-report-samples.ts",
     "e2e": "playwright test",
+    "a11y": "playwright test -c playwright.a11y.config.ts",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "db:generate": "prisma generate"
@@ -70,6 +71,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
     "@vitest/coverage-v8": "4.1.12",
+    "axe-core": "4.13.0",
     "dotenv": "^17.4.2",
     "eslint": "^9.39.4",
     "eslint-config-next": "16.4.1",

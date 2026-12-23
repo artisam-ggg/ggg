@@ -120,13 +120,13 @@ export function TournamentListRow({ t, featured = false }: { t: ListItem; featur
           className="mt-6 flex flex-1 flex-col justify-end"
         >
           {/* HERO PRIZE POOL BANNER (Slot: pool) */}
-          <dl
+          <div
             data-summary-slot="pool"
             className="group/pool relative overflow-hidden rounded-xl border border-acid-yellow/40 bg-acid-yellow/[0.10] p-4.5 shadow-sm transition hover:border-acid-yellow/60 hover:bg-acid-yellow/[0.14]"
           >
             <div className="pointer-events-none absolute -right-6 -bottom-6 h-28 w-28 rounded-full bg-acid-yellow/20 blur-2xl" />
             <div className="relative z-10 flex items-center justify-between gap-3">
-              <div className="min-w-0">
+              <dl className="min-w-0">
                 <dt className="label-caps flex items-center gap-1.5 text-xs font-bold tracking-wider text-acid-yellow">
                   <span>Prize Pool</span>
                   <span className="text-acid-yellow/40" aria-hidden="true">
@@ -139,14 +139,14 @@ export function TournamentListRow({ t, featured = false }: { t: ListItem; featur
                 <dd className="data-mono mt-1.5 text-3xl font-black tracking-tight text-acid-yellow sm:text-4xl">
                   {formatAmount(t.pool)} {t.asset}
                 </dd>
-              </div>
+              </dl>
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-acid-yellow/40 bg-acid-yellow/20 text-acid-yellow shadow-inner">
                 <svg className="h-6 w-6" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94A5.01 5.01 0 0 0 11 15.9V19H7v2h10v-2h-4v-3.1a5.01 5.01 0 0 0 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z" />
                 </svg>
               </div>
             </div>
-          </dl>
+          </div>
 
           {/* SECONDARY METRICS (Slots: collected, paid-out, participants) */}
           <div className="mt-3.5 grid grid-cols-3 gap-2.5 rounded-xl border border-outline-variant/40 bg-surface-container-lowest/60 p-3.5">

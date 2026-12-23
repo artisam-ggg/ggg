@@ -31,10 +31,16 @@ describe("XLSX report contents", () => {
     const [activity, summary] = readWorkbook(bytes);
     expect(activity!.name).toBe("Activity");
     expect(summary!.name).toBe("Summary");
-    expect(activity!.rows).toEqual([
-      reportColumns.map(([, label]) => label),
-      ...sample.items.map((item) => reportColumns.map(([key]) => item[key] ?? "")),
-    ]);
+    expect(activity!.rows).toEqual(
+      [
+        reportColumns.map(([, label]) => label),
+        ...sample.items.map((item) => reportColumns.map(([key]) => item[key] ?? "")),
+      ].map((row, index) =>
+        // #447: a formula-looking value is kept as visible literal text with a leading apostrophe.
+        index === 1 ? row.map((value) => (value.startsWith("=") ? `'${value}` : value)) : row,
+      ),
+    );
+    expect(activity!.rows[1]![4]).toBe(`'=HYPERLINK("https://example.com","test")`);
     expect(activity!.document.querySelector("pane")?.getAttribute("state")).toBe("frozen");
     expect(activity!.document.querySelectorAll("f, hyperlink")).toHaveLength(0);
     expect(summary!.rows).toContainEqual(["Exported records", "12"]);

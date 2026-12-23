@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronDown, Search, SlidersHorizontal } from "lucide-react";
 import { requireUser } from "@/lib/auth-guards";
@@ -15,6 +16,8 @@ import {
 } from "@/lib/validation/tournament";
 import { TournamentListRow } from "@/components/tournament/TournamentListRow";
 import { TimeZoneField } from "@/components/tournament/TimeZoneField";
+
+export const metadata: Metadata = { title: "Organizer dashboard" };
 
 const STATUS_OPTIONS = [
   { value: "DRAFT", label: "Draft" },
@@ -162,7 +165,7 @@ export default async function TournamentsPage({ searchParams }: PageProps) {
       {/* Header Panel with Navigation Actions */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b border-outline-variant/70 pb-6">
         <div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-[32px] font-bold -tracking-[0.02em] text-on-surface">
               Tournaments
             </h1>

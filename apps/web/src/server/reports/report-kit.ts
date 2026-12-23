@@ -31,15 +31,36 @@ const cellText = (value: ReportValue) =>
   value === null || value === undefined ? "" : String(value);
 
 /**
+ * Characters that make a spreadsheet treat a cell as a formula or command
+ * when it is retyped, pasted, or saved as CSV: = + - @, tab, CR and LF, and
+ * their full-width forms (Month 2 #447, OWASP "CSV injection").
+ */
+const FORMULA_TRIGGER = /^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/;
+/** A plain signed number or phone number such as "+1 (555) 010-0000". It cannot call anything. */
+const PLAIN_NUMBER = /^[+-]?\d[\d ().-]*$/;
+
+/**
+ * Spreadsheet-safe literal text. A value starting with a formula trigger gets
+ * a leading apostrophe, so it stays visible text and is never evaluated,
+ * even after it is copied out of its explicit text cell. Plain numbers and
+ * phone numbers are left as typed. Exported for tests and the PDF parity check.
+ */
+export function spreadsheetText(value: ReportValue): string {
+  const text = cellText(value);
+  return FORMULA_TRIGGER.test(text) && !PLAIN_NUMBER.test(text) ? `'${text}` : text;
+}
+
+/**
  * Data sheets first (so previews open on records), then a Summary sheet.
  * Every data cell is an explicit text cell: leading zeros, full hashes,
- * phone numbers and formula-looking input stay as typed, with no formulas or
- * external links created.
+ * long numeric identifiers and exact amounts stay as typed, with no formulas
+ * or external links created. Formula-looking input is also escaped
+ * (`spreadsheetText`), so it stays literal if copied out of the workbook.
  */
 export async function createTableWorkbook(workbook: ReportWorkbook): Promise<Uint8Array> {
   const summary: SheetData = [
     [{ value: workbook.title, fontSize: 20, fontWeight: "bold", columnSpan: 2 }],
-    ...workbook.summary.map(([label, value]) => [label, value ?? ""]),
+    ...workbook.summary.map(([label, value]) => [spreadsheetText(label), spreadsheetText(value)]),
   ];
   const styledSummary: SheetData = summary.map((row, index) =>
     row.map((cell) => {
@@ -71,7 +92,7 @@ export async function createTableWorkbook(workbook: ReportWorkbook): Promise<Uin
       header,
       ...table.rows.map((row, index) =>
         table.columns.map((_, column) => ({
-          value: cellText(row[column]),
+          value: spreadsheetText(row[column]),
           type: String,
           format: "@",
           wrap: true,
@@ -166,6 +187,8 @@ export interface RecordsPdf {
   /** Muted lines under the title. */
   headerLines: string[];
   sections: RecordsPdfSection[];
+  /** Optional PDF document metadata (Subject and Keywords). */
+  metadata?: { subject?: string; keywords?: string[] };
   /** Original data attached as report.json (lossless, including Unicode). */
   attachment: { data: unknown; description: string };
 }
@@ -210,6 +233,9 @@ export async function createRecordsPdf(doc: RecordsPdf): Promise<Uint8Array> {
   pdf.setTitle(doc.title);
   pdf.setAuthor("GGG");
   pdf.setCreationDate(new Date(doc.generatedAt));
+  pdf.setModificationDate(new Date(doc.generatedAt));
+  if (doc.metadata?.subject) pdf.setSubject(doc.metadata.subject);
+  if (doc.metadata?.keywords) pdf.setKeywords(doc.metadata.keywords);
   const width = 595.28,
     height = 841.89,
     margin = 42;

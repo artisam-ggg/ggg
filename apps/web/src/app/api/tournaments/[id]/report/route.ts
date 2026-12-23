@@ -15,9 +15,17 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Month 2 #443: owner-only tournament report, `?format=pdf` or `?format=xlsx`.
- * Signed-in organizer only, and only for their own tournament (403 otherwise).
+ * Owner-only tournament report, `?format=pdf` or `?format=xlsx` (#443, #446).
+ * Signed in, and only for the caller's own tournament: anonymous requests get
+ * 401, everyone else 403 (other organizers, players and admins alike), before
+ * any participant data is read. The file name carries the Testnet snapshot
+ * time, which is the same inside both formats (#447).
  */
+function snapshotFileName(id: string, generatedAt: string, format: "pdf" | "xlsx"): string {
+  const stamp = generatedAt.replace(/\.\d{3}Z$/, "Z").replaceAll(":", "");
+  return `ggg-tournament-${id}-testnet-${stamp}.${format}`;
+}
+
 export async function GET(
   req: Request,
   ctx: { params: Promise<{ id: string }> },
@@ -45,7 +53,7 @@ export async function GET(
               format === "pdf"
                 ? "application/pdf"
                 : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "Content-Disposition": `attachment; filename="ggg-tournament-${report.tournament.id}-${report.generatedAt.slice(0, 10)}.${format}"`,
+            "Content-Disposition": `attachment; filename="${snapshotFileName(report.tournament.id, report.generatedAt, format)}"`,
             "X-Content-Type-Options": "nosniff",
           },
         });

@@ -16,6 +16,12 @@ asserting on the SSE-propagated UI:
 > and live RPC/Horizon — none of which exist in CI/sandbox. They are an
 > **operator acceptance** task, not a CI gate.
 
+> **Updated for Month 2 (#448).** Both specs now create a Listed 60/30/10 event
+> and join with email verification. The demo path also covers discovery and
+> owner-only reports, and the cancel path ends with a claimed refund. They write
+> a verification code to the app's database, so they need its `DATABASE_URL` and
+> `CSRF_SECRET`. Use a test database. Chip labels below are the Phase 6 ones.
+
 ---
 
 ## Prerequisites

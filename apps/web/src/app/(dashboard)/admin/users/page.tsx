@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-guards";
 import { listUsers } from "@/server/services/admin";
 import { adminUserListQuerySchema } from "@/lib/validation/admin";
 import { Pagination } from "@/components/admin/Pagination";
 import { DateRangeFields } from "@/components/admin/DateRangeFields";
+
+export const metadata: Metadata = { title: "Admin accounts" };
 
 interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -112,7 +115,11 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
         </Link>
       </form>
 
-      <section aria-label="User list" className="mt-8 overflow-x-auto">
+      <section
+        aria-label="User list"
+        tabIndex={0}
+        className="mt-8 overflow-x-auto focus-visible:outline-2 focus-visible:outline-primary"
+      >
         <table className="w-full min-w-[540px]">
           <thead>
             <tr className="label-caps text-left text-on-surface-variant">

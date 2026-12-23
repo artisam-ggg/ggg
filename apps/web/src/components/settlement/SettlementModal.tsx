@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef } from "react";
 import { AlertTriangle } from "lucide-react";
+import { useModalFocus } from "@/lib/use-modal-focus";
 
 type ModalPhase = "signing" | "submitting" | "error";
 
@@ -17,16 +19,21 @@ const phaseLabel: Record<ModalPhase, string> = {
 };
 
 export function SettlementModal({ open, phase, errorMessage }: SettlementModalProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  useModalFocus(panel, open, phase);
+
   if (!open) return null;
 
   const isError = phase === "error";
 
   return (
     <div
+      ref={panel}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={isError ? "Settlement failed" : "Finalizing payouts"}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/85 backdrop-blur-md"
+      className="outline-none fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/85 backdrop-blur-md"
     >
       {/* Acid spinning ring — hidden on error; respects prefers-reduced-motion via global CSS */}
       {!isError && (

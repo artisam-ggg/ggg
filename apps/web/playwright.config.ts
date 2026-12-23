@@ -1,12 +1,13 @@
+import "dotenv/config";
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/global-setup.ts",
-  timeout: 120_000, // matches the SPEC §15 sub-two-minute happy path
+  timeout: 300_000, // several confirmed Testnet transactions per spec
   expect: { timeout: 30_000 },
-  fullyParallel: false, // shared Testnet contracts must not race
-  workers: 1,
+  fullyParallel: false,
+  workers: 2, // each spec has its own contract and wallets (see global-setup.ts)
   retries: 0,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {

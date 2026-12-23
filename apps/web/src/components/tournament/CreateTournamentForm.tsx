@@ -757,7 +757,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
         </div>
       )}
       <div
-        className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(22rem,2fr)]"
+        className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(22rem,2fr)]"
         data-testid="create-tournament-grid"
       >
         <div>
@@ -795,7 +795,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
           </div>
 
           {/* Public discovery (#439) */}
-          <fieldset className="mt-6" aria-describedby="visibility-help">
+          <fieldset className="mt-6 min-w-0" aria-describedby="visibility-help">
             <legend className={labelClass}>Public discovery</legend>
             <div className="grid gap-3 sm:grid-cols-2">
               {(
@@ -923,7 +923,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
           </div>
           {/* Entry Fee + Asset */}
           <div className="mt-6 grid grid-cols-3 gap-4">
-            <div className="col-span-2">
+            <div className="col-span-2 min-w-0">
               <label className={labelClass} htmlFor="entryFee">
                 Entry Fee ({asset})
               </label>
@@ -1030,7 +1030,7 @@ export function CreateTournamentForm({ expectedPassphrase }: CreateTournamentFor
           </div>
 
           {/* Prize Split */}
-          <fieldset className="mt-8 border-t border-outline-variant pt-6">
+          <fieldset className="mt-8 min-w-0 border-t border-outline-variant pt-6">
             <legend className="pr-3 text-lg font-semibold text-on-surface">Prize Split (%)</legend>
             <div className="mb-4 w-full">
               <label className={labelClass} htmlFor="distributionMode">

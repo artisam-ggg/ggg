@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth-guards";
 import { env } from "@/lib/env";
 import { CreateTournamentForm } from "@/components/tournament/CreateTournamentForm";
+
+export const metadata: Metadata = { title: "Create a tournament" };
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;

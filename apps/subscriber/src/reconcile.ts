@@ -95,6 +95,7 @@ export async function applyEvent(
           name: submission?.name ?? null,
           contactNumber: submission?.contactNumber ?? null,
           email: submission?.email ?? null,
+          emailVerifiedAt: submission?.emailVerifiedAt ?? null,
           joinTxHash: evt.txHash,
           ...(submittedAt && { joinedAt: submittedAt }),
         },
@@ -102,7 +103,9 @@ export async function applyEvent(
           joinTxHash: evt.txHash,
           ...(submission?.name ? { name: submission.name } : {}),
           ...(submission?.contactNumber ? { contactNumber: submission.contactNumber } : {}),
-          ...(submission?.email ? { email: submission.email } : {}),
+          ...(submission?.email
+            ? { email: submission.email, emailVerifiedAt: submission.emailVerifiedAt }
+            : {}),
           ...(submittedAt && { joinedAt: submittedAt }),
         },
       });

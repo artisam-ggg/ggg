@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signAndSubmit } from "@/lib/wallet";
 import { SubmitStateModal } from "@/components/ui/SubmitStateModal";
@@ -17,6 +17,15 @@ export function CancelButton({
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
 
+  // Going back removes the focused button, so return focus to where it started.
+  const trigger = useRef<HTMLButtonElement>(null);
+  const dismissed = useRef(false);
+  useEffect(() => {
+    if (phase !== "idle" || !dismissed.current) return;
+    dismissed.current = false;
+    trigger.current?.focus();
+  }, [phase]);
+
   const isPending = phase === "signing" || phase === "submitting";
 
   function handleInitiate() {
@@ -25,6 +34,7 @@ export function CancelButton({
   }
 
   function handleDismiss() {
+    dismissed.current = true;
     setPhase("idle");
     setError(null);
   }
@@ -67,6 +77,7 @@ export function CancelButton({
     <>
       {phase === "idle" && (
         <button
+          ref={trigger}
           type="button"
           onClick={handleInitiate}
           data-testid="cancel-button"
@@ -100,6 +111,7 @@ export function CancelButton({
             <button
               type="button"
               onClick={handleDismiss}
+              autoFocus
               disabled={isPending}
               className="label-caps rounded-lg border-2 border-outline px-4 py-2 text-on-surface disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-outline"
             >

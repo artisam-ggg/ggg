@@ -1,7 +1,12 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { env } from "@/lib/env";
 import { getCurrentUser } from "@/lib/auth-guards";
-import { getTournamentDetail, getOrganizerParticipants } from "@/server/services/tournaments";
+import {
+  getOrganizerParticipants,
+  getTournamentDetail,
+  getTournamentName,
+} from "@/server/services/tournaments";
 import { StatusChip } from "@/components/tournament/StatusChip";
 import { TournamentCover } from "@/components/tournament/TournamentCover";
 import { SettlementDeadline } from "@/components/tournament/SettlementDeadline";
@@ -28,6 +33,16 @@ import {
 import { BackButton } from "@/components/ui/BackButton";
 
 export const revalidate = 0;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  // A failed title lookup must not take the page down with it.
+  const name = await getTournamentName((await params).id).catch(() => null);
+  return { title: name ?? "Tournament" };
+}
 
 export default async function TournamentDetailPage({
   params,

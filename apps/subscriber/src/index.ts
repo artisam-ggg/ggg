@@ -2,6 +2,7 @@ import "dotenv/config";
 import { prisma } from "./db";
 import { pollTournament } from "./poller";
 import { env } from "./env";
+import { startNotices } from "./notices";
 
 /**
  * One poll pass over every tournament that still needs on-chain reconciliation.
@@ -56,10 +57,13 @@ async function main(): Promise<void> {
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
   console.log("[subscriber] started");
+  // Emails run beside the ledger loop, never inside it.
+  const notices = startNotices(() => running);
   while (running) {
     await tick();
     await new Promise((r) => setTimeout(r, env.POLL_INTERVAL_MS));
   }
+  await notices;
   await prisma.$disconnect();
   console.log("[subscriber] stopped");
 }

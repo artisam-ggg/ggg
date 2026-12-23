@@ -4,6 +4,8 @@ Predeclared in #429. Each deliverable's evidence feeds the Chapter Lead's
 verification checklist (SOW §6.2). Fill in links as issues close, and redact
 personal data (emails, names, contact numbers) before public sharing.
 
+Overall status and SOW §6.2 inputs: [evidence-index.md](./evidence-index.md).
+
 Legend: ☐ not started · ◐ partial · ☑ present
 
 ## Sprint setup (#429)
@@ -59,16 +61,20 @@ Index against SOW §4.3: [d3-evidence.md](./d3-evidence.md) (started in #440/#44
 
 ## Deliverable 4: Email notices and reports (#444–#448)
 
-- ☐ Redacted notices: confirmed registration, lifecycle update, cancellation / refund availability, results / payout
-- ☐ Send-status, dedup, bounded retry and failure-review records
-- ☐ Case: email failure does not block a confirmed ledger action
-- ☐ Populated + empty PDF and .xlsx samples (synthetic data)
-- ☐ Owner / non-owner / anonymous export tests
-- ☐ File-open checks; report dates, counts and totals match; amount precision; long identifiers intact; formula-injection handling
-- ☐ PR links and CI output
+Index against SOW §4.3: [d4-evidence.md](./d4-evidence.md) (started in #444/#445, reports in #446/#447).
+
+- ◐ Redacted notices: confirmed registration, lifecycle update, cancellation / refund availability, results / payout — every type implemented and tested, [synthetic wording samples](./samples/d4-notice-samples.txt) (#444); received-inbox screenshots still to capture
+- ◐ Send-status, dedup, bounded retry and failure-review records — Postgres integration tests and the `/admin/notices` review page (#445); records from the Testnet deployment still to capture
+- ☑ Case: email failure does not block a confirmed ledger action — a confirmed settlement stays unchanged after every email fails to the retry ceiling (#445, `lifecycle-notice-sender.integration.test.ts`)
+- ☑ Populated + empty PDF and .xlsx samples (synthetic data) — populated, cancelled-with-refunds and empty pairs in [samples/](./samples/) (#446, [d4-evidence §4](./d4-evidence.md#4-owner-only-tournament-reports-446))
+- ☑ Owner / non-owner / anonymous export tests — owner 200 for populated and empty events; anonymous 401; other organizer, player and admin 403 in both formats (#446, `tournament-report.integration.test.ts`, `report/route.test.ts`); Testnet-deployment captures still to do
+- ◐ File-open checks; report dates, counts and totals match; amount precision; long identifiers intact; formula-injection handling — parity, precision, identifier and injection tests plus an independent pypdf/openpyxl check of all sample files ([output](./samples/d4-report-file-checks.txt)) (#447, [d4-evidence §5](./d4-evidence.md#5-report-integrity-447)); viewer / Excel screenshots still to capture
+- ◐ PR links and CI output — #474, #476 (#444, #445), #478 (#446, #447); #448 PR in the [progress log](./progress-log.md); local regression in [evidence-index.md](./evidence-index.md#regression-run-dec-23-2026)
 
 ## Structured validation (#448)
 
-- ☐ ≥ 3 first-time players and ≥ 3 organizers ran the [predeclared script](./validation-task-script.md)
+- ☐ ≥ 3 first-time players and ≥ 3 organizers ran the [predeclared script](./validation-task-script.md) — no session run yet; empty record ready in [validation-results.md](./validation-results.md)
 - ☐ Anonymized results, blockers, feedback, decisions, fixes, retests or justified deferrals
 - ☐ Agreed Testnet release revision recorded for acceptance
+- ☑ Desktop, phone and 320 px accessibility checks across D1–D4, with fixes — [accessibility-review.md](./accessibility-review.md); a screen-reader pass is still to do
+- ☑ Full regression on the #448 code, with confirmed Testnet journeys — [evidence-index.md](./evidence-index.md)
