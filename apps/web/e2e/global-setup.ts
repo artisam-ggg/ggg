@@ -12,18 +12,32 @@ async function fund(kp: Keypair) {
 }
 
 /**
- * Funds the fixture keypairs (organizer, referee, three players) via Friendbot
- * once per run and persists them to .e2e/keys.json for the wallet fixture.
+ * Funds the fixture keypairs via Friendbot once per run. Each spec has its own
+ * organizer, referee and players, so both can run at once without two
+ * transactions racing for one account's sequence number. Keys are saved to
+ * .e2e/keys.json for the wallet fixture.
  * These are throwaway Testnet accounts — no mainnet value.
  */
 export default async function globalSetup() {
-  const roles = ["organizer", "referee", "player1", "player2", "player3"] as const;
+  const roles = [
+    "organizer",
+    "referee",
+    "player1",
+    "player2",
+    "player3",
+    "cancelOrganizer",
+    "cancelReferee",
+    "cancelPlayer1",
+    "cancelPlayer2",
+  ] as const;
   const keys: Record<string, { public: string; secret: string }> = {};
-  for (const role of roles) {
-    const kp = Keypair.random();
-    await fund(kp);
-    keys[role] = { public: kp.publicKey(), secret: kp.secret() };
-  }
+  await Promise.all(
+    roles.map(async (role) => {
+      const kp = Keypair.random();
+      await fund(kp);
+      keys[role] = { public: kp.publicKey(), secret: kp.secret() };
+    }),
+  );
   mkdirSync(".e2e", { recursive: true });
   writeFileSync(".e2e/keys.json", JSON.stringify(keys, null, 2));
 }

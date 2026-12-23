@@ -17,7 +17,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Discover tournaments — GGG",
+  title: "Discover tournaments",
   description: "Browse listed Testnet tournaments that are open for joining.",
 };
 

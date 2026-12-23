@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { PlayerParticipations } from "@/components/tournament/PlayerParticipations";
 import { env } from "@/lib/env";
+
+export const metadata: Metadata = { title: "My tournaments" };
 
 export default function ParticipationsPage() {
   return (

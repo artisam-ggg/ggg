@@ -28,7 +28,8 @@ export function QrTile({ value, size = 180 }: QrTileProps) {
         role="img"
         aria-label="Tournament join QR — scan to open GGG and join with a wallet"
       >
-        <QRCodeSVG value={value} size={size} level="M" />
+        {/* The wrapper carries the name; the SVG has its own img role and no title. */}
+        <QRCodeSVG value={value} size={size} level="M" aria-hidden="true" />
       </div>
     </a>
   );

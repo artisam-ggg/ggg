@@ -9,6 +9,7 @@ import { participantEmailSchema } from "@/lib/validation/tournament";
 import { EmailVerificationControls } from "@/components/auth/EmailVerificationControls";
 import type { VerifiedEmail } from "@/lib/validation/email-verification";
 import type { WalletTransport } from "@/lib/wallet";
+import { useModalFocus } from "@/lib/use-modal-focus";
 import { JoinSteps } from "./JoinSteps";
 
 export type JoinConnectResult = { status: "ready"; address: string } | { status: "closed" };
@@ -98,6 +99,8 @@ export function JoinParticipantModal({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, isSubmitting, connecting, onClose]);
+
+  useModalFocus(panel, open, step);
 
   if (!open) return null;
 
@@ -193,7 +196,8 @@ export function JoinParticipantModal({
     >
       <div
         ref={panel}
-        className="relative w-full max-w-[390px] sm:max-w-[420px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[88vh] overflow-y-auto overscroll-contain rounded-2xl border border-outline-variant/80 bg-surface p-4 sm:p-5 shadow-2xl kinetic-glass flex flex-col"
+        tabIndex={-1}
+        className="outline-none relative w-full max-w-[390px] sm:max-w-[420px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[88vh] overflow-y-auto overscroll-contain rounded-2xl border border-outline-variant/80 bg-surface p-4 sm:p-5 shadow-2xl kinetic-glass flex flex-col"
       >
         {/* Header Bar */}
         <div className="flex items-start justify-between gap-3 pb-2 border-b border-outline-variant/30">
@@ -385,6 +389,8 @@ export function JoinParticipantModal({
                 </div>
                 <input
                   id={nameId}
+                  aria-invalid={touchedName && !isNameValid}
+                  aria-describedby={`${nameId}-help`}
                   type="text"
                   required
                   autoFocus
@@ -397,16 +403,23 @@ export function JoinParticipantModal({
                   placeholder="e.g. ShadowStriker99"
                   maxLength={50}
                   disabled={isSubmitting}
-                  className={`milled-input mt-1 w-full rounded-lg h-9 px-3 text-base sm:text-xs text-on-surface placeholder:text-on-surface-variant/40 focus:border-acid-yellow focus:outline-none transition-all ${
+                  className={`milled-input mt-1 w-full rounded-lg h-9 px-3 text-base sm:text-xs text-on-surface placeholder:text-on-surface-variant/70 focus:border-acid-yellow focus:outline-none transition-all ${
                     touchedName && !isNameValid ? "border-error focus:border-error" : ""
                   }`}
                 />
                 {touchedName && !isNameValid && nameValidation.error ? (
-                  <p role="alert" className="mt-1 text-[11px] text-error font-medium leading-tight">
+                  <p
+                    id={`${nameId}-help`}
+                    role="alert"
+                    className="mt-1 text-[11px] text-error font-medium leading-tight"
+                  >
                     {nameValidation.error}
                   </p>
                 ) : (
-                  <p className="mt-1 text-[10px] text-on-surface-variant/70 leading-tight">
+                  <p
+                    id={`${nameId}-help`}
+                    className="mt-1 text-[10px] text-on-surface-variant/70 leading-tight"
+                  >
                     Public display name on tournament dashboard.
                   </p>
                 )}
@@ -428,6 +441,8 @@ export function JoinParticipantModal({
                 </div>
                 <input
                   id={contactId}
+                  aria-invalid={touchedContact && !isContactValid}
+                  aria-describedby={`${contactId}-help`}
                   type="text"
                   required
                   value={contactNumber}
@@ -439,16 +454,23 @@ export function JoinParticipantModal({
                   placeholder="e.g. +1 555-0199 or @telegram"
                   maxLength={30}
                   disabled={isSubmitting}
-                  className={`milled-input mt-1 w-full rounded-lg h-9 px-3 text-base sm:text-xs text-on-surface placeholder:text-on-surface-variant/40 focus:border-acid-yellow focus:outline-none transition-all ${
+                  className={`milled-input mt-1 w-full rounded-lg h-9 px-3 text-base sm:text-xs text-on-surface placeholder:text-on-surface-variant/70 focus:border-acid-yellow focus:outline-none transition-all ${
                     touchedContact && !isContactValid ? "border-error focus:border-error" : ""
                   }`}
                 />
                 {touchedContact && !isContactValid && contactValidation.error ? (
-                  <p role="alert" className="mt-1 text-[11px] text-error font-medium leading-tight">
+                  <p
+                    id={`${contactId}-help`}
+                    role="alert"
+                    className="mt-1 text-[11px] text-error font-medium leading-tight"
+                  >
                     {contactValidation.error}
                   </p>
                 ) : (
-                  <p className="mt-1 text-[10px] text-on-surface-variant/70 leading-tight">
+                  <p
+                    id={`${contactId}-help`}
+                    className="mt-1 text-[10px] text-on-surface-variant/70 leading-tight"
+                  >
                     Phone, WhatsApp, or handle for match coordination.
                   </p>
                 )}
@@ -479,7 +501,7 @@ export function JoinParticipantModal({
                   disabled={isSubmitting}
                   aria-invalid={touchedEmail && !emailValidation.success}
                   aria-describedby={`${emailId}-help`}
-                  className={`milled-input mt-1 w-full rounded-lg h-9 px-3 text-base sm:text-xs text-on-surface placeholder:text-on-surface-variant/40 focus:border-acid-yellow focus:outline-none transition-all ${touchedEmail && !emailValidation.success ? "border-error focus:border-error" : ""}`}
+                  className={`milled-input mt-1 w-full rounded-lg h-9 px-3 text-base sm:text-xs text-on-surface placeholder:text-on-surface-variant/70 focus:border-acid-yellow focus:outline-none transition-all ${touchedEmail && !emailValidation.success ? "border-error focus:border-error" : ""}`}
                 />
                 <p
                   id={`${emailId}-help`}

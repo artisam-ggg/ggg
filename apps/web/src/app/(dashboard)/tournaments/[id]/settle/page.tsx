@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { env } from "@/lib/env";
 import { getTournamentDetail } from "@/server/services/tournaments";
 import { SettlementConsole } from "@/components/settlement/SettlementConsole";
+
+export const metadata: Metadata = { title: "Settle tournament" };
 
 interface SettlePageProps {
   params: Promise<{ id: string }>;

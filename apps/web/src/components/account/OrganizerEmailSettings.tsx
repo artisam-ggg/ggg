@@ -73,7 +73,7 @@ export function OrganizerEmailSettings({ email, emailVerifiedAt }: Props) {
 
       {current.email && current.emailVerifiedAt ? (
         <p className="text-sm text-on-surface">
-          <span className="font-semibold">{current.email}</span>{" "}
+          <span className="font-semibold wrap-anywhere">{current.email}</span>{" "}
           <span className="text-primary">· verified</span>
         </p>
       ) : (

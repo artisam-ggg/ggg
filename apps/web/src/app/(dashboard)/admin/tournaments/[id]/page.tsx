@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth-guards";
@@ -6,6 +7,8 @@ import { TournamentEditForm } from "@/components/admin/TournamentEditForm";
 import { TournamentCancelButton } from "@/components/admin/TournamentCancelButton";
 import { Pagination } from "@/components/admin/Pagination";
 import { adminTournamentDetailQuerySchema } from "@/lib/validation/admin";
+
+export const metadata: Metadata = { title: "Admin tournament details" };
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -125,7 +128,11 @@ export default async function AdminTournamentDetailPage({
           ))}
         </dl>
       </section>
-      <section aria-label="Participant details" className="mt-8 overflow-x-auto">
+      <section
+        aria-label="Participant details"
+        tabIndex={0}
+        className="mt-8 overflow-x-auto focus-visible:outline-2 focus-visible:outline-primary"
+      >
         <h2 className="mb-4 text-lg font-semibold text-on-surface">Participant details</h2>
         <table className="w-full min-w-[1200px] table-fixed text-left text-sm text-on-surface">
           <thead>
@@ -173,7 +180,11 @@ export default async function AdminTournamentDetailPage({
         hasNext={tournament.hasMoreParticipants}
         label="Participants"
       />
-      <section aria-label="Payout transactions" className="mt-8 overflow-x-auto">
+      <section
+        aria-label="Payout transactions"
+        tabIndex={0}
+        className="mt-8 overflow-x-auto focus-visible:outline-2 focus-visible:outline-primary"
+      >
         <h2 className="mb-4 text-lg font-semibold text-on-surface">Payout transactions</h2>
         <table className="w-full min-w-[900px] table-fixed text-left text-sm text-on-surface">
           <thead>

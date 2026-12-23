@@ -119,7 +119,12 @@ export function OrganizerParticipantRoster({
           No participants match your search query.
         </p>
       ) : (
-        <div className="mt-4 overflow-x-auto">
+        <div
+          role="region"
+          aria-label="Participant contact details"
+          tabIndex={0}
+          className="mt-4 overflow-x-auto focus-visible:outline-2 focus-visible:outline-primary"
+        >
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-outline-variant text-[11px] uppercase tracking-wider text-on-surface-variant">
