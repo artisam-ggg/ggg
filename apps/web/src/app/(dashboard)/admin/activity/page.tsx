@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-guards";
 import { getAdminActivity } from "@/server/services/admin-activity";
@@ -9,6 +10,8 @@ import {
 import { ActivityFilters } from "@/components/admin/ActivityFilters";
 import { ReportExportButtons } from "@/components/admin/ReportExportButtons";
 import { Pagination } from "@/components/admin/Pagination";
+
+export const metadata: Metadata = { title: "Admin activity" };
 
 const sources = [
   ["wallets", "Wallet signups"],

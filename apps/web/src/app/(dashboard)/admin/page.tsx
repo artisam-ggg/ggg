@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth-guards";
 import { getAdminOverview } from "@/server/services/admin";
 import Link from "next/link";
@@ -6,6 +7,8 @@ import { adminActivityQuerySchema } from "@/lib/validation/admin-activity";
 import { ReportExportButtons } from "@/components/admin/ReportExportButtons";
 import { Pagination } from "@/components/admin/Pagination";
 import { adminOverviewQuerySchema } from "@/lib/validation/admin";
+
+export const metadata: Metadata = { title: "Admin" };
 
 export default async function AdminPage({
   searchParams = Promise.resolve({}),

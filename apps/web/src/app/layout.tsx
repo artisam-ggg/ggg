@@ -11,7 +11,8 @@ import { SiteFooter } from "@/components/layout/SiteFooter";
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
-  title: "GGG — Good Game Guild",
+  // Each page sets its own title; "%s" is replaced with it (WCAG 2.4.2).
+  title: { default: "GGG — Good Game Guild", template: "%s — GGG" },
   description: "Trustless tournament prize-escrow protocol on Stellar Soroban.",
 };
 

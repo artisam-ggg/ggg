@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth-guards";
@@ -7,6 +8,8 @@ import { ResetPasswordButton } from "@/components/admin/ResetPasswordButton";
 import { DeleteUserButton } from "@/components/admin/DeleteUserButton";
 import { Pagination } from "@/components/admin/Pagination";
 import { adminListQuerySchema } from "@/lib/validation/admin";
+
+export const metadata: Metadata = { title: "Admin account details" };
 
 interface PageProps {
   params: Promise<{ id: string }>;

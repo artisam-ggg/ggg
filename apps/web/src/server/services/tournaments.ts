@@ -1010,6 +1010,12 @@ export async function buildSponsorship(
   return savePrepared(id, built);
 }
 
+/** The public name alone, for the page title. Reads no on-chain state. */
+export async function getTournamentName(id: string): Promise<string | null> {
+  const row = await prisma.tournament.findUnique({ where: { id }, select: { name: true } });
+  return row?.name ?? null;
+}
+
 export async function getTournamentDetail(id: string) {
   const t = await prisma.tournament.findUnique({
     where: { id },

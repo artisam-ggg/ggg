@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef } from "react";
 import { CheckCircle2, AlertTriangle } from "lucide-react";
+import { useModalFocus } from "@/lib/use-modal-focus";
 
 type Phase = "idle" | "signing" | "submitting" | "success" | "error";
 
@@ -28,6 +30,9 @@ const phaseAriaLabel: Record<Phase, string> = {
 };
 
 export function SubmitStateModal({ open, phase, message, onClose }: SubmitStateModalProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  useModalFocus(panel, open, phase);
+
   if (!open) return null;
 
   const label = message ?? phaseLabel[phase];
@@ -35,10 +40,12 @@ export function SubmitStateModal({ open, phase, message, onClose }: SubmitStateM
 
   return (
     <div
+      ref={panel}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={phaseAriaLabel[phase]}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/80 backdrop-blur-md"
+      className="outline-none fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/80 backdrop-blur-md"
     >
       {/* Spinner — hidden on success/error, respects prefers-reduced-motion via globals.css */}
       {!isDone && (

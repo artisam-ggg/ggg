@@ -31,6 +31,7 @@ Calendar: [baseline.md §1a](./baseline.md#1a-sprint-calendar) · Evidence:
 | W4 · D2    | Mon Dec 21  | #445  | Notice send-status, dedup, bounded retry, failure review      | ☑ Closed  | `444-445-email-notices-delivery`    |
 | W4 · D3    | Tue Dec 22  | #446  | Owner-only per-tournament PDF and Excel (.xlsx) exports       | ☑ Closed  | `446-447-tournament-reports`        |
 | W4 · D4    | Tue Dec 22  | #447  | Report integrity: parity, precision, identifiers, formula-injection safety | ☑ Closed  | `446-447-tournament-reports`        |
+| W4 · D5    | Wed Dec 23  | #448  | Validation, accessibility and regression pass, evidence close-out | ◐ Sessions pending | `448-validation-a11y-evidence` |
 
 ## Week 1 — Deliverable 1: Onboarding and account access
 
@@ -815,3 +816,31 @@ ESLint and Prettier clean. Details: [d4-evidence §4–§5](./d4-evidence.md#4-o
 the Testnet deployment).
 
 **Blockers:** none.
+
+### W4 · D5 — #448 Accessibility, regression and evidence close-out (Wed Dec 23, ahead of its Fri slot)
+
+**Done**
+
+- Accessibility suite (`pnpm --filter web a11y`): axe A/AA rules, keyboard,
+  titles and reflow on 19 D1–D4 pages at desktop, phone and 320 px. Nine
+  defects fixed: [accessibility-review.md](./accessibility-review.md).
+- The two Testnet specs now cover Month 2: Listed 60/30/10 event → discovery →
+  verified joins → settlement → owner-only reports, and cancel → refund claim.
+  Both pass with confirmed transactions.
+- `axios` and `es-toolkit` overridden to clear two new high audit findings.
+- [evidence-index.md](./evidence-index.md): Month 2 index, SOW §6.2 inputs,
+  regression results and Testnet references.
+
+**Tests:** web unit 1757, web integration 156, subscriber 40, SDK 131, contract
+88, accessibility 154, Testnet journeys 2; all pass.
+
+**PRs:** #480 into `staging`.
+
+**Not done — #448 stays open**
+
+- The six validation sessions (3 first-time players, 3 organizers). The empty
+  record is [validation-results.md](./validation-results.md).
+- The agreed release revision, inbox samples and Testnet URL screenshots.
+- A screen-reader pass.
+
+**Blockers:** none for code. The sessions need participants.

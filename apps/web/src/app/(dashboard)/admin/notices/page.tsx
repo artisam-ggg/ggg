@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth-guards";
 import { noticeListQuerySchema, type NoticeView } from "@/lib/validation/notice-review";
 import { listNotices, type NoticeListItem } from "@/server/services/notice-review";
 import { NoticeActions } from "@/components/admin/NoticeActions";
 import { Pagination } from "@/components/admin/Pagination";
+
+export const metadata: Metadata = { title: "Email notices" };
 
 const TAKE = 25;
 const views: [NoticeView, string][] = [

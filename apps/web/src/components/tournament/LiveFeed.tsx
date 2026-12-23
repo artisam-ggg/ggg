@@ -40,9 +40,14 @@ export function LiveFeed() {
       <div className="flex items-center gap-3">
         {/* acid-yellow LIVE badge */}
         <span
-          className="label-caps rounded-sm bg-acid-yellow px-2 py-0.5 text-surface motion-safe:animate-pulse motion-reduce:animate-none"
+          className="label-caps inline-flex items-center gap-1.5 rounded-sm bg-acid-yellow px-2 py-0.5 text-surface"
           aria-label="Live"
         >
+          {/* Only the dot pulses: fading the text drops it below 4.5:1 contrast. */}
+          <span
+            aria-hidden="true"
+            className="size-1.5 rounded-full bg-surface motion-safe:animate-pulse"
+          />
           LIVE
         </span>
         <h2 className="text-sm font-semibold text-on-surface">Live activity</h2>

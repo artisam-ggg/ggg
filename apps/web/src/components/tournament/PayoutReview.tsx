@@ -78,7 +78,12 @@ export function PayoutReview({
       <p className="data-mono mt-2 text-xs text-on-surface-variant" data-testid="payout-vector">
         distribution_bps: [{distributionBps.join(", ")}]
       </p>
-      <div className="mt-3 overflow-x-auto">
+      <div
+        role="region"
+        aria-label="Payout amounts"
+        tabIndex={0}
+        className="mt-3 overflow-x-auto focus-visible:outline-2 focus-visible:outline-primary"
+      >
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="text-xs text-on-surface-variant">

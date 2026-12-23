@@ -152,6 +152,7 @@ export function MobileWalletPrompt() {
                   size={200}
                   level="M"
                   marginSize={4}
+                  aria-hidden="true"
                   className="h-auto max-w-full"
                 />
               </div>
