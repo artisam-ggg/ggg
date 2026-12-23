@@ -834,6 +834,8 @@ the Testnet deployment).
 **Tests:** web unit 1757, web integration 156, subscriber 40, SDK 131, contract
 88, accessibility 154, Testnet journeys 2; all pass.
 
+**PRs:** #480 into `staging`.
+
 **Not done — #448 stays open**
 
 - The six validation sessions (3 first-time players, 3 organizers). The empty
