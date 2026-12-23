@@ -5,7 +5,7 @@ const baseURL = process.env.APP_URL ?? "http://localhost:3100";
 
 /**
  * Month 2 #448: accessibility checks for the D1–D4 pages. Needs a running
- * production build and a local throwaway database (see docs/verification/a11y.md).
+ * production build and a local throwaway database (see docs/month-2/accessibility-review.md).
  * Unlike e2e/, it uses no wallet, Friendbot or Testnet transaction.
  */
 export default defineConfig({

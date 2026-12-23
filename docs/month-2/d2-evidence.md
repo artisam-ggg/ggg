@@ -18,7 +18,7 @@ Legend: ☑ evidence in repo · ◐ code and tests in repo, manual capture still
 | 2 | Anonymous / non-owner access fails | ☑ | [§2](#2-authorization-434-435) |
 | 3 | Presets, Custom payout inputs, draft restore/clear, 1–10 ranks and 10,000 BPS validation pass | ☑ | [§3](#3-payout-presets-436) |
 | 4 | The signing review matches the SDK vector | ☑ | [§4](#4-pre-signing-payout-review-437) |
-| 5 | …and confirmed Testnet deployment/settlement evidence | ◐ | [§5](#5-testnet-references-438): Standard 60/30/10 reproduces a confirmed Testnet settlement exactly. **To capture:** a fresh deployment from the new review screen on the Testnet URL |
+| 5 | …and confirmed Testnet deployment/settlement evidence | ◐ | [§5](#5-testnet-references-438): Standard 60/30/10 reproduces a confirmed Testnet settlement exactly. A fresh Standard deployment from the review screen settled exactly as shown (#448, [evidence-index.md](./evidence-index.md#testnet-journeys-on-this-code)). **To capture:** the same on the Testnet URL |
 | — | Lifecycle notices begin (SOW §5.1 Week 2) | ☑ | [§6](#6-lifecycle-notice-queue-438) |
 
 ## 1. Dashboard search, filters, sorting, pagination (#434, #435)

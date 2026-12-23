@@ -1,13 +1,28 @@
 # Deliverable 4 Evidence Index: Email Notices and Reports
 
 Started with #444 and #445 (Week 4 · Days 1–2), reports added with #446 and
-#447 (Days 3–4). #448 completes it. This page
+#447 (Days 3–4), criteria table and regression added with #448 (Day 5). This page
 is the D4 entry for the Chapter Lead's verification checklist (SOW §6.2). Items
 marked **to capture** need a person with a controlled inbox and are not yet
 evidence.
 
 Testnet only. Nothing here is production traction. Redact emails and wallet
 addresses before sharing anything outside the team.
+
+## SOW §4.3 pass criteria → evidence
+
+☑ evidence in repo · ◐ code and tests in repo, manual capture still owed
+
+| # | D4 pass criterion | Status | Evidence |
+| - | ----------------- | ------ | -------- |
+| 1 | Controlled inboxes receive confirmed registration and lifecycle notices | ◐ | Sending is tested; **no received notice has been captured yet** ([§6](#6-to-capture)) |
+| 2 | Correct recipients, privacy, deduplication, bounded retries, failure review | ☑ | [§1–§3](#1-transactional-notices-444) |
+| 3 | Provider acceptance recorded separately from receipt | ☑ | [§2](#2-delivery-deduplication-retry-and-review-445) |
+| 4 | Owners download PDF and .xlsx for populated and empty events; others are refused | ☑ | [§4](#4-owner-only-tournament-reports-446) |
+| 5 | Same snapshot, records, exact amounts, counts and totals in both formats | ☑ | [§5](#5-report-integrity-447) |
+| 6 | Files open with readable pages, usable columns, safe text, pending labels, whole identifiers | ◐ | [§5](#5-report-integrity-447), checked by script; viewer screenshots still to capture |
+
+Regression results: [evidence-index.md](./evidence-index.md#regression-run-dec-23-2026).
 
 ## 1. Transactional notices (#444)
 

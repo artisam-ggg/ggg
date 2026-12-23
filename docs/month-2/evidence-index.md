@@ -1,0 +1,70 @@
+# Month 2 Evidence Index
+
+Entry point for the Chapter Lead's review (SOW §6). **Testnet only. Nothing here
+shows production use or user growth.** Status on Wed Dec 23, 2026.
+
+## Summary for the SOW §6.2 checklist
+
+The builder's suggested status. The Chapter Lead decides.
+
+| Deliverable | Suggested | In place | Still missing |
+| ----------- | --------- | -------- | ------------- |
+| [D1: Onboarding and account access](./d1-evidence.md) | Partial | Readiness, verification, enrollment, reset and session tests; keyboard and phone-size checks | Redacted inbox samples; readiness and enrollment screenshots on the Testnet URL |
+| [D2: Organizer dashboard and payout review](./d2-evidence.md) | Partial | Owner-only, filter, sort and payout tests; a 60/30/10 deployment and settlement matching the review | Dashboard and preset screenshots on the Testnet URL |
+| [D3: Public tournament discovery](./d3-evidence.md) | Partial | Eligibility and privacy tests; discovery to confirmed Testnet join | Screenshots or demo on the Testnet URL |
+| [D4: Email notices and reports](./d4-evidence.md) | Partial | Recipient, dedup, retry, failure and report tests; sample files | Redacted notices from a real inbox; delivery records from the Testnet deployment; file-viewer screenshots |
+| [Structured validation](./validation-results.md) | **Missing** | Predeclared script and an empty record | All six sessions: 3 first-time players and 3 organizers |
+
+## Release revision
+
+SOW §4.3 is judged on an **agreed** Testnet release revision.
+
+| Field | Value |
+| ----- | ----- |
+| Candidate | The `staging` commit that merges #448 (record the hash here) |
+| Deployed to the Testnet URL | ☐ Not recorded |
+| Agreed by the Chapter Lead (name, date) | ☐ Pending |
+
+## Regression run (Dec 23, 2026)
+
+Run locally on the #448 code, on Windows with Postgres 17 and Redis 7.
+
+| Suite | Result |
+| ----- | ------ |
+| Web unit and component | 1757 passed |
+| Web integration (real Postgres and Redis) | 156 passed |
+| Subscriber | 40 passed |
+| Escrow SDK | 131 passed |
+| Contract (`cargo test`) | 88 passed |
+| Accessibility ([review](./accessibility-review.md)) | 154 passed, 21 skipped by design |
+| Testnet journeys (below) | 2 passed |
+| Typecheck, ESLint, Prettier, production build | Clean |
+| `pnpm audit --audit-level high` | No high or critical; 20 moderate, 2 low |
+
+## Testnet journeys on this code
+
+Automated, with test wallets funded by Friendbot. The app ran locally against
+the real Testnet. The transactions are real. Two things were replaced: the
+wallet popup by a test signer, and the outgoing verification email by a known
+code. This is regression evidence, **not** user validation and not proof that an
+inbox received a message.
+
+| Path | Contract | Transactions |
+| ---- | -------- | ------------ |
+| Listed 60/30/10 event: found in discovery, 3 verified joins, settled | [`CBGH6XZP…4ILR`](https://stellar.expert/explorer/testnet/contract/CBGH6XZP4WFKWYVYN4OQC3HVHFRLJHEC3O234R7H7YUNPEFCUEKB4ILR) | deploy [`4303520f…e4a5`](https://stellar.expert/explorer/testnet/tx/4303520f5139cb9c668ef42d23575ffd9872b87fbc561e51f2f9d93d84b5e4a5) · joins [`887cc2de…33cb`](https://stellar.expert/explorer/testnet/tx/887cc2de98663b2998dc6aacfc4233396570b999baf15fb8635ea6f4ec2633cb), [`2dbfcc73…447d`](https://stellar.expert/explorer/testnet/tx/2dbfcc73c59002e8bf9df2aa99cb4a9fd5a0230a2f12ee0fb816782f6089447d), [`53bde378…53c3`](https://stellar.expert/explorer/testnet/tx/53bde378286ef9621b87a96957af988c144390fc5f6a8cf6570dc92941b753c3) · settlement [`e5ebad9f…131c`](https://stellar.expert/explorer/testnet/tx/e5ebad9f347a625f6af817ecfff48b77a757432d431ab1c46430d633f727131c) |
+| Cancellation and refund claim | [`CCTFX3Z7…V2Z7`](https://stellar.expert/explorer/testnet/contract/CCTFX3Z7VFU7B76ISI5OKR275TILHCFCOWJ5ACJ3KRU34VX5U5FTV2Z7) | deploy [`11ae0eda…6d5e`](https://stellar.expert/explorer/testnet/tx/11ae0eda1ccfda54579b8683d90aa9ef8fb86ed1f9557e705caef846e46d6d5e) · joins [`8d627a47…9c50`](https://stellar.expert/explorer/testnet/tx/8d627a47b6e99058e347b8290552e93edb64a4003744248345d38545a3159c50), [`64f1873c…3b28`](https://stellar.expert/explorer/testnet/tx/64f1873ca4cf5ce6203a9f5126ecbb878fc2f45fde374486f869b94592dd3b28) · cancel [`13542714…288a`](https://stellar.expert/explorer/testnet/tx/135427149fcc4f78cb9cc73e5fe1e7be36014afc0767528a02f706751080288a) · refund [`e82e0a5e…217f`](https://stellar.expert/explorer/testnet/tx/e82e0a5ea8c0a6e62a144b3054a391f95e3a69647cb96f94af054e98d4fb217f) |
+
+The settlement paid 1.8, 0.9 and 0.3 XLM from the 3 XLM pool, the same as the
+pre-signing review. The run also confirmed that the owner gets both report
+formats (signed out: 401, another organizer: 403) and that the event leaves
+discovery once finished. Specs: `apps/web/e2e/demo-path.spec.ts` and
+`cancel-refund.spec.ts`.
+
+## Before submission
+
+1. Deploy the candidate to the Testnet URL and record its revision above.
+2. Run the six sessions and fill in [validation-results.md](./validation-results.md).
+3. Fix or defer each blocker, with a reason, and retest.
+4. Capture the items under "Still missing". Redact names, emails, contact
+   numbers and wallet addresses before sharing.
+5. Complete the open rows in [baseline.md §1](./baseline.md) with the Chapter Lead.

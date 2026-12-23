@@ -18,7 +18,7 @@ Legend: ☑ evidence in repo · ◐ code and tests in repo, manual capture still
 | 1 | Anonymous visitors see organizer names and can search/filter/sort/paginate by the specified fields | ◐ | [§2](#2-discovery-page-441). **To capture:** `/discover` screenshots on the Testnet URL |
 | 2 | Unlisted, draft, full, expired, finished, cancelled and unconfirmed deployments are excluded, including API requests | ☑ | [§1](#1-public-directory-api-440) |
 | 3 | Unlisted direct links work and public responses omit contacts | ☑ | Direct links: #439 ([progress log](./progress-log.md#w3--d1--439-listedunlisted-choice-at-creation-and-organizer-public-name)). Contacts: [§1](#1-public-directory-api-440) |
-| 4 | Filtered discovery → verified email → confirmed Testnet join, with correct disconnected, wrong-network, stale-eligibility, pending and failed states | ◐ | [§3](#3-join-time-eligibility-recheck-442). **To capture:** a Testnet join tx reference and demo recording |
+| 4 | Filtered discovery → verified email → confirmed Testnet join, with correct disconnected, wrong-network, stale-eligibility, pending and failed states | ◐ | [§3](#3-join-time-eligibility-recheck-442). Automated discovery-to-join run with confirmed Testnet joins: #448, [evidence-index.md](./evidence-index.md#testnet-journeys-on-this-code). **To capture:** a person doing it on the Testnet URL, recorded |
 | 5 | Negative checks: Unlisted visibility, expired/full events, ineligible join attempts | ☑ | [§1](#1-public-directory-api-440), [§3](#3-join-time-eligibility-recheck-442) |
 | 6 | First lifecycle notice and first PDF/.xlsx report samples (early previews for D4) | ◐ | [§4](#4-first-notices-and-report-samples-443). **To capture:** redacted inbox screenshot of a real Testnet notice |
 
