@@ -41,12 +41,13 @@ Run locally on the #448 code, on Windows with Postgres 17 and Redis 7.
 | Typecheck, ESLint, Prettier, production build | Clean |
 | `pnpm audit --audit-level high` | No high or critical; 20 moderate, 2 low |
 
-**Open: CI is red on "Verify escrow SDK package".** That step installs the packed
-SDK on its own, where our `axios` override does not apply. The latest
-`@stellar/stellar-sdk` (17.5.0) still requires exactly `axios` 1.20.0, which has
-a high advisory (GHSA-6746-99mh-37fc). The web app uses the fixed version. The
-SDK package is unchanged by #448, and CI skips the later app steps when this one
-fails, so the app results above are from the local run only.
+**Known exception: the escrow SDK package.** Our `axios` override does not apply
+when the SDK is installed on its own. The latest `@stellar/stellar-sdk` (17.5.0)
+still requires exactly `axios` 1.20.0, which has a high advisory
+(GHSA-6746-99mh-37fc). CI temporarily allows that one advisory in
+`scripts/audit-sdk-package.mjs`; any other high or critical finding still fails.
+People who install the SDK still get the affected version. Remove the exception
+once Stellar updates. The web app uses the fixed version.
 
 ## Testnet journeys on this code
 

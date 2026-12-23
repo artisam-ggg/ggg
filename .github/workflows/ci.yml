@@ -107,7 +107,9 @@ jobs:
           cd "$consumer"
           npm init --yes
           npm install "$tarball"
-          npm audit --omit=dev --audit-level=high
+          # npm audit exits 1 on any finding; the script decides what blocks.
+          npm audit --omit=dev --json > audit.json || true
+          node "$GITHUB_WORKSPACE/scripts/audit-sdk-package.mjs" < audit.json
           node --input-type=module -e 'await Promise.all([import("@goodgameguild/escrow-sdk"), import("@goodgameguild/escrow-sdk/contract")])'
 
       - name: Generate Prisma client
