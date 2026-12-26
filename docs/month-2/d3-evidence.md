@@ -18,7 +18,7 @@ Legend: ☑ evidence in repo · ◐ code and tests in repo, manual capture still
 | 1 | Anonymous visitors see organizer names and can search/filter/sort/paginate by the specified fields | ☑ | [§2](#2-discovery-page-441), with `/discover` captures from the Testnet URL |
 | 2 | Unlisted, draft, full, expired, finished, cancelled and unconfirmed deployments are excluded, including API requests | ☑ | [§1](#1-public-directory-api-440) |
 | 3 | Unlisted direct links work and public responses omit contacts | ☑ | Direct links: #439 ([progress log](./progress-log.md#w3--d1--439-listedunlisted-choice-at-creation-and-organizer-public-name)). Contacts: [§1](#1-public-directory-api-440) |
-| 4 | Filtered discovery → verified email → confirmed Testnet join, with correct disconnected, wrong-network, stale-eligibility, pending and failed states | ◐ | [§3](#3-join-time-eligibility-recheck-442). Automated discovery-to-join run with confirmed Testnet joins: #448, [evidence-index.md](./evidence-index.md#testnet-journeys-on-this-code). **To capture:** a person doing it on the Testnet URL, recorded |
+| 4 | Filtered discovery → verified email → confirmed Testnet join, with correct disconnected, wrong-network, stale-eligibility, pending and failed states | ☑ | [§3](#3-join-time-eligibility-recheck-442). Automated discovery-to-join run with confirmed Testnet joins: #448, [evidence-index.md](./evidence-index.md#testnet-journeys-on-this-code). A tester did it on the Testnet URL, recorded ([§3](#3-join-time-eligibility-recheck-442)), join [`0ef4bb79…3422`](https://stellar.expert/explorer/testnet/tx/0ef4bb79c9610f57f9e47bdb88905f010794efbc8e7c0da36d59fc86dcbe3422) |
 | 5 | Negative checks: Unlisted visibility, expired/full events, ineligible join attempts | ☑ | [§1](#1-public-directory-api-440), [§3](#3-join-time-eligibility-recheck-442) |
 | 6 | First lifecycle notice and first PDF/.xlsx report samples (early previews for D4) | ☑ | [§4](#4-first-notices-and-report-samples-443), with a redacted screenshot of a received Testnet notice |
 
@@ -165,13 +165,30 @@ from the database, never from the page the player opened:
   - `join-eligibility.integration.test.ts` (Postgres 17): open, Unlisted (joinable,
     absent from the directory), full, expired, cancelled, unknown, and a place
     taken after the page was loaded.
-- **To capture on the Testnet URL:** browse `/discover` with a filter → open a
-  tournament → verify a controlled Gmail → approve in Varial → confirmed join.
-  Record the join tx hash (Stellar Expert link) here and keep the recording in
-  the private evidence folder.
+- **Recorded on the Testnet URL by a tester (Dec 19, 2026):** [tester T4, video 2](https://www.loom.com/share/ca433eb7369f48e38735e17d57b9ff8e).
+  Filters are applied and cleared from about 2:30 to 4:10. The join runs from about 5:20
+  to 6:10: `/discover` → Test 9 Tourna → player details → Varial connected → emailed code →
+  approval in Varial → "Registration confirmed".
+  - Tournament: [Test 9 Tourna](https://beta.app.ggg.quest/tournaments/cmxrdi0fl000i15ms4xwyeg9t),
+    contract [`CBL5PGIQ…2RUF`](https://stellar.expert/explorer/testnet/contract/CBL5PGIQLRLAO7P2KRTCGX5DFX2NRVPRIR2NLOS552TQJS2WWM6H2RUF).
+  - Join: [`0ef4bb79…3422`](https://stellar.expert/explorer/testnet/tx/0ef4bb79c9610f57f9e47bdb88905f010794efbc8e7c0da36d59fc86dcbe3422),
+    successful, 11:15:45 UTC. It is the only join on this contract, and its wallet matches the recording.
+  - The filters were cleared before this tournament was opened from the full list.
 - A full tournament showing "Full — registration closed", from a tester (Dec 17):
   [`from-testers/d3-full-registration-closed.png`](https://drive.google.com/file/d/1o6C5iMjpzSyQS7MTiE8yXIhF2IKLPK6_/view) in the [evidence folder](https://drive.google.com/drive/folders/1sW7nv_fetTwDcUFnjI5eNy0vmEpgK2Ct),
   under `Testing Captures`.
+
+### Tester recordings, Week 3
+
+Two testers followed the Week 3 guide.
+
+| Tester | Date | Recording |
+| ------ | ---- | --------- |
+| T3 | Dec 17 | [9 videos, by guide part](https://www.loom.com/share/folder/5ae1bb38279d48eaaed98a6dba535758) |
+| T4 | Dec 19 | [video 1, 9 min](https://www.loom.com/share/42b10ddd9df24b37b649dd11fa6fc846) · [video 2, 7 min](https://www.loom.com/share/ca433eb7369f48e38735e17d57b9ff8e) |
+
+The recordings are unedited and show the testers' own screens. All six testers
+agreed to share them. Feedback: [validation-results.md](./validation-results.md#tester-sessions).
 
 ## 4. First notices and report samples (#443)
 

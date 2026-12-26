@@ -14,9 +14,19 @@ The builder's suggested status. The Chapter Lead decides.
 | ----------- | --------- | -------- | ------------- |
 | [D1: Onboarding and account access](./d1-evidence.md) | Partial | Readiness, verification, enrollment, reset and session tests; keyboard and phone-size checks; readiness, keyboard, throttled resend, enrollment, reset sign-out and redacted email captures on the Testnet URL | Email accepted/received record; unenrolled-organizer count |
 | [D2: Organizer dashboard and payout review](./d2-evidence.md) | Partial | Owner-only, filter, sort and payout tests; Standard, Winner takes all and Custom settlements on the Testnet URL matching their reviews; dashboard captures | The agreed release revision (below) |
-| [D3: Public tournament discovery](./d3-evidence.md) | Partial | Eligibility and privacy tests; discovery to confirmed Testnet join; `/discover` captures and a received notice on the Testnet URL | Recording of a person going from discovery to a confirmed join, with its transaction link |
+| [D3: Public tournament discovery](./d3-evidence.md) | Partial | Eligibility and privacy tests; discovery to confirmed Testnet join; [recording of a tester](./d3-evidence.md#3-join-time-eligibility-recheck-442) going from discovery to a confirmed join; `/discover` captures and a received notice on the Testnet URL | The agreed release revision (below) |
 | [D4: Email notices and reports](./d4-evidence.md) | Partial | Recipient, dedup, retry, failure and report tests; sample files; redacted notices received in real inboxes, with accepted and received times; sample PDFs and workbooks opened; report refused to another organizer | A failed notice from a separate test deployment |
-| [Structured validation](./validation-results.md) | **Missing** | Predeclared script and an empty record | All six sessions: 3 first-time players and 3 organizers |
+| [Structured validation](./validation-results.md) | Partial | Six [tester sessions](./validation-results.md#tester-sessions) on the live site, with recordings and feedback; predeclared script | Which testers were first-time players or organizers; task results from the script; a decision on each reported problem |
+
+## Tester recordings
+
+Unedited, shared with the testers' permission.
+
+| Weeks | Deliverables | Recordings |
+| ----- | ------------ | ---------- |
+| 1–2 | D1, D2 | T1: [video, 51 min](https://www.loom.com/share/9bf455b3399f4697a3503e40857d5789) · T2: [video](https://drive.google.com/file/d/1CVb17eGzZvxaNEmf36Hgk-NPnk7uB3dW/view) |
+| 3 | D3 | T3: [9 videos, by guide part](https://www.loom.com/share/folder/5ae1bb38279d48eaaed98a6dba535758) · T4: [video 1, 9 min](https://www.loom.com/share/42b10ddd9df24b37b649dd11fa6fc846) · [video 2, 7 min](https://www.loom.com/share/ca433eb7369f48e38735e17d57b9ff8e) |
+| 4 | D4 | T5: [video](https://drive.google.com/file/d/1ZdR2ANCSq8HUha49f3q52qZ4ty2GCleA/view) · T6: [14 videos](https://www.loom.com/share/folder/641732d311804216a77780aec7b41765) |
 
 ## Release revision
 
@@ -74,7 +84,7 @@ discovery once finished. Specs: `apps/web/e2e/demo-path.spec.ts` and
 ## Before submission
 
 1. Deploy the candidate to the Testnet URL and record its revision above.
-2. Run the six sessions and fill in [validation-results.md](./validation-results.md).
+2. Record each tester's role and the open results in [validation-results.md](./validation-results.md).
 3. Fix or defer each blocker, with a reason, and retest.
 4. Capture the items under "Still missing". Redact names, emails, contact
    numbers and wallet addresses before sharing.
