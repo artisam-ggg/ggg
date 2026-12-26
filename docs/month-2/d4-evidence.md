@@ -241,6 +241,16 @@ eight notices: [`admin-run/d4-admin-notices-accepted-received-1.png`](https://dr
 | Signed-out request refused | [`d4-report-signed-out-refusal-desktop.png`](https://drive.google.com/file/d/1RDzi6619NmAvTv-gzMaV-toZgMOhLaKa/view) |
 | Another organizer refused, HTTP 403 for PDF and Excel (Dec 26). The line marked "Capture note" was added to the page by the capture script | `guided-run-2/d4-report-refused-other-organizer-*`: [pdf](https://drive.google.com/file/d/1yT9579RGpcRm1wXNfy36K7LuTB5C-UHQ/view) · [xlsx](https://drive.google.com/file/d/1usbsHZOpQTeuDThn-YYyCD2X5txOkGdX/view) |
 
+**Tester recordings, Week 4.** Two testers followed the Week 4 guide, on notices and reports.
+
+| Tester | Date | Recording |
+| ------ | ---- | --------- |
+| T5 | Dec 24 | [video](https://drive.google.com/file/d/1ZdR2ANCSq8HUha49f3q52qZ4ty2GCleA/view) |
+| T6 | Dec 24 | [14 videos](https://www.loom.com/share/folder/641732d311804216a77780aec7b41765) |
+
+The recordings are unedited and show the testers' own screens, including email addresses. All six testers
+agreed to share them. Feedback: [validation-results.md](./validation-results.md#tester-sessions).
+
 **To capture**
 
 - A forced failure (for example, a wrong app password on a test deployment): the

@@ -193,3 +193,16 @@ under `Testing Captures/guided-run`.
 | Standard 60/30/10: form, review, Stellar Expert contract, settlement review, final result | `d2-standard-*`: [contract stellar expert](https://drive.google.com/file/d/1YO5DPkFuzTcTBN2A0a1Nbt_ypUMNUZ0E/view) · [deployed](https://drive.google.com/file/d/19XJ1nWYlcQ8kfZGqSClhZag1VMvPlsRY/view) · [final result](https://drive.google.com/file/d/1tmhzHjBMWtGsMMxyRcVXG1wAASbcCgPl/view) · [form and review](https://drive.google.com/file/d/1oHpkBAwjz0yqLPhK3xwnbY3tJ2v9eS1p/view) · [join player 2](https://drive.google.com/file/d/1rwbYCmF6WdbNjGbTOiudsu9bDkUNVCfF/view) · [join player 3](https://drive.google.com/file/d/1l6Pn018yorr-b7I95yJUyuFaG51Gj16H/view) · [review before deploy](https://drive.google.com/file/d/1mNFxqbi8Lvp7cbALIeu2iBAP55c9T4XA/view) · [settlement review](https://drive.google.com/file/d/1jnreJwg_O5Va-sJ4UKmGAddlzFcDftvY/view) |
 | Winner takes all: the same steps | `d2-wta-*`: [contract stellar expert](https://drive.google.com/file/d/1jyd6DetglBnyjqE0ARc-iW04sKDHfggl/view) · [final result](https://drive.google.com/file/d/1fFsQVDZh1W9HSkVv3_br2TZf4vBOQ-mq/view) · [form and review](https://drive.google.com/file/d/101lt_nglx3DvFn9qGzBOwYUV3FF0n8V5/view) · [review before deploy](https://drive.google.com/file/d/1sopESAcR06MySjsjIi07nyyAhHAoz0sh/view) · [settlement review](https://drive.google.com/file/d/1PT3qodad6_YgdMlm2WncaHtR3SNOiPpK/view) in `Testing Captures/guided-run-2` |
 | Custom 70/30: the same steps | `d2-custom-*`: [contract stellar expert](https://drive.google.com/file/d/1BiHheg2Jg_qpw0c26e7wzznOUroren2G/view) · [final result](https://drive.google.com/file/d/189GqdD4pIlsMV-VUvHuZHz7KB-SGlS-H/view) · [form and review](https://drive.google.com/file/d/1Q3wNF6qUKG-x0LE4hH-cXj_OhxoEXLuz/view) · [review before deploy](https://drive.google.com/file/d/1BA6q5zEm5AV81RoXB0b1Pfni0KqI1azC/view) · [settlement review](https://drive.google.com/file/d/1EPK1yEOosYctXQKlUeV2h6qkMS3rwnPn/view) in `Testing Captures/guided-run-2` |
+
+## 10. Tester recordings, Weeks 1–2
+
+Two testers followed the [Weeks 1–2 guide](./user-testing-guide-w1-w2.docx), which
+covers D1 and D2.
+
+| Tester | Date | Recording |
+| ------ | ---- | --------- |
+| T1 | Dec 12 | [video, 51 min](https://www.loom.com/share/9bf455b3399f4697a3503e40857d5789) |
+| T2 | Dec 11 | [video](https://drive.google.com/file/d/1CVb17eGzZvxaNEmf36Hgk-NPnk7uB3dW/view) |
+
+The recordings are unedited and show the testers' own screens. All six testers
+agreed to share them. Feedback: [validation-results.md](./validation-results.md#tester-sessions).

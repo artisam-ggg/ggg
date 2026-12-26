@@ -170,6 +170,17 @@ Codes reached real Gmail inboxes on Dec 26, 2026: a person read each code and it
 was accepted for all three joins ([`ca8b8e03…7393`](https://stellar.expert/explorer/testnet/tx/ca8b8e031b747cbed8a126ec1da31f9f4a366dd54be07d2fc3e3f052859d7393), [`97ab39ee…3f48`](https://stellar.expert/explorer/testnet/tx/97ab39ee5b6f62ac60a8ac6f3c8c88e0f11500e3c357cda3c80a4af40c413f48), [`54d346a3…0dec`](https://stellar.expert/explorer/testnet/tx/54d346a3b5338e6b30e4bf0b94a19bface828dd82e7cf033115fcc227fa90dec)).
 **To capture:** the `EmailDelivery` rows showing accepted and received times.
 
+**Tester recordings, Weeks 1–2.** Two testers followed the
+[Weeks 1–2 guide](./user-testing-guide-w1-w2.docx), which covers D1 and D2.
+
+| Tester | Date | Recording |
+| ------ | ---- | --------- |
+| T1 | Dec 12 | [video, 51 min](https://www.loom.com/share/9bf455b3399f4697a3503e40857d5789) |
+| T2 | Dec 11 | [video](https://drive.google.com/file/d/1CVb17eGzZvxaNEmf36Hgk-NPnk7uB3dW/view) |
+
+The recordings are unedited and show the testers' own screens. All six testers
+agreed to share them. Feedback: [validation-results.md](./validation-results.md#tester-sessions).
+
 Store the samples outside the repo and link them here. Keep the subject and body;
 redact the recipient, code and token.
 

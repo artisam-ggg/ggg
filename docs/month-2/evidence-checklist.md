@@ -15,7 +15,7 @@ Legend: ☐ not started · ◐ partial · ☑ present
 - ☐ `pnpm --filter web email:check` passes against the production sender
 - ☑ Test send reaches a controlled inbox; `EmailDelivery` row shows `ACCEPTED`, then `receivedAt` — shown for eight lifecycle notices in [d4-evidence.md §6](./d4-evidence.md#6-testnet-captures)
 - ☐ Unenrolled-organizer count recorded ([organizer-email-migration.md](./organizer-email-migration.md))
-- ☐ Validation task script committed before the first session
+- ☑ Validation task script committed before the first session — [script](./validation-task-script.md) committed Dec 2; first tester session Dec 11. The sessions followed the weekly guides instead ([deviations](./validation-results.md#deviations-from-the-script))
 
 ## Deliverable 1: Onboarding and account access (#429–#433)
 
@@ -55,7 +55,7 @@ Index against SOW §4.3: [d3-evidence.md](./d3-evidence.md) (started in #440/#44
 - ☑ Privacy check: no contact fields in public responses — explicit select and allowlist serializer; response-shape test on real data (#440); [sample](./d3-evidence.md#1-public-directory-api-440)
 - ☑ Unlisted excluded from discovery but works by direct link — `UNLISTED` default (migration + creation), direct-link page and detail tests (#439); excluded from discovery, including API requests (#440); three Unlisted tournaments joined by direct link on the Testnet URL ([d2-evidence.md §5](./d2-evidence.md#5-testnet-references-438))
 - ☑ Negative checks: expired, full, ineligible join attempt — expired and full excluded from discovery (#440); full, past-deadline, cancelled and finished joins refused before signing and before broadcast, Unlisted still joinable by link (#442, [d3-evidence §3](./d3-evidence.md#3-join-time-eligibility-recheck-442))
-- ◐ Browse → verified email → wallet approval → confirmed Testnet join tx reference — flow states and server rechecks tested (#442); the Testnet join tx reference and demo recording still need a person with a funded Testnet wallet
+- ☑ Browse → verified email → wallet approval → confirmed Testnet join tx reference — flow states and server rechecks tested (#442); recorded by a tester on the Testnet URL, join [`0ef4bb79…3422`](https://stellar.expert/explorer/testnet/tx/0ef4bb79c9610f57f9e47bdb88905f010794efbc8e7c0da36d59fc86dcbe3422) ([d3-evidence §3](./d3-evidence.md#3-join-time-eligibility-recheck-442))
 - ☑ First lifecycle notice to a controlled inbox and first owner-only PDF/.xlsx samples — sender limited to `NOTICE_ALLOWLIST`, owner-only report route, [synthetic samples](./samples/) (#443); redacted received notice in [d4-evidence.md §6](./d4-evidence.md#6-testnet-captures)
 - ◐ PR links and CI output — #465 (#439), #466 (#440, #441); #467 (#442, #443) in [progress log](./progress-log.md#w3--d4d5--442-443-both-delivered-wed-dec-16-ahead-of-the-thufri-schedule)
 
@@ -73,8 +73,8 @@ Index against SOW §4.3: [d4-evidence.md](./d4-evidence.md) (started in #444/#44
 
 ## Structured validation (#448)
 
-- ☐ ≥ 3 first-time players and ≥ 3 organizers ran the [predeclared script](./validation-task-script.md) — no session run yet; empty record ready in [validation-results.md](./validation-results.md)
-- ☐ Anonymized results, blockers, feedback, decisions, fixes, retests or justified deferrals
+- ◐ ≥ 3 first-time players and ≥ 3 organizers ran the [predeclared script](./validation-task-script.md) — six testers, all first-time players who also acted as organizers, recorded sessions using the weekly guides, not the script ([validation-results.md](./validation-results.md#tester-sessions))
+- ◐ Anonymized results, blockers, feedback, decisions, fixes, retests or justified deferrals — feedback summarized as T1–T6; two fixes with retests and two no-change decisions recorded, other decisions still to record
 - ☐ Agreed Testnet release revision recorded for acceptance
 - ☑ Desktop, phone and 320 px accessibility checks across D1–D4, with fixes — [accessibility-review.md](./accessibility-review.md); a screen-reader pass is still to do
 - ☑ Full regression on the #448 code, with confirmed Testnet journeys — [evidence-index.md](./evidence-index.md)

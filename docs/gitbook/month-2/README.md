@@ -20,12 +20,12 @@ Captures are as of 26 December 2026. These are the builder's suggested statuses.
 | --- | --- | --- |
 | [D1 — Onboarding and account access](d1.md) | 8 of 9 | Received times for the verification and reset emails; number of organizers without a verified email |
 | [D2 — Organizer dashboard and payout review](d2.md) | 5 of 5 | None |
-| [D3 — Public tournament discovery](d3.md) | 5 of 6 | Recording of a person going from discovery to a confirmed join |
+| [D3 — Public tournament discovery](d3.md) | 6 of 6 | None |
 | [D4 — Email notices and reports](d4.md) | 6 of 6 | Capture of a failed notice on a separate test deployment |
 
 Records kept in the repository:
 
-- [User validation record](https://github.com/artisam-ggg/ggg/blob/develop/docs/month-2/validation-results.md)
+- [User validation record](https://github.com/artisam-ggg/ggg/blob/develop/docs/month-2/validation-results.md): six testers, all first-time players who also acted as organizers, with recordings and feedback. Task results from the predeclared script and decisions on the remaining feedback are still open.
 - [Accessibility review](https://github.com/artisam-ggg/ggg/blob/develop/docs/month-2/accessibility-review.md). A screen-reader pass and a physical-phone check are still open.
 - [Release revision](https://github.com/artisam-ggg/ggg/blob/develop/docs/month-2/evidence-index.md) and [Testnet configuration](https://github.com/artisam-ggg/ggg/blob/develop/docs/month-2/baseline.md)
 
