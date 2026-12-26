@@ -15,6 +15,9 @@ Six testers used the live Testnet site between Dec 11 and Dec 24, 2026. Two test
 each part of the month, following that week's testing guide. All six agreed to
 share their recordings, which are unedited.
 
+**Roles:** the builder confirmed on Dec 26, 2026 that all six were first-time players
+and also acted as organizers.
+
 | Tester | Weeks | Deliverables | Date | Device | Ease of use | Feedback, summarized | Recording |
 | ------ | ----- | ------------ | ---- | ------ | ----------- | -------------------- | --------- |
 | T1 | 1–2 | D1, D2 | Dec 12 | Laptop | 4 / 5 | Deploying the contract sometimes failed after approval. Connecting the wallet as an organizer was unreliable | [video, 51 min](https://www.loom.com/share/9bf455b3399f4697a3503e40857d5789) |
@@ -79,5 +82,4 @@ Outcome is pass, pass-with-assist or fail.
 ## Deviations from the script
 
 The six tester sessions used the weekly testing guides instead of this script. So
-task outcomes, times and assists were not measured, and it is not recorded which
-testers were first-time players or organizers.
+task outcomes, times and assists were not measured.

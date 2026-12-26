@@ -73,7 +73,7 @@ Index against SOW §4.3: [d4-evidence.md](./d4-evidence.md) (started in #444/#44
 
 ## Structured validation (#448)
 
-- ◐ ≥ 3 first-time players and ≥ 3 organizers ran the [predeclared script](./validation-task-script.md) — six testers recorded sessions using the weekly guides, not the script; their roles are not recorded yet ([validation-results.md](./validation-results.md#tester-sessions))
+- ◐ ≥ 3 first-time players and ≥ 3 organizers ran the [predeclared script](./validation-task-script.md) — six testers, all first-time players who also acted as organizers, recorded sessions using the weekly guides, not the script ([validation-results.md](./validation-results.md#tester-sessions))
 - ◐ Anonymized results, blockers, feedback, decisions, fixes, retests or justified deferrals — feedback summarized as T1–T6; decisions and retests still to record
 - ☐ Agreed Testnet release revision recorded for acceptance
 - ☑ Desktop, phone and 320 px accessibility checks across D1–D4, with fixes — [accessibility-review.md](./accessibility-review.md); a screen-reader pass is still to do
