@@ -682,7 +682,6 @@ JavaScript.
 
 **Blockers:** none.
 
-
 ### Follow-up (Wed Dec 16) — Compact organizer dashboard filters
 
 Same layout as the compact `/discover` filters, applied to the organizer
@@ -698,8 +697,6 @@ label and link is unchanged, and it still works without JavaScript.
   "20 per page"; search placeholder "Name, game or ID".
 - Closed filter box: about 134px tall at 1280px and 210px on a 375px phone.
 - Tests: 3 new page tests; dashboard suites 73/73; `tsc`, ESLint, Prettier clean.
-
-**Blockers:** none.
 
 ### Follow-up (Wed Dec 16) — Site header and footer
 
@@ -810,6 +807,8 @@ owner-only report from #443.
 **Tests:** web unit 1752/1752 (seeded DB), web integration 156/156 (real
 Postgres 17 + Redis 7, including 1,005 participants across pages); `tsc`,
 ESLint and Prettier clean. Details: [d4-evidence §4–§5](./d4-evidence.md#4-owner-only-tournament-reports-446).
+
+**PRs:** #478 into `staging`.
 
 **Evidence still to capture:** [d4-evidence.md §6](./d4-evidence.md#6-to-capture)
 (viewer and Excel screenshots of the samples; owner and refusal downloads on

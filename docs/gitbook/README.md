@@ -12,6 +12,8 @@ GGG (Good Game Guild) is a trustless tournament prize-escrow and match-settlemen
 | Public source repository | [artisam-ggg/ggg](https://github.com/artisam-ggg/ggg) |
 | Scope baseline | [Approved Instawards SOW](https://github.com/artisam-ggg/ggg/blob/675986512bda71c01218e05993ac8ea252a51dee/docs/Instawards_SOW.md) |
 
+**Looking for Month 2?** See the [Month 2 evidence](month-2/README.md). The rest of this page covers the first 30-day sprint.
+
 ## How to read this book
 
 Start with the [Statement of Work](sow.md), which defines the sprint commitments and must not be rewritten to make later work appear in scope. The weekly pages record the planned sequence and current evidence status. The deliverable pages provide the reviewer path from a SOW commitment to implementation and proof.

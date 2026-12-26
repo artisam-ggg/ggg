@@ -63,14 +63,16 @@ substitute for Month 2 results.
 | `NETWORK_PASSPHRASE`                                      | `Test SDF Network ; September 2015`    | Railway                  |
 | `SOROBAN_RPC_URL`                                         | `https://soroban-testnet.stellar.org`  | Railway                  |
 | `HORIZON_URL`                                             | `https://horizon-testnet.stellar.org`  | Railway                  |
-| `ESCROW_WASM_HASH`                                        | **Record the live Railway value here** | Railway                  |
-| `NATIVE_SAC_ADDRESS` / `USDC_SAC_ADDRESS` / `USDC_ISSUER` | Record the live Railway values         | Railway                  |
+| `ESCROW_WASM_HASH`                                        | `769455b00dc273b8a9fcdcd7fedaf136738448e08eca90bd32d3371580259ae9` | On-chain, from contracts the live site deployed on Dec 26, 2026 |
+| `NATIVE_SAC_ADDRESS`                                      | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` | Testnet native XLM contract, the asset used in the same Dec 26 tournaments |
+| `USDC_SAC_ADDRESS` / `USDC_ISSUER`                        | Record the live Railway values         | Railway                  |
 | Public app origin                                         | `https://beta.app.ggg.quest`           | Railway                  |
 
 > `apps/web/.env.example` lists WASM hash `7694…59ae9`, but
 > `docs/instawards-evidence.md` records `b704…a46dd9` as the reviewed hash set
-> on Railway. Read the live value from the Railway web service and write it
-> above. Do not copy either documented value without checking.
+> on Railway. All three contracts deployed from the live site on Dec 26, 2026 use
+> `7694…59ae9` ([d2-evidence.md §5](./d2-evidence.md#5-testnet-references-438)).
+> The Railway setting itself has not been read.
 
 ## 4. Email provider and sender
 
@@ -119,20 +121,28 @@ receipt, and the model does that. Rules:
 All email and recovery limits live in `apps/web/src/lib/rate-limit-policies.ts`
 (fixed window, Redis-backed via `rateLimit()`).
 
-| Policy                        | Limit / window | Used by                                                            |
-| ----------------------------- | -------------- | ------------------------------------------------------------------ |
-| `emailVerificationSendIp`     | 15 / 1h        | verification send, per IP (unchanged)                              |
-| `emailVerificationConfirmIp`  | 60 / 1h        | verification confirm, per IP (unchanged)                           |
-| `emailVerificationRecipient`  | 5 / 1h         | verification send, per Gmail inbox incl. dot/+ aliases (unchanged) |
-| `EMAIL_RESEND_COOLDOWN_SEC`   | 60s            | resend cooldown per inbox (unchanged)                              |
-| `emailVerificationWallet`     | 5 / 1h         | player join verification send, per wallet across inboxes (#432)    |
-| `organizerEmailEnrollment`    | 5 / 1h         | organizer enrollment: code sends and saves, each per account (#432) |
-| `passwordResetRequestIp`      | 10 / 1h        | Forgot Password requests, per IP (#433)                            |
-| `passwordResetRequestAccount` | 3 / 1h         | Forgot Password requests, per account/email (#433)                 |
-| `passwordResetConfirmIp`      | 30 / 1h        | reset-token submissions, per IP (#433)                             |
-| `readinessIp`                 | 60 / 1min      | read-only Testnet readiness probe `/api/readiness`, per IP (#430)  |
-| `joinEligibility`             | 60 / 1min      | read-only join eligibility recheck, per tournament (#442)          |
+| Policy                        | Limit / window | Used by                                                             |
+| ----------------------------- | -------------- | ------------------------------------------------------------------- |
+| `emailVerificationSendIp`     | 100 / 1h       | verification send, per IP (was 15)                                  |
+| `emailVerificationConfirmIp`  | 300 / 1h       | verification confirm, per IP (was 60)                               |
+| `emailVerificationRecipient`  | 20 / 1h        | verification send, per Gmail inbox incl. dot/+ aliases (was 5)      |
+| `EMAIL_RESEND_COOLDOWN_SEC`   | 30s            | resend cooldown per inbox (was 60s)                                 |
+| `emailVerificationWallet`     | 20 / 1h        | player join verification send, per wallet across inboxes (#432)     |
+| `organizerEmailEnrollment`    | 20 / 1h        | organizer enrollment: code sends and saves, each per account (#432) |
+| `passwordResetRequestIp`      | 50 / 1h        | Forgot Password requests, per IP (#433)                             |
+| `passwordResetRequestAccount` | 10 / 1h        | Forgot Password requests, per account/email (#433)                  |
+| `passwordResetConfirmIp`      | 150 / 1h       | reset-token submissions, per IP (#433)                              |
+| `registerIp`                  | 50 / 1h        | organizer registration, per IP (was 5, inline)                      |
+| `registerUsername`            | 10 / 1h        | organizer registration, per username (was 3, inline)                |
+| `readinessIp`                 | 60 / 1min      | read-only Testnet readiness probe `/api/readiness`, per IP (#430)   |
+| `joinEligibility`             | 60 / 1min      | read-only join eligibility recheck, per tournament (#442)           |
 | `tournamentReport`            | 10 / 1min      | owner-only tournament report PDF/.xlsx download, per organizer (#443) |
+
+The limits were raised during Month 2 user testing because testers share
+office IPs and retry often, which caused `429 Too Many Requests` responses.
+Setting `RATE_LIMIT_DISABLED=true` in the server environment turns off every
+Redis-backed limit and the resend cooldown. Use it only for a short time, and
+unset it afterwards.
 
 A rate-limited response must be generic and must not reveal whether an account
 or email exists. If Redis is down, these endpoints fail closed. The exception is

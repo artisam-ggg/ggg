@@ -15,12 +15,12 @@ addresses before sharing anything outside the team.
 
 | # | D4 pass criterion | Status | Evidence |
 | - | ----------------- | ------ | -------- |
-| 1 | Controlled inboxes receive confirmed registration and lifecycle notices | ◐ | Sending is tested; **no received notice has been captured yet** ([§6](#6-to-capture)) |
+| 1 | Controlled inboxes receive confirmed registration and lifecycle notices | ☑ | Every notice type in [§6](#6-testnet-captures) was received in testers' Gmail inboxes on the Testnet URL, with separate accepted and received times |
 | 2 | Correct recipients, privacy, deduplication, bounded retries, failure review | ☑ | [§1–§3](#1-transactional-notices-444) |
 | 3 | Provider acceptance recorded separately from receipt | ☑ | [§2](#2-delivery-deduplication-retry-and-review-445) |
 | 4 | Owners download PDF and .xlsx for populated and empty events; others are refused | ☑ | [§4](#4-owner-only-tournament-reports-446) |
 | 5 | Same snapshot, records, exact amounts, counts and totals in both formats | ☑ | [§5](#5-report-integrity-447) |
-| 6 | Files open with readable pages, usable columns, safe text, pending labels, whole identifiers | ◐ | [§5](#5-report-integrity-447), checked by script; viewer screenshots still to capture |
+| 6 | Files open with readable pages, usable columns, safe text, pending labels, whole identifiers | ☑ | [§5](#5-report-integrity-447), checked by script; sample PDFs opened in Microsoft Edge and sample workbooks in WPS Spreadsheets ([§6](#6-testnet-captures)) |
 
 Regression results: [evidence-index.md](./evidence-index.md#regression-run-dec-23-2026).
 
@@ -202,18 +202,46 @@ with `pnpm --filter web report:samples`):
 | Every trigger is escaped; plain numbers and phones are not             | `tournament-report-integrity.test.ts`, `activity-xlsx.test.ts` |
 | PDF pages are A4; every data sheet has a header, widths, frozen row    | `tournament-report-integrity.test.ts`, `check-report-files.py` |
 
-## 6. To capture
+## 6. Testnet captures
 
-- Set the variables in [baseline.md §4](./baseline.md#4-email-provider-and-sender)
-  on the Railway **subscriber** service. Every verified participant and organizer
-  is emailed for events confirmed from then on.
-- Redacted inbox screenshots, one per notice type.
-- Press **Mark received** for those emails, then capture the "Accepted by Gmail"
-  list showing both times.
+Files are in the [evidence folder](https://drive.google.com/drive/folders/1sW7nv_fetTwDcUFnjI5eNy0vmEpgK2Ct), under `Testing Captures`.
+Testers agreed to share theirs. Recipient addresses are not shown.
+
+**Received notices (Dec 24, 2026).** Two tournaments on the Testnet URL sent these
+to testers' Gmail inboxes:
+
+| Notice | Recipient | File in `from-testers` |
+| ------ | --------- | ---------------------- |
+| Registration confirmed | Player | [`d4-notice-registration-player.png`](https://drive.google.com/file/d/1IB2NsVU9hFNOlv95vT2EcG441_Fj-eS6/view) |
+| Results confirmed | Winner | [`d4-notice-results-winner.png`](https://drive.google.com/file/d/1MWXrcRWJwVm6ePiVGH4255oiMmCZDWif/view) |
+| Results confirmed | Organizer | [`d4-notice-results-organizer.png`](https://drive.google.com/file/d/1jgI16PoKp-MN8JvlDXc9-TGDp0ffX1ec/view) |
+| Tournament cancelled | Player | [`d4-notice-cancelled-player.png`](https://drive.google.com/file/d/1R1ayzViZvtrwg04FOyRrzQzPmX02pXuw/view) |
+| Tournament cancelled | Organizer | [`d4-notice-cancelled-organizer.png`](https://drive.google.com/file/d/1nYIYPqYskxTIbWZiNSNDiCuyJ0NIDd0L/view) |
+| Refund confirmed | Player | [`d4-notice-refund-player.png`](https://drive.google.com/file/d/1F-O9uvWilfUP15MPdoIkNbLlBqV4ONi2/view) |
+| Sponsorship confirmed | Organizer | [`d4-notice-sponsorship-confirmed.png`](https://drive.google.com/file/d/1kPD03u72fDw0qcMqIWn2GteZsEfe6-1C/view) |
+| Sponsorship returned | Organizer | [`d4-notice-sponsorship-returned.png`](https://drive.google.com/file/d/1DAnqCmleH2W7xHc82ElaKI-P4ULDrEpv/view) |
+
+**Accepted and received times.** `/admin/notices` on the Testnet URL shows both for these
+eight notices: [`admin-run/d4-admin-notices-accepted-received-1.png`](https://drive.google.com/file/d/1PkYAcbxSBldyeQ1ddFGsk6GTrrSXjGJn/view) and [`admin-run/d4-admin-notices-accepted-received-2.png`](https://drive.google.com/file/d/11yS1eoNMMXuLw6FXtHO2faznnY39wJZk/view) (Dec 26).
+
+- "Received" was recorded on Dec 26, by matching each notice to its inbox screenshot. It is the
+  time of that record, not the time the email arrived.
+- Notices without an inbox screenshot were left unmarked.
+- At capture, all 61 notices sent had been accepted on the first attempt. None were failed or
+  waiting. 126 older notices, queued before sending was turned on, were skipped.
+- Recipient addresses are covered. The page was widened to show every column.
+
+**Reports**
+
+| Capture | Files |
+| ------- | ----- |
+| First page of the three sample PDFs (populated, cancelled, empty), opened in Microsoft Edge | `sample-reports/d4-sample-*-pdf-page-1.png`: [cancelled pdf page 1](https://drive.google.com/file/d/1xXAJkdtELu0uw6oYUlzm8YJZ1OhaNoko/view) · [empty pdf page 1](https://drive.google.com/file/d/1Y4htdkyzspBZk07up51JLAX9T3ZGC92w/view) · [populated pdf page 1](https://drive.google.com/file/d/1O9WO3oSDHuJQe0OY2ScY2yh5Xafe8e56/view) |
+| Summary and Participants sheets of the three sample workbooks, opened in WPS Spreadsheets (not Excel). Formula-like names show as text | `sample-reports/d4-sample-*-xlsx-*-wps.png`: [cancelled xlsx participants wps](https://drive.google.com/file/d/15x9rjekm26oAATG9r6rh4Cc9_T78mk9k/view) · [cancelled xlsx summary wps](https://drive.google.com/file/d/1SoDnoQTGDysSy0a80KLWzRVYfS3F7gAm/view) · [empty xlsx participants wps](https://drive.google.com/file/d/1rPeirV6BOpceiRGAOj3FlSZx0N3sJC3n/view) · [empty xlsx summary wps](https://drive.google.com/file/d/14dmLOnF1NoovFTzQv0EunUH59DHT2NT1/view) · [populated xlsx participants wps](https://drive.google.com/file/d/1Mu3_B1v6zlKNAF641suNqcVv-JJL7Tqq/view) · [populated xlsx summary wps](https://drive.google.com/file/d/1wkf_79EfP3lxoFItEPjOznZTipE1ji3q/view) |
+| Reports that a tester downloaded as the owner, opened: PDF summary, Excel summary, Excel summary of an empty event | `from-testers/d4-report-*`: [excel empty](https://drive.google.com/file/d/1mLUethBzix7yXv3E0gwjEBXfyZ3DXSbR/view) · [excel summary](https://drive.google.com/file/d/1W8puuquMtD3dAKFZRxoP9UayRKtpgvGw/view) · [pdf summary](https://drive.google.com/file/d/1jF3vcSt-WqqF31hMCuZpxCSETiTBNPi1/view) |
+| Signed-out request refused | [`d4-report-signed-out-refusal-desktop.png`](https://drive.google.com/file/d/1RDzi6619NmAvTv-gzMaV-toZgMOhLaKa/view) |
+| Another organizer refused, HTTP 403 for PDF and Excel (Dec 26). The line marked "Capture note" was added to the page by the capture script | `guided-run-2/d4-report-refused-other-organizer-*`: [pdf](https://drive.google.com/file/d/1yT9579RGpcRm1wXNfy36K7LuTB5C-UHQ/view) · [xlsx](https://drive.google.com/file/d/1usbsHZOpQTeuDThn-YYyCD2X5txOkGdX/view) |
+
+**To capture**
+
 - A forced failure (for example, a wrong app password on a test deployment): the
   `/admin/notices` failure next to the settled tournament and its transaction.
-- Open the three sample pairs in a PDF viewer and in Excel or LibreOffice, and
-  store screenshots: the PDF first page, the Summary sheet, and the
-  Participants sheet with an escaped value.
-- On the Testnet deployment, as the owner: download both files for a real
-  tournament. As another organizer and signed out: capture the refusals.

@@ -1,5 +1,12 @@
 # Documentation Changelog
 
+## 26 December 2026 — Month 2 evidence
+
+- Added the [Month 2 section](../month-2/README.md): a status page, one page for each
+  deliverable, and a short verification path.
+- Linked the public evidence folder, Testnet transactions and detailed records.
+- Kept the first sprint's pages and their evidence unchanged.
+
 ## 1 October 2026 - Post-Instawards UX, onboarding, and developer-discovery release
 
 - Added the dated [release report](../weekly-reports/post-instawards-ux-onboarding-release.md)
