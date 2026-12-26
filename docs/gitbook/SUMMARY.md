@@ -1,7 +1,7 @@
 # Summary
 
 - [GGG — Instawards Milestone Reports](README.md)
-- [Statement of Work](sow.md)
+- [Statement of Work — first sprint](sow.md)
 - [Escrow SDK integration guide](guides/sdk-integration.md)
 - [Weekly Reports](weekly-reports/README.md)
   - [Week 1 — Deadline-enforced escrow](weekly-reports/week-1.md)
@@ -14,6 +14,7 @@
   - [D2 — Single-sig, N-winner, and TTL](deliverables/d2.md)
   - [D3 — SDK extraction, npm, and live redeploy](deliverables/d3.md)
 - [Month 2 evidence](month-2/README.md)
+  - [Month 2 Statement of Work](month-2/sow.md)
   - [D1 — Onboarding and account access](month-2/d1.md)
   - [D2 — Organizer dashboard and payout review](month-2/d2.md)
   - [D3 — Public tournament discovery](month-2/d3.md)

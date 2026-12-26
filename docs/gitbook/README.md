@@ -1,18 +1,21 @@
 # GGG — Instawards Milestone Reports
 
-GGG (Good Game Guild) is a trustless tournament prize-escrow and match-settlement project built on Stellar Soroban. This book records the 30-day Instawards sprint against its approved Statement of Work (SOW), with links to the repository evidence used to support each status.
+GGG (Good Game Guild) is a trustless tournament prize-escrow and match-settlement project built on Stellar Soroban. This book records two 30-day Instawards sprints, each against its approved Statement of Work (SOW), with links to the repository evidence used to support each status.
 
 | | |
 | --- | --- |
 | Project | GGG (Good Game Guild) |
-| Builder | Neil John Rivera / Artisam Labs |
+| Builder | Ramon N. Francisco / Artisam Labs |
+| Builder, first sprint | Neil John Rivera / Artisam Labs |
 | Ambassador chapter | Philippines |
+| Ambassador Chapter Lead | Nelson Lumbres |
 | Target network | Stellar Testnet |
-| Public application endpoints | Landing: [ggg.quest](https://ggg.quest/) · SDK-backed app: [app.ggg.quest](https://app.ggg.quest/) · [health](https://app.ggg.quest/api/health) |
+| Public application endpoints | Landing: [ggg.quest](https://ggg.quest/) · Month 2 live site: [beta.app.ggg.quest](https://beta.app.ggg.quest) · First-sprint app: [app.ggg.quest](https://app.ggg.quest/) · [health](https://app.ggg.quest/api/health) |
 | Public source repository | [artisam-ggg/ggg](https://github.com/artisam-ggg/ggg) |
-| Scope baseline | [Approved Instawards SOW](https://github.com/artisam-ggg/ggg/blob/675986512bda71c01218e05993ac8ea252a51dee/docs/Instawards_SOW.md) |
+| Month 2 scope | [Approved Month 2 SOW](month-2/sow.md) |
+| First-sprint scope | [Approved Instawards SOW](https://github.com/artisam-ggg/ggg/blob/675986512bda71c01218e05993ac8ea252a51dee/docs/Instawards_SOW.md) |
 
-**Looking for Month 2?** See the [Month 2 evidence](month-2/README.md). The rest of this page covers the first 30-day sprint.
+**Looking for Month 2?** See the [Month 2 evidence](month-2/README.md) and the [Month 2 SOW](month-2/sow.md). The rest of this page covers the first 30-day sprint.
 
 ## How to read this book
 

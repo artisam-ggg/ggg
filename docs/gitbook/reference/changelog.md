@@ -5,7 +5,10 @@
 - Added the [Month 2 section](../month-2/README.md): a status page, one page for each
   deliverable, and a short verification path.
 - Linked the public evidence folder, Testnet transactions and detailed records.
-- Kept the first sprint's pages and their evidence unchanged.
+- Kept the first sprint's evidence unchanged.
+- Added the approved [Month 2 Statement of Work](../month-2/sow.md) and its PDF.
+- Updated the project details: builder, Chapter Lead, live site and scope links. The
+  first sprint's builder stays listed.
 
 ## 1 October 2026 - Post-Instawards UX, onboarding, and developer-discovery release
 
