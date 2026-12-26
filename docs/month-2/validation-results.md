@@ -20,14 +20,21 @@ and also acted as organizers.
 
 | Tester | Weeks | Deliverables | Date | Device | Ease of use | Feedback, summarized | Recording |
 | ------ | ----- | ------------ | ---- | ------ | ----------- | -------------------- | --------- |
-| T1 | 1–2 | D1, D2 | Dec 12 | Laptop | 4 / 5 | Deploying the contract sometimes failed after approval. Connecting the wallet as an organizer was unreliable | [video, 51 min](https://www.loom.com/share/9bf455b3399f4697a3503e40857d5789) |
-| T2 | 1–2 | D1, D2 | Dec 11 | Laptop | 5 / 5 | Joining was confusing at first. When a Gmail is already used, the registration error suggests changing the username | [video](https://drive.google.com/file/d/1CVb17eGzZvxaNEmf36Hgk-NPnk7uB3dW/view) |
-| T3 | 3 | D3 | Dec 17 | Laptop | 4 / 5 | Error messages were not clear. Wanted better contents in the PDF report | [9 videos, by guide part](https://www.loom.com/share/folder/5ae1bb38279d48eaaed98a6dba535758) |
-| T4 | 3 | D3 | Dec 19 | Laptop | 3 / 5 | Varial was buggy; rated wallet setup 2 / 5. Got a verification email although already verified | [video 1, 9 min](https://www.loom.com/share/42b10ddd9df24b37b649dd11fa6fc846) · [video 2, 7 min](https://www.loom.com/share/ca433eb7369f48e38735e17d57b9ff8e) |
-| T5 | 4 | D4 | Dec 24 | Windows computer | 5 / 5 | Received 14 emails | [video](https://drive.google.com/file/d/1ZdR2ANCSq8HUha49f3q52qZ4ty2GCleA/view) |
-| T6 | 4 | D4 | Dec 24 | Windows computer | Not recorded here | Emails took about 2 minutes. All matched. Suggested highlighting the winner | [14 videos](https://www.loom.com/share/folder/641732d311804216a77780aec7b41765) |
+| T1 | 1–2 | D1, D2 | Dec 12 | Laptop | 4 / 5 | Deploying the contract sometimes failed, even after the transaction was accepted. Connecting a wallet as an organizer was buggy | [video, 51 min](https://www.loom.com/share/9bf455b3399f4697a3503e40857d5789) |
+| T2 | 1–2 | D1, D2 | Dec 11 | Laptop | 5 / 5 | Joining was confusing because nothing said to log out first. With a Gmail that was already used, the registration error asked for a different username | [video](https://drive.google.com/file/d/1CVb17eGzZvxaNEmf36Hgk-NPnk7uB3dW/view) |
+| T3 | 3 | D3 | Dec 17 | Laptop | 4 / 5 | Answered that error messages were not clear, but that nothing was confusing. Would improve the contents of the PDF report first | [9 videos, by guide part](https://www.loom.com/share/folder/5ae1bb38279d48eaaed98a6dba535758) |
+| T4 | 3 | D3 | Dec 19 | Laptop | 3 / 5 | Varial was buggy, so joining felt slow; rated wallet setup 2 / 5. Got a verification email although already verified | [video 1, 9 min](https://www.loom.com/share/42b10ddd9df24b37b649dd11fa6fc846) · [video 2, 7 min](https://www.loom.com/share/ca433eb7369f48e38735e17d57b9ff8e) |
+| T5 | 4 | D4 | Dec 24 | Windows computer | 5 / 5 | Emails were clear and useful. Varial sometimes could not be reached, which led to repeated email verification. The first page of the PDF was hard to read. Missing from the reports: analytics. Would improve the user interface first | [video](https://drive.google.com/file/d/1ZdR2ANCSq8HUha49f3q52qZ4ty2GCleA/view) |
+| T6 | 4 | D4 | Dec 24 | Windows computer | 5 / 5 | Everything worked and nothing was missing from the reports. The results email should highlight that you won. Emails could arrive a little faster | [14 videos](https://www.loom.com/share/folder/641732d311804216a77780aec7b41765) |
 
-Decisions (fix or defer) and retests for this feedback are not recorded yet.
+### Decisions and retests
+
+| Reported | Decision | Change | Retest |
+| -------- | -------- | ------ | ------ |
+| T2, Dec 11: an already-used Gmail gave an error about the username | Fixed, Dec 16 | #469: the message now says the Gmail is already used | T3 (Dec 17) and T4 (Dec 19) checked this step. Both answered that each message told them what to fix |
+| T3, Dec 17: contents of the PDF report | Fixed, Dec 22 | #478: event and escrow details, results, funding, payouts, refunds and transaction references | Dec 24. T6: nothing missing. T5: found the first page hard to read and wanted analytics |
+
+Decisions on the other feedback are not recorded yet.
 
 ## Script sessions
 

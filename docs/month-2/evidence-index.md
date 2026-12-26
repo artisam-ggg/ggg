@@ -16,7 +16,7 @@ The builder's suggested status. The Chapter Lead decides.
 | [D2: Organizer dashboard and payout review](./d2-evidence.md) | Partial | Owner-only, filter, sort and payout tests; Standard, Winner takes all and Custom settlements on the Testnet URL matching their reviews; dashboard captures | The agreed release revision (below) |
 | [D3: Public tournament discovery](./d3-evidence.md) | Partial | Eligibility and privacy tests; discovery to confirmed Testnet join; [recording of a tester](./d3-evidence.md#3-join-time-eligibility-recheck-442) going from discovery to a confirmed join; `/discover` captures and a received notice on the Testnet URL | The agreed release revision (below) |
 | [D4: Email notices and reports](./d4-evidence.md) | Partial | Recipient, dedup, retry, failure and report tests; sample files; redacted notices received in real inboxes, with accepted and received times; sample PDFs and workbooks opened; report refused to another organizer | A failed notice from a separate test deployment |
-| [Structured validation](./validation-results.md) | Partial | Six [tester sessions](./validation-results.md#tester-sessions) on the live site, all by first-time players who also acted as organizers, with recordings and feedback; predeclared script | Task results from the script; a decision on each reported problem |
+| [Structured validation](./validation-results.md) | Partial | Six [tester sessions](./validation-results.md#tester-sessions) on the live site, all by first-time players who also acted as organizers, with recordings and feedback; predeclared script | Task results from the script; a decision on the remaining feedback |
 
 ## Tester recordings
 

@@ -25,7 +25,7 @@ Captures are as of 26 December 2026. These are the builder's suggested statuses.
 
 Records kept in the repository:
 
-- [User validation record](https://github.com/artisam-ggg/ggg/blob/develop/docs/month-2/validation-results.md): six testers, all first-time players who also acted as organizers, with recordings and feedback. Task results from the predeclared script and the decision on each reported problem are still open.
+- [User validation record](https://github.com/artisam-ggg/ggg/blob/develop/docs/month-2/validation-results.md): six testers, all first-time players who also acted as organizers, with recordings and feedback. Task results from the predeclared script and decisions on the remaining feedback are still open.
 - [Accessibility review](https://github.com/artisam-ggg/ggg/blob/develop/docs/month-2/accessibility-review.md). A screen-reader pass and a physical-phone check are still open.
 - [Release revision](https://github.com/artisam-ggg/ggg/blob/develop/docs/month-2/evidence-index.md) and [Testnet configuration](https://github.com/artisam-ggg/ggg/blob/develop/docs/month-2/baseline.md)
 
