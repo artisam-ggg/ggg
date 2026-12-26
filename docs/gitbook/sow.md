@@ -1,4 +1,6 @@
-# Statement of Work
+# Statement of Work — First Sprint
+
+This page covers the first sprint. For Month 2, see the [Month 2 Statement of Work](month-2/sow.md).
 
 The approved [GGG Instawards SOW](https://github.com/artisam-ggg/ggg/blob/675986512bda71c01218e05993ac8ea252a51dee/docs/Instawards_SOW.md) is the authoritative scope baseline. This page is a reader guide, not a replacement for that source.
 

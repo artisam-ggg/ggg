@@ -4,6 +4,9 @@ Month 2 (December 2026) covers onboarding, organizer tools, public discovery, an
 
 | | |
 | --- | --- |
+| Builder | Ramon N. Francisco / Artisam Labs |
+| Ambassador Chapter Lead | Nelson Lumbres, Philippines |
+| Scope | [Approved Month 2 SOW](sow.md) |
 | Network | Stellar Testnet only |
 | Live site | [beta.app.ggg.quest](https://beta.app.ggg.quest) |
 | Screenshots and recordings | [Evidence folder](https://drive.google.com/drive/folders/1sW7nv_fetTwDcUFnjI5eNy0vmEpgK2Ct) |
