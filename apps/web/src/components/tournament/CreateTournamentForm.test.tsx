@@ -365,7 +365,7 @@ describe("CreateTournamentForm", () => {
     expect(screen.getByRole("dialog", { name: "Create a tournament" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /read the full guide/i })).toHaveAttribute(
       "href",
-      "https://goodgameguild.gitbook.io/ggg/guides/organizer",
+      "https://ggg-month2.gitbook.io/ggg-month2-docs/guides/organizer",
     );
   });
 

@@ -378,7 +378,7 @@ describe("JoinCard", () => {
     expect(screen.getByText(/approve the join transaction/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /read the full guide/i })).toHaveAttribute(
       "href",
-      "https://goodgameguild.gitbook.io/ggg/guides/player",
+      "https://ggg-month2.gitbook.io/ggg-month2-docs/guides/player",
     );
   });
 
