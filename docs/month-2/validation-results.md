@@ -33,6 +33,8 @@ and also acted as organizers.
 | -------- | -------- | ------ | ------ |
 | T2, Dec 11: an already-used Gmail gave an error about the username | Fixed, Dec 16 | #469: the message now says the Gmail is already used | T3 (Dec 17) and T4 (Dec 19) checked this step. Both answered that each message told them what to fix |
 | T3, Dec 17: contents of the PDF report | Fixed, Dec 22 | #478: event and escrow details, results, funding, payouts, refunds and transaction references | Dec 24. T6: nothing missing. T5: found the first page hard to read and wanted analytics |
+| T1, Dec 12: deploying the contract sometimes failed, even after the transaction was accepted | No code change (Dec 26). The builder's assessment: the guide's steps were not followed properly | None | Not retested with T1. Standard, Winner takes all and Custom contracts were deployed and settled on the same site on Dec 26 ([D2 §5](./d2-evidence.md#5-testnet-references-438)) |
+| T1, Dec 12 and T4, Dec 19: problems connecting or setting up the Varial wallet | No code change (Dec 26). The builder's assessment: the guide's steps were not followed properly | None | Not retested with T1 or T4. T3 rated the wallet setup 5 / 5 on Dec 17 |
 
 Decisions on the other feedback are not recorded yet.
 
