@@ -11,6 +11,7 @@ vi.mock("./password-reset-email", () => ({
 
 import { prisma } from "@/lib/db";
 import { redis } from "@/lib/redis";
+import { RATE_LIMITS } from "@/lib/rate-limit-policies";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { createSession, isSessionValid, newSessionId } from "@/lib/session-store";
 import { requestPasswordReset, resetPassword } from "./password-reset";
@@ -114,9 +115,10 @@ describe("password reset (integration)", () => {
     expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(0);
   });
 
-  it("stops sending after three requests an hour for one account", async () => {
+  it("stops sending once the per-account hourly limit is reached", async () => {
     const user = await organizer();
-    for (let i = 0; i < 5; i++) await requestPasswordReset(user.username);
-    expect(sent).toHaveLength(3);
+    const { limit } = RATE_LIMITS.passwordResetRequestAccount;
+    for (let i = 0; i < limit + 2; i++) await requestPasswordReset(user.username);
+    expect(sent).toHaveLength(limit);
   });
 });

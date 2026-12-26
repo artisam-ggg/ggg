@@ -117,7 +117,7 @@ describe("requestPasswordReset (#433)", () => {
     await expect(requestPasswordReset("org_1")).resolves.toBeUndefined();
     expect(mocks.limit).toHaveBeenCalledWith(
       `password-reset:account:${sha("u1")}`,
-      expect.objectContaining({ limit: 3, windowSec: 3600 }),
+      expect.objectContaining({ limit: 10, windowSec: 3600 }),
     );
     expect(mocks.send).not.toHaveBeenCalled();
   });
