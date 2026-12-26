@@ -25,7 +25,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/redis", () => ({ redis: { set: mocks.set, del: mocks.del } }));
-vi.mock("@/lib/rate-limit", () => ({ rateLimit: mocks.limit }));
+vi.mock("@/lib/rate-limit", () => ({ rateLimit: mocks.limit, rateLimitingDisabled: () => false }));
 vi.mock("@/lib/env", () => ({ env: { CSRF_SECRET: "verification-test-secret" } }));
 vi.mock("./verification-email", () => ({ sendVerificationEmail: mocks.send }));
 vi.mock("./gmail-mailbox", () => ({ checkGmailMailbox: mocks.mailbox }));
@@ -75,7 +75,7 @@ describe("email ownership verification", () => {
     const stored = mocks.create.mock.calls[0]?.[0].data;
     expect(stored.codeHash).toMatch(/^[a-f0-9]{64}$/);
     expect(stored.codeHash).not.toBe(sentCode);
-    expect(result).toMatchObject({ expiresIn: 600, resendAfter: 60 });
+    expect(result).toMatchObject({ expiresIn: 600, resendAfter: 30 });
     expect(result).not.toHaveProperty("code");
     expect(result).not.toHaveProperty("token");
   });

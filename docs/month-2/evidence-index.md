@@ -1,7 +1,10 @@
 # Month 2 Evidence Index
 
 Entry point for the Chapter Lead's review (SOW §6). **Testnet only. Nothing here
-shows production use or user growth.** Status on Wed Dec 23, 2026.
+shows production use or user growth.** Captures status on Sat Dec 26, 2026;
+other sections keep their own dates.
+
+Screenshots and recordings: [evidence folder](https://drive.google.com/drive/folders/1sW7nv_fetTwDcUFnjI5eNy0vmEpgK2Ct).
 
 ## Summary for the SOW §6.2 checklist
 
@@ -9,10 +12,10 @@ The builder's suggested status. The Chapter Lead decides.
 
 | Deliverable | Suggested | In place | Still missing |
 | ----------- | --------- | -------- | ------------- |
-| [D1: Onboarding and account access](./d1-evidence.md) | Partial | Readiness, verification, enrollment, reset and session tests; keyboard and phone-size checks | Redacted inbox samples; readiness and enrollment screenshots on the Testnet URL |
-| [D2: Organizer dashboard and payout review](./d2-evidence.md) | Partial | Owner-only, filter, sort and payout tests; a 60/30/10 deployment and settlement matching the review | Dashboard and preset screenshots on the Testnet URL |
-| [D3: Public tournament discovery](./d3-evidence.md) | Partial | Eligibility and privacy tests; discovery to confirmed Testnet join | Screenshots or demo on the Testnet URL |
-| [D4: Email notices and reports](./d4-evidence.md) | Partial | Recipient, dedup, retry, failure and report tests; sample files | Redacted notices from a real inbox; delivery records from the Testnet deployment; file-viewer screenshots |
+| [D1: Onboarding and account access](./d1-evidence.md) | Partial | Readiness, verification, enrollment, reset and session tests; keyboard and phone-size checks; readiness, keyboard, throttled resend, enrollment, reset sign-out and redacted email captures on the Testnet URL | Email accepted/received record; unenrolled-organizer count |
+| [D2: Organizer dashboard and payout review](./d2-evidence.md) | Partial | Owner-only, filter, sort and payout tests; Standard, Winner takes all and Custom settlements on the Testnet URL matching their reviews; dashboard captures | The agreed release revision (below) |
+| [D3: Public tournament discovery](./d3-evidence.md) | Partial | Eligibility and privacy tests; discovery to confirmed Testnet join; `/discover` captures and a received notice on the Testnet URL | Recording of a person going from discovery to a confirmed join, with its transaction link |
+| [D4: Email notices and reports](./d4-evidence.md) | Partial | Recipient, dedup, retry, failure and report tests; sample files; redacted notices received in real inboxes, with accepted and received times; sample PDFs and workbooks opened; report refused to another organizer | A failed notice from a separate test deployment |
 | [Structured validation](./validation-results.md) | **Missing** | Predeclared script and an empty record | All six sessions: 3 first-time players and 3 organizers |
 
 ## Release revision

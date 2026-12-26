@@ -15,12 +15,12 @@ Legend: ☑ evidence in repo · ◐ code and tests in repo, manual capture still
 
 | # | D3 pass criterion (Month 2 SOW §4.3) | Status | Evidence |
 | - | ------------------------------------ | ------ | -------- |
-| 1 | Anonymous visitors see organizer names and can search/filter/sort/paginate by the specified fields | ◐ | [§2](#2-discovery-page-441). **To capture:** `/discover` screenshots on the Testnet URL |
+| 1 | Anonymous visitors see organizer names and can search/filter/sort/paginate by the specified fields | ☑ | [§2](#2-discovery-page-441), with `/discover` captures from the Testnet URL |
 | 2 | Unlisted, draft, full, expired, finished, cancelled and unconfirmed deployments are excluded, including API requests | ☑ | [§1](#1-public-directory-api-440) |
 | 3 | Unlisted direct links work and public responses omit contacts | ☑ | Direct links: #439 ([progress log](./progress-log.md#w3--d1--439-listedunlisted-choice-at-creation-and-organizer-public-name)). Contacts: [§1](#1-public-directory-api-440) |
 | 4 | Filtered discovery → verified email → confirmed Testnet join, with correct disconnected, wrong-network, stale-eligibility, pending and failed states | ◐ | [§3](#3-join-time-eligibility-recheck-442). Automated discovery-to-join run with confirmed Testnet joins: #448, [evidence-index.md](./evidence-index.md#testnet-journeys-on-this-code). **To capture:** a person doing it on the Testnet URL, recorded |
 | 5 | Negative checks: Unlisted visibility, expired/full events, ineligible join attempts | ☑ | [§1](#1-public-directory-api-440), [§3](#3-join-time-eligibility-recheck-442) |
-| 6 | First lifecycle notice and first PDF/.xlsx report samples (early previews for D4) | ◐ | [§4](#4-first-notices-and-report-samples-443). **To capture:** redacted inbox screenshot of a real Testnet notice |
+| 6 | First lifecycle notice and first PDF/.xlsx report samples (early previews for D4) | ☑ | [§4](#4-first-notices-and-report-samples-443), with a redacted screenshot of a received Testnet notice |
 
 ## 1. Public directory API (#440)
 
@@ -113,9 +113,16 @@ Amounts are stroops (7 decimals): a 5 XLM fee with 2 confirmed entries plus
   labelled, values kept, clear/reset links, timezone display, all states,
   paging links), `PublicTournamentCard.test.tsx`, and the home-page and
   tournament-page navigation tests.
-- **To capture:** screenshots at phone and desktop widths (results, filters
-  applied, free entry, empty, invalid filter, page 2) and a keyboard
-  walkthrough on the Testnet URL.
+- **Captured on the Testnet URL.** Files are in the [evidence folder](https://drive.google.com/drive/folders/1sW7nv_fetTwDcUFnjI5eNy0vmEpgK2Ct), under `Testing Captures`:
+
+| Capture | Files |
+| ------- | ----- |
+| Results, search, filters applied, free entry, empty and invalid filter, each at desktop and phone size (Dec 26) | `d3-discover-*`: [empty desktop](https://drive.google.com/file/d/1k2by06jG6mo_MNnX1fn1vG5PgK3rMG_s/view) · [empty phone](https://drive.google.com/file/d/1B4fOw7KMzzkUYLGfhq7msoTEsjInNZ2M/view) · [filtered desktop](https://drive.google.com/file/d/1a_2hah75soRjlHwSipoScLKp61MO927b/view) · [filtered phone](https://drive.google.com/file/d/14Mq6VR1ESjxq3izd8oTCsWapnQG7XW8E/view) · [free entry desktop](https://drive.google.com/file/d/1XgqOjLa1CUuNeYLI5QradbETnowHEw4v/view) · [free entry phone](https://drive.google.com/file/d/13HW6nF6m8uKseWlPTfnvX0646MHTr3U4/view) · [invalid filter desktop](https://drive.google.com/file/d/15sI7PIW5orq3Et73MCnoB1YmN4ean5v4/view) · [invalid filter phone](https://drive.google.com/file/d/1rgY9pMTKx6kzyvXe7YFRSi2Lk4JoCp8d/view) · [page 2](https://drive.google.com/file/d/13cybG5Ltiu1bKAn8t0JrhhaZtWZzoAAi/view) · [results desktop](https://drive.google.com/file/d/166oNAxOrLWaZxhcrQXjgJGhv4cOa8THC/view) · [results phone](https://drive.google.com/file/d/1RgrGXkvEnslNKPaNRIjXlkPufZHV6ra8/view) · [search desktop](https://drive.google.com/file/d/1nYwUUonewZppHabVzAsjF3heGYrlhuvg/view) · [search phone](https://drive.google.com/file/d/1p70mZkaNkYZcQgbQHt1dTesF0aDkAOJF/view) |
+| Page 2, phone size (Dec 26) | [`d3-discover-page-2-phone.png`](https://drive.google.com/file/d/1nviJnLBkOQvZo2B002ePZ4R-1LXphLt2/view) |
+| Page 2, desktop, from a tester (Dec 17) | [`from-testers/d3-discover-page-2.png`](https://drive.google.com/file/d/13cybG5Ltiu1bKAn8t0JrhhaZtWZzoAAi/view) |
+| Keyboard only: search → result → readiness re-check → Join form (Dec 26) | `d1-keyboard-*`: [01](https://drive.google.com/file/d/1-qdtCB_ePFPCW6GofvkgX-1PVFvkaeGb/view) · [02](https://drive.google.com/file/d/1fyt6wqqOWMJ781Qn9NdtyFE3bLjeNx7K/view) · [03](https://drive.google.com/file/d/1rG9sRXTiF1Nj6NcTq8OsF7LH0bEhUfgD/view) · [04](https://drive.google.com/file/d/1k0yEhbkfJ1YgGv7M26O7Wi0Eb72hy4gQ/view) · [05](https://drive.google.com/file/d/1ETXXCXxXx80pYLAyEMK4i1FnEGE6sDBC/view) |
+
+  Phone captures use a phone-sized browser window, not a physical phone.
 
 ## 3. Join-time eligibility recheck (#442)
 
@@ -161,8 +168,10 @@ from the database, never from the page the player opened:
 - **To capture on the Testnet URL:** browse `/discover` with a filter → open a
   tournament → verify a controlled Gmail → approve in Varial → confirmed join.
   Record the join tx hash (Stellar Expert link) here and keep the recording in
-  the private evidence folder. Then repeat against a full tournament to show
-  the "Registration closed" state.
+  the private evidence folder.
+- A full tournament showing "Full — registration closed", from a tester (Dec 17):
+  [`from-testers/d3-full-registration-closed.png`](https://drive.google.com/file/d/1o6C5iMjpzSyQS7MTiE8yXIhF2IKLPK6_/view) in the [evidence folder](https://drive.google.com/drive/folders/1sW7nv_fetTwDcUFnjI5eNy0vmEpgK2Ct),
+  under `Testing Captures`.
 
 ## 4. First notices and report samples (#443)
 
@@ -183,9 +192,9 @@ links the receipt, and contains no other person's wallet, email or contact.
   allowlist parsing) and `lifecycle-notice-sender.integration.test.ts`
   (allowlisted only, delivery recorded, no double send, failure marked, empty
   allowlist sends nothing).
-- **To capture:** run the sender against the Testnet database with the
-  controlled inboxes, and store a redacted screenshot of the received
-  "Registration confirmed" email.
+- Received on the Testnet URL (Dec 24): a tester's "Registration confirmed" email,
+  [`from-testers/d4-notice-registration-player.png`](https://drive.google.com/file/d/1IB2NsVU9hFNOlv95vT2EcG441_Fj-eS6/view) in the [evidence folder](https://drive.google.com/drive/folders/1sW7nv_fetTwDcUFnjI5eNy0vmEpgK2Ct),
+  under `Testing Captures`. All received notices: [d4-evidence.md §6](./d4-evidence.md#6-testnet-captures).
 
 **Owner-only report.** `GET /api/tournaments/[id]/report?format=pdf|xlsx`
 (links on the tournament page, organizer only). It contains the tournament

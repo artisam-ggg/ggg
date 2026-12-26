@@ -18,7 +18,7 @@ Legend: ☑ evidence in repo · ◐ code and tests in repo, manual capture still
 | 2 | Anonymous / non-owner access fails | ☑ | [§2](#2-authorization-434-435) |
 | 3 | Presets, Custom payout inputs, draft restore/clear, 1–10 ranks and 10,000 BPS validation pass | ☑ | [§3](#3-payout-presets-436) |
 | 4 | The signing review matches the SDK vector | ☑ | [§4](#4-pre-signing-payout-review-437) |
-| 5 | …and confirmed Testnet deployment/settlement evidence | ◐ | [§5](#5-testnet-references-438): Standard 60/30/10 reproduces a confirmed Testnet settlement exactly. A fresh Standard deployment from the review screen settled exactly as shown (#448, [evidence-index.md](./evidence-index.md#testnet-journeys-on-this-code)). **To capture:** the same on the Testnet URL |
+| 5 | …and confirmed Testnet deployment/settlement evidence | ☑ | [§5](#5-testnet-references-438): Standard 60/30/10 reproduces a confirmed Testnet settlement exactly. A fresh Standard deployment from the review screen settled exactly as shown (#448, [evidence-index.md](./evidence-index.md#testnet-journeys-on-this-code)). Repeated on the Testnet URL on Dec 26 with the same result ([live run](#live-run-on-the-testnet-url-dec-26-2026)) |
 | — | Lifecycle notices begin (SOW §5.1 Week 2) | ☑ | [§6](#6-lifecycle-notice-queue-438) |
 
 ## 1. Dashboard search, filters, sorting, pagination (#434, #435)
@@ -100,10 +100,39 @@ Standard 60/30/10 vector. `buildPayoutReview(30000000n, [6000, 3000, 1000])`
 returns exactly that (SDK test "reproduces the on-chain Standard 60/30/10
 payout exactly"); the review shows 1.8000000 / 0.9000000 / 0.3000000 XLM.
 
-**To capture:** deploy one tournament per mode (Winner takes all, Standard,
-Custom) from the new review screen on the Testnet URL; screenshot the review
-next to the Stellar Expert deployment; after settlement, add the `finalized`
-event amounts here.
+### Live run on the Testnet URL (Dec 26, 2026)
+
+Standard 60/30/10 on https://beta.app.ggg.quest: 1 XLM entry fee, 3 places, no organizer prize.
+
+| Contract | Transactions |
+| -------- | ------------ |
+| [`CBWUI3VU…LDT2`](https://stellar.expert/explorer/testnet/contract/CBWUI3VU3YLCDU74MZT4STXOY2CFBGJ6AZ3ABF3FPKDC77K6TUOBLDT2) | deploy [`4a9bee6d…46fb`](https://stellar.expert/explorer/testnet/tx/4a9bee6dd8c1bb9bdc4b46871c58a37cc9c66787664707acb676a0a40abf46fb) · joins [`ca8b8e03…7393`](https://stellar.expert/explorer/testnet/tx/ca8b8e031b747cbed8a126ec1da31f9f4a366dd54be07d2fc3e3f052859d7393), [`97ab39ee…3f48`](https://stellar.expert/explorer/testnet/tx/97ab39ee5b6f62ac60a8ac6f3c8c88e0f11500e3c357cda3c80a4af40c413f48), [`54d346a3…0dec`](https://stellar.expert/explorer/testnet/tx/54d346a3b5338e6b30e4bf0b94a19bface828dd82e7cf033115fcc227fa90dec) · settlement [`88f95140…07f8`](https://stellar.expert/explorer/testnet/tx/88f9514063ca98667418a36f6e1e8fba3bbbe46d755049d5df27a46ffaf207f8) |
+
+| | Rank 1 | Rank 2 | Rank 3 |
+| - | ------ | ------ | ------ |
+| Review before deployment, "When full (3)" | 1.8000000 XLM | 0.9000000 XLM | 0.3000000 XLM |
+| Paid by the settlement | 1.8000000 XLM | 0.9000000 XLM | 0.3000000 XLM |
+
+The contract was created with `[6000, 3000, 1000]`, the vector shown in the review.
+
+A script operated the browser. A person signed in and supplied the Gmail codes.
+The transactions are real, signed by throwaway Testnet wallets through a stand-in
+for the Varial extension. This is a functional check, **not** user validation.
+
+**By payout mode on the Testnet URL**
+
+| Mode | Review screenshot | Settled |
+| ---- | ----------------- | ------- |
+| Standard 60/30/10 | ☑ | ☑ as above |
+| Winner takes all | ☑ | ☑ as below, and in an earlier tester run: 2 XLM pool paid to rank 1: [`CDDHBW2P…5CPG`](https://stellar.expert/explorer/testnet/contract/CDDHBW2PPOAWQDGYOILQZWRVIBEGFTRHPDUMOHSI6G2BVX25CFWF5CPG), settlement [`e922daf4…d1bf`](https://stellar.expert/explorer/testnet/tx/e922daf46f82b9c8d0e20bb883c319ef140c35de19f8e770d5fb17564713d1bf) (Dec 24) |
+| Custom | ☑ | ☑ as below |
+
+Winner takes all and Custom, run the same way on Dec 26: 1 XLM entry fee, 2 places, no organizer prize.
+
+| Mode | Contract | Transactions | Review, "When full (2)" | Paid by the settlement |
+| ---- | -------- | ------------ | ----------------------- | ---------------------- |
+| Winner takes all `[10000]` | [`CDBZCPHI…FGCV`](https://stellar.expert/explorer/testnet/contract/CDBZCPHIS53A2F6FZL5IPU3YAMVKC7VI3QTGQC7CAO3WOBZVKJQXFGCV) | deploy [`25fad980…a278`](https://stellar.expert/explorer/testnet/tx/25fad9809be07bf6cc1bce36eb831a7a84bb90740257d73df09f309536c0a278) · joins [`3f471d13…302b`](https://stellar.expert/explorer/testnet/tx/3f471d133379780f911a21dee7c743c1078a24938c988d0a798c8193d757302b), [`d11fae26…f5db`](https://stellar.expert/explorer/testnet/tx/d11fae263478c821ea4a9b60826022bc6c2b97ccf6e1be097e9d7e79b1a4f5db) · settlement [`96495495…995c`](https://stellar.expert/explorer/testnet/tx/96495495df4c7298a690eab48db2dd3c83fd25c0ae804f98bbb39b64ea8d995c) | 2.0000000 XLM | 2.0000000 XLM |
+| Custom `[7000, 3000]` | [`CBNNRDY6…EZI7`](https://stellar.expert/explorer/testnet/contract/CBNNRDY6367X537WQ2OZJLH2VJL6A3F6TX5T2TZDCUGEGNYDVT6REZI7) | deploy [`99a23362…2717`](https://stellar.expert/explorer/testnet/tx/99a23362d9af9ee8cf2820f08733c7a1d5087fb48510fba4f6ae1ebb3b6d2717) · joins [`00840331…a561`](https://stellar.expert/explorer/testnet/tx/008403310a4994395156d9e176d6197b0682899ee4e72efa26621f4dcc7aa561), [`28859dcd…46eb`](https://stellar.expert/explorer/testnet/tx/28859dcdccf3ff9cbc3ce41806049de37cac6fd55662e8ee671fcd79bf5946eb) · settlement [`6511ba5c…3db3`](https://stellar.expert/explorer/testnet/tx/6511ba5c4c4bbe3d3de24004215101d00db549a97d47be4a3dc5f7fdfa4c3db3) | 1.4000000 / 0.6000000 XLM | 1.4000000 / 0.6000000 XLM |
 
 ## 6. Lifecycle notice queue (#438)
 
@@ -151,5 +180,16 @@ event amounts here.
 ## 9. Screenshots
 
 See the user testing manual: [user-testing-guide-w1-w2.docx](./user-testing-guide-w1-w2.docx).
-**To capture** on the Testnet URL: each preset, the payout review, and a
-dashboard walk through sorts and pages.
+
+Captured on the Testnet URL (Dec 26, 2026). Files are in the
+[evidence folder](https://drive.google.com/drive/folders/1sW7nv_fetTwDcUFnjI5eNy0vmEpgK2Ct),
+under `Testing Captures/guided-run`.
+
+| Capture | Files |
+| ------- | ----- |
+| Dashboard search, "Oldest first" sort, pages 1 and 2 | `d2-dashboard-list-*`: [page 1](https://drive.google.com/file/d/1bDoGOgXJAHBUx_TSmVrA4IaW9WPESpMU/view) · [page 2](https://drive.google.com/file/d/1Oj7hcBUuHuoDqE96sdqPKsS5_2MnID1u/view) · [search](https://drive.google.com/file/d/1hvv0jJk7st1Si1xJUswAkBcXoa3rPzGh/view) · [sorted](https://drive.google.com/file/d/1mujCtn8Bf3cNnAOJboRlPHqambKPdqhY/view) |
+| Dashboard combined filters and empty result, from a tester (Dec 11, before the filter layout changed) | [`d2-dashboard-search-filters.png`](https://drive.google.com/file/d/1mARvmxZ0JBBQfzhi5xdvnXV4Px2RzPm6/view), [`d2-dashboard-empty.png`](https://drive.google.com/file/d/1M5V4KB97sxv7eE30aihoAf-W-xn8126K/view) in `Testing Captures/from-testers` |
+| Dashboard combined filters: status Finished, asset XLM (current layout) | [`d2-dashboard-list-filters.png`](https://drive.google.com/file/d/1dG8bak_fY7ldNNT0NrHjK5UvRI4boYmn/view) in `Testing Captures/guided-run-2` |
+| Standard 60/30/10: form, review, Stellar Expert contract, settlement review, final result | `d2-standard-*`: [contract stellar expert](https://drive.google.com/file/d/1YO5DPkFuzTcTBN2A0a1Nbt_ypUMNUZ0E/view) · [deployed](https://drive.google.com/file/d/19XJ1nWYlcQ8kfZGqSClhZag1VMvPlsRY/view) · [final result](https://drive.google.com/file/d/1tmhzHjBMWtGsMMxyRcVXG1wAASbcCgPl/view) · [form and review](https://drive.google.com/file/d/1oHpkBAwjz0yqLPhK3xwnbY3tJ2v9eS1p/view) · [join player 2](https://drive.google.com/file/d/1rwbYCmF6WdbNjGbTOiudsu9bDkUNVCfF/view) · [join player 3](https://drive.google.com/file/d/1l6Pn018yorr-b7I95yJUyuFaG51Gj16H/view) · [review before deploy](https://drive.google.com/file/d/1mNFxqbi8Lvp7cbALIeu2iBAP55c9T4XA/view) · [settlement review](https://drive.google.com/file/d/1jnreJwg_O5Va-sJ4UKmGAddlzFcDftvY/view) |
+| Winner takes all: the same steps | `d2-wta-*`: [contract stellar expert](https://drive.google.com/file/d/1jyd6DetglBnyjqE0ARc-iW04sKDHfggl/view) · [final result](https://drive.google.com/file/d/1fFsQVDZh1W9HSkVv3_br2TZf4vBOQ-mq/view) · [form and review](https://drive.google.com/file/d/101lt_nglx3DvFn9qGzBOwYUV3FF0n8V5/view) · [review before deploy](https://drive.google.com/file/d/1sopESAcR06MySjsjIi07nyyAhHAoz0sh/view) · [settlement review](https://drive.google.com/file/d/1PT3qodad6_YgdMlm2WncaHtR3SNOiPpK/view) in `Testing Captures/guided-run-2` |
+| Custom 70/30: the same steps | `d2-custom-*`: [contract stellar expert](https://drive.google.com/file/d/1BiHheg2Jg_qpw0c26e7wzznOUroren2G/view) · [final result](https://drive.google.com/file/d/189GqdD4pIlsMV-VUvHuZHz7KB-SGlS-H/view) · [form and review](https://drive.google.com/file/d/1Q3wNF6qUKG-x0LE4hH-cXj_OhxoEXLuz/view) · [review before deploy](https://drive.google.com/file/d/1BA6q5zEm5AV81RoXB0b1Pfni0KqI1azC/view) · [settlement review](https://drive.google.com/file/d/1EPK1yEOosYctXQKlUeV2h6qkMS3rwnPn/view) in `Testing Captures/guided-run-2` |

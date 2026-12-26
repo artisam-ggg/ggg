@@ -70,7 +70,7 @@ describe("POST /api/auth/password-reset/confirm (#433)", () => {
       "Too many requests. Please wait before trying again.",
     );
     expect(mocks.limit.mock.calls[0]?.[0]).toMatch(/^password-reset:confirm:ip:[a-f0-9]{64}$/);
-    expect(mocks.limit.mock.calls[0]?.[1]).toEqual({ limit: 30, windowSec: 3600 });
+    expect(mocks.limit.mock.calls[0]?.[1]).toEqual({ limit: 150, windowSec: 3600 });
     expect(mocks.reset).not.toHaveBeenCalled();
   });
 
