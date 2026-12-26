@@ -1,6 +1,6 @@
 # Month 2 Statement of Work
 
-The approved [Month 2 Instawards SOW (PDF)](https://github.com/artisam-ggg/ggg/blob/develop/docs/Month-2-Instawards-SOW.pdf) sets the scope for this sprint. This page quotes its main sections for easy reading; the PDF is the authoritative version. Section 2.1 of the PDF was written at submission, so it describes the sprint as proposed.
+The [Month 2 Instawards SOW (PDF)](https://github.com/artisam-ggg/ggg/blob/develop/docs/Month-2-Instawards-SOW.pdf) is approved and sets the scope for this sprint. This page quotes its main sections for easy reading. The public PDF leaves out the wallet address.
 
 | | |
 | --- | --- |
@@ -8,8 +8,9 @@ The approved [Month 2 Instawards SOW (PDF)](https://github.com/artisam-ggg/ggg/b
 | Builder | Ramon N. Francisco / Artisam Labs |
 | Ambassador chapter | Philippines |
 | Ambassador Chapter Lead | Nelson Lumbres |
+| Status | Approved |
 | Date submitted | 25 October 2026 |
-| Requested budget | $5,000 (200 estimated hours at $25/hour) |
+| Budget | $5,000 (200 estimated hours at $25/hour) |
 | Network | Stellar Testnet only |
 
 ## Problem
